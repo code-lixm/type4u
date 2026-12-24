@@ -1,4 +1,5 @@
 import XCTest
+import Type4MeTransferCore
 @testable import Type4Me
 
 /// #300 review: the correction sheet must not assert that a replacement rule
@@ -78,9 +79,9 @@ final class CorrectionProvenanceTests: XCTestCase {
     }
 
     func testOpeningIsOfferedOnlyForARuleThatStillExistsAsRecorded() {
-        XCTAssertTrue(CorrectionProvenance.ruleStillExists(docRule, in: [("Doc", "Docker")]))
-        XCTAssertTrue(CorrectionProvenance.ruleStillExists(docRule, in: [("doc", "Docker")]))
-        XCTAssertFalse(CorrectionProvenance.ruleStillExists(docRule, in: [("Doc", "Dockerfile")]), "edited since")
+        XCTAssertTrue(CorrectionProvenance.ruleStillExists(docRule, in: [SnippetRule(trigger: "Doc", replacement: "Docker")]))
+        XCTAssertTrue(CorrectionProvenance.ruleStillExists(docRule, in: [SnippetRule(trigger: "doc", replacement: "Docker")]))
+        XCTAssertFalse(CorrectionProvenance.ruleStillExists(docRule, in: [SnippetRule(trigger: "Doc", replacement: "Dockerfile")]), "edited since")
         XCTAssertFalse(CorrectionProvenance.ruleStillExists(docRule, in: []), "deleted since")
     }
 

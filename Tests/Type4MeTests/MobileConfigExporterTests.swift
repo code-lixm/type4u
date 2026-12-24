@@ -144,14 +144,18 @@ final class MobileConfigExporterTests: XCTestCase {
 
     func testSnippetsKeepOrderAndDropBlankTriggers() {
         let snippets = MobileConfigExporter.snippets(from: [
-            (trigger: " cloud code ", value: "Claude Code"),
-            (trigger: " ", value: "ignored"),
-            (trigger: "jason", value: "JSON"),
+            SnippetRule(trigger: " cloud code ", replacement: "Claude Code"),
+            SnippetRule(trigger: " ", replacement: "ignored"),
+            SnippetRule(trigger: "jason", replacement: "JSON"),
         ])
         XCTAssertEqual(snippets, [
             .init(trigger: "cloud code", replacement: "Claude Code"),
             .init(trigger: "jason", replacement: "JSON"),
         ])
+        let pinyin = MobileConfigExporter.snippets(from: [
+            SnippetRule(trigger: "医校", replacement: "issue", match: "pinyin:sound"),
+        ])
+        XCTAssertEqual(pinyin, [.init(trigger: "医校", replacement: "issue", match: "pinyin:sound")])
     }
 
     func testVocabularyOnlyPayload() throws {

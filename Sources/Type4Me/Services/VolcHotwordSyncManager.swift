@@ -41,18 +41,52 @@ enum VolcHotwordSyncManager {
         Task.detached(priority: .utility) {
             do {
                 try await performSync(credentials: credentials)
+                await MainActor.run { lastError = nil }
             } catch {
                 logger.error("Cloud hotword sync failed: \(error.localizedDescription, privacy: .public)")
                 DebugFileLogger.log("[HotwordSync] sync failed: \(error.localizedDescription)")
+                await MainActor.run { lastError = error.localizedDescription }
             }
         }
     }
 
-    /// Force sync after user edits hotwords. Debounced by caller.
+    /// Force sync after user edits hotwords. Debounced so typing a batch of
+    /// words does not send one request per keystroke; a failure is recorded so
+    /// the Vocabulary page can offer a retry.
     static func syncAfterEdit() {
         markDirty()
-        syncIfNeeded()
+        scheduleDebouncedSync()
     }
+    /// Debounce window between a hotword edit and the cloud upload.
+    static let debounceInterval: Duration = .seconds(3)
+    private static let debounceLock = NSLock()
+    private static var debounceTask: Task<Void, Never>?
+    private static func scheduleDebouncedSync() {
+        let previous = debounceLock.withLock { () -> Task<Void, Never>? in
+            let old = debounceTask
+            debounceTask = Task {
+                try? await Task.sleep(for: debounceInterval)
+                guard !Task.isCancelled else { return }
+                syncIfNeeded()
+            }
+            return old
+        }
+        previous?.cancel()
+    }
+    /// The most recent failed sync, for the page to show with a retry button.
+    static var lastError: String? {
+        get { UserDefaults.standard.string(forKey: lastErrorKey) }
+        set {
+            if let newValue, !newValue.isEmpty {
+                UserDefaults.standard.set(newValue, forKey: lastErrorKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: lastErrorKey)
+            }
+            NotificationCenter.default.post(name: syncStateDidChange, object: nil)
+        }
+    }
+    static let syncStateDidChange = Notification.Name("VolcHotwordSyncStateDidChange")
+    private static let lastErrorKey = "tf_volcHotwordSyncError"
 
     // MARK: - Internal
 

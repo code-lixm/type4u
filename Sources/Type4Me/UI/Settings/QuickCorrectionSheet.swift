@@ -1,4 +1,5 @@
 import SwiftUI
+import Type4MeTransferCore
 
 struct QuickCorrectionSheet: View {
 
@@ -280,7 +281,7 @@ struct QuickCorrectionSheet: View {
         var current = SnippetStorage.load()
         let didAdd: Bool
         if !current.contains(where: { $0.trigger.lowercased() == wrong.lowercased() }) {
-            current.append((trigger: wrong, value: correct))
+            current.append(SnippetRule(trigger: wrong, replacement: correct))
             SnippetStorage.save(current)
             didAdd = true
         } else {

@@ -58,6 +58,23 @@ struct VolcanoASRConfig: ASRProviderConfig, Sendable {
             defaultValue: ""
         ),
         CredentialField(
+            key: "iamAccessKeyId",
+            label: L("IAM AccessKey ID", "IAM AccessKey ID"),
+            placeholder: L("选填，管理云端热词表用", "Optional, manages the cloud hotword table"),
+            isSecure: true,
+            isOptional: true,
+            defaultValue: "",
+            hint: L("在火山引擎控制台「访问控制 → 密钥管理」创建 AccessKey，需授予语音识别相关权限", "Create an AccessKey in the Volcengine console under Access Control → Key Management")
+        ),
+        CredentialField(
+            key: "iamSecretAccessKey",
+            label: L("IAM AccessKey Secret", "IAM AccessKey Secret"),
+            placeholder: L("选填，管理云端热词表用", "Optional, manages the speech SaaS boosting table"),
+            isSecure: true,
+            isOptional: true,
+            defaultValue: ""
+        ),
+        CredentialField(
             key: "resourceId",
             label: L("识别模型", "Model"),
             placeholder: "",

@@ -14,8 +14,8 @@ enum SnippetStorage {
     // MARK: - In-memory caches
 
     private static let fileCacheLock = NSLock()
-    private static var cachedBuiltin: [(trigger: String, value: String)]?  // guarded by fileCacheLock
-    private static var cachedUser: [(trigger: String, value: String)]?     // guarded by fileCacheLock
+    private static var cachedBuiltin: [SnippetRule]?  // guarded by fileCacheLock
+    private static var cachedUser: [SnippetRule]?     // guarded by fileCacheLock
 
     // MARK: - File paths
 
@@ -35,6 +35,8 @@ enum SnippetStorage {
     private struct Entry: Codable {
         let trigger: String
         let replacement: String
+        /// nil for a literal rule; a `Pinyin.Options.spec` for a pinyin rule.
+        let match: String?
     }
 
     // MARK: - Default snippets (used for initial seeding)
@@ -43,165 +45,165 @@ enum SnippetStorage {
     /// Triggers are matched case-insensitively and space-insensitively via `buildFlexPattern`.
     ///
     /// Verified against: Volcengine Seed ASR 2.0, Qwen3-ASR 0.6B/1.7B, SenseVoice-Small.
-    static let defaultSnippets: [(trigger: String, value: String)] = [
+    static let defaultSnippets: [SnippetRule] = [
 
         // ── vibe coding (ASR 几乎必错) ──
-        ("web coding",      "vibe coding"),
-        ("webb coding",     "vibe coding"),
-        ("vab coding",      "vibe coding"),
-        ("vabe coding",     "vibe coding"),
-        ("vibes coding",    "vibe coding"),
-        ("Vipcoding",       "vibe coding"),
-        ("vipe coding",     "vibe coding"),
-        ("vb coding",       "vibe coding"),
-        ("vib coding",      "vibe coding"),
-        ("va coding",       "vibe coding"),
-        ("vivcoding",       "vibe coding"),
-        ("wife coding",     "vibe coding"),
+        SnippetRule(trigger: "web coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "webb coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vab coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vabe coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vibes coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "Vipcoding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vipe coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vb coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vib coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "va coding", replacement: "vibe coding"),
+        SnippetRule(trigger: "vivcoding", replacement: "vibe coding"),
+        SnippetRule(trigger: "wife coding", replacement: "vibe coding"),
 
         // ── Claude ──
-        ("Cloud Code",      "Claude Code"),
-        ("clod",            "Claude"),
-        ("clawed",          "Claude"),
-        ("claud",           "Claude"),
+        SnippetRule(trigger: "Cloud Code", replacement: "Claude Code"),
+        SnippetRule(trigger: "clod", replacement: "Claude"),
+        SnippetRule(trigger: "clawed", replacement: "Claude"),
+        SnippetRule(trigger: "claud", replacement: "Claude"),
 
         // ── Anthropic ──
-        ("Asthropic",       "Anthropic"),
-        ("Anthropropic",    "Anthropic"),
-        ("Anthropick",      "Anthropic"),
-        ("Anthrobic",       "Anthropic"),
-        ("and tropic",      "Anthropic"),
-        ("an tropic",       "Anthropic"),
-        ("anthrophic",      "Anthropic"),
+        SnippetRule(trigger: "Asthropic", replacement: "Anthropic"),
+        SnippetRule(trigger: "Anthropropic", replacement: "Anthropic"),
+        SnippetRule(trigger: "Anthropick", replacement: "Anthropic"),
+        SnippetRule(trigger: "Anthrobic", replacement: "Anthropic"),
+        SnippetRule(trigger: "and tropic", replacement: "Anthropic"),
+        SnippetRule(trigger: "an tropic", replacement: "Anthropic"),
+        SnippetRule(trigger: "anthrophic", replacement: "Anthropic"),
 
         // ── ChatGPT ──
-        ("chat GPT",        "ChatGPT"),
+        SnippetRule(trigger: "chat GPT", replacement: "ChatGPT"),
 
         // ── DeepSeek ──
-        ("deepse",          "DeepSeek"),
-        ("deep sick",       "DeepSeek"),
-        ("deep seek",       "DeepSeek"),
-        ("deep sec",        "DeepSeek"),
+        SnippetRule(trigger: "deepse", replacement: "DeepSeek"),
+        SnippetRule(trigger: "deep sick", replacement: "DeepSeek"),
+        SnippetRule(trigger: "deep seek", replacement: "DeepSeek"),
+        SnippetRule(trigger: "deep sec", replacement: "DeepSeek"),
 
         // ── Gemini ──
-        ("jiminy",          "Gemini"),
-        ("gem any",         "Gemini"),
+        SnippetRule(trigger: "jiminy", replacement: "Gemini"),
+        SnippetRule(trigger: "gem any", replacement: "Gemini"),
 
         // ── Qwen ──
-        ("Queen三",         "Qwen3"),
-        ("Queen 三",        "Qwen3"),
-        ("Queen3",          "Qwen3"),
-        ("Queen 3",         "Qwen3"),
-        ("qun三",           "Qwen3"),
-        ("Qu3",             "Qwen3"),
-        ("Queen三点五",     "Qwen3.5"),
-        ("Queen 3.5",       "Qwen3.5"),
-        ("quin三点五",      "Qwen3.5"),
-        ("qun三点五",       "Qwen3.5"),
-        ("quin三点",        "Qwen3"),
+        SnippetRule(trigger: "Queen三", replacement: "Qwen3"),
+        SnippetRule(trigger: "Queen 三", replacement: "Qwen3"),
+        SnippetRule(trigger: "Queen3", replacement: "Qwen3"),
+        SnippetRule(trigger: "Queen 3", replacement: "Qwen3"),
+        SnippetRule(trigger: "qun三", replacement: "Qwen3"),
+        SnippetRule(trigger: "Qu3", replacement: "Qwen3"),
+        SnippetRule(trigger: "Queen三点五", replacement: "Qwen3.5"),
+        SnippetRule(trigger: "Queen 3.5", replacement: "Qwen3.5"),
+        SnippetRule(trigger: "quin三点五", replacement: "Qwen3.5"),
+        SnippetRule(trigger: "qun三点五", replacement: "Qwen3.5"),
+        SnippetRule(trigger: "quin三点", replacement: "Qwen3"),
 
         // ── Grok ──
-        ("grock",           "Grok"),
+        SnippetRule(trigger: "grock", replacement: "Grok"),
 
         // ── Llama / Ollama ──
-        ("ELMA",            "Llama"),
-        ("OELMA",           "Ollama"),
+        SnippetRule(trigger: "ELMA", replacement: "Llama"),
+        SnippetRule(trigger: "OELMA", replacement: "Ollama"),
 
         // ── Midjourney / Copilot / Perplexity ──
-        ("mid journey",     "Midjourney"),
-        ("co pilot",        "Copilot"),
-        ("perplex city",    "Perplexity"),
+        SnippetRule(trigger: "mid journey", replacement: "Midjourney"),
+        SnippetRule(trigger: "co pilot", replacement: "Copilot"),
+        SnippetRule(trigger: "perplex city", replacement: "Perplexity"),
 
         // ── Hugging Face ──
-        ("hugging phase",   "Hugging Face"),
-        ("hug and face",    "Hugging Face"),
+        SnippetRule(trigger: "hugging phase", replacement: "Hugging Face"),
+        SnippetRule(trigger: "hug and face", replacement: "Hugging Face"),
 
         // ── Codex ──
-        ("codecs",          "Codex"),
-        ("CodeX",           "Codex"),
-        ("Codec",           "Codex"),
+        SnippetRule(trigger: "codecs", replacement: "Codex"),
+        SnippetRule(trigger: "CodeX", replacement: "Codex"),
+        SnippetRule(trigger: "Codec", replacement: "Codex"),
 
         // ── JSON ──
-        ("Jason",           "JSON"),
+        SnippetRule(trigger: "Jason", replacement: "JSON"),
 
         // ── fine-tuning ──
-        ("finight tuning",  "fine-tuning"),
-        ("find tuning",     "fine-tuning"),
-        ("fine tuning",     "fine-tuning"),
-        ("fine tune",       "fine-tune"),
+        SnippetRule(trigger: "finight tuning", replacement: "fine-tuning"),
+        SnippetRule(trigger: "find tuning", replacement: "fine-tuning"),
+        SnippetRule(trigger: "fine tuning", replacement: "fine-tuning"),
+        SnippetRule(trigger: "fine tune", replacement: "fine-tune"),
 
         // ── LoRA / QLoRA ──
-        ("lore a",          "LoRA"),
-        ("lor a",           "LoRA"),
-        ("Q lore a",        "QLoRA"),
+        SnippetRule(trigger: "lore a", replacement: "LoRA"),
+        SnippetRule(trigger: "lor a", replacement: "LoRA"),
+        SnippetRule(trigger: "Q lore a", replacement: "QLoRA"),
 
         // ── agentic ──
-        ("a genetic",       "agentic"),
-        ("a gentic",        "agentic"),
+        SnippetRule(trigger: "a genetic", replacement: "agentic"),
+        SnippetRule(trigger: "a gentic", replacement: "agentic"),
 
         // ── multimodal / multi-agent ──
-        ("multi modal",     "multimodal"),
-        ("multi agent",     "multi-agent"),
-        ("multiag",         "multi-agent"),
+        SnippetRule(trigger: "multi modal", replacement: "multimodal"),
+        SnippetRule(trigger: "multi agent", replacement: "multi-agent"),
+        SnippetRule(trigger: "multiag", replacement: "multi-agent"),
 
         // ── few-shot / zero-shot / in-context learning ──
-        ("few shot",        "few-shot"),
-        ("zero shot",       "zero-shot"),
-        ("in context learning", "in-context learning"),
+        SnippetRule(trigger: "few shot", replacement: "few-shot"),
+        SnippetRule(trigger: "zero shot", replacement: "zero-shot"),
+        SnippetRule(trigger: "in context learning", replacement: "in-context learning"),
 
         // ── embedding / context window ──
-        ("imbedding",       "embedding"),
-        ("contexwin",       "context window"),
-        ("context win",     "context window"),
+        SnippetRule(trigger: "imbedding", replacement: "embedding"),
+        SnippetRule(trigger: "contexwin", replacement: "context window"),
+        SnippetRule(trigger: "context win", replacement: "context window"),
 
         // ── LangChain / LlamaIndex ──
-        ("long chain",      "LangChain"),
-        ("long train",      "LangChain"),
-        ("llama index",     "LlamaIndex"),
-        ("lama index",      "LlamaIndex"),
+        SnippetRule(trigger: "long chain", replacement: "LangChain"),
+        SnippetRule(trigger: "long train", replacement: "LangChain"),
+        SnippetRule(trigger: "llama index", replacement: "LlamaIndex"),
+        SnippetRule(trigger: "lama index", replacement: "LlamaIndex"),
 
         // ── AI frameworks (CrewAI, AutoGen, ComfyUI, ControlNet) ──
-        ("crew AI",         "CrewAI"),
-        ("auto gen",        "AutoGen"),
-        ("auto Jen",        "AutoGen"),
-        ("comfy UI",        "ComfyUI"),
-        ("control net",     "ControlNet"),
+        SnippetRule(trigger: "crew AI", replacement: "CrewAI"),
+        SnippetRule(trigger: "auto gen", replacement: "AutoGen"),
+        SnippetRule(trigger: "auto Jen", replacement: "AutoGen"),
+        SnippetRule(trigger: "comfy UI", replacement: "ComfyUI"),
+        SnippetRule(trigger: "control net", replacement: "ControlNet"),
 
         // ── AI coding tools ──
-        ("wind surf",       "Windsurf"),
-        ("Klein",           "Cline"),
-        ("C line",          "Cline"),
-        ("aid her",         "Aider"),
-        ("open router",     "OpenRouter"),
-        ("light LLM",       "LiteLLM"),
-        ("lite LLM",        "LiteLLM"),
-        ("VLLM",            "vLLM"),
-        ("llama CPP",       "llama.cpp"),
-        ("curser",          "Cursor"),
-        ("克色",            "Cursor"),
+        SnippetRule(trigger: "wind surf", replacement: "Windsurf"),
+        SnippetRule(trigger: "Klein", replacement: "Cline"),
+        SnippetRule(trigger: "C line", replacement: "Cline"),
+        SnippetRule(trigger: "aid her", replacement: "Aider"),
+        SnippetRule(trigger: "open router", replacement: "OpenRouter"),
+        SnippetRule(trigger: "light LLM", replacement: "LiteLLM"),
+        SnippetRule(trigger: "lite LLM", replacement: "LiteLLM"),
+        SnippetRule(trigger: "VLLM", replacement: "vLLM"),
+        SnippetRule(trigger: "llama CPP", replacement: "llama.cpp"),
+        SnippetRule(trigger: "curser", replacement: "Cursor"),
+        SnippetRule(trigger: "克色", replacement: "Cursor"),
 
         // ── Dev tools ──
-        ("get hub",         "GitHub"),
-        ("git hub",         "GitHub"),
-        ("VS code",         "VS Code"),
-        ("Kubanetes",       "Kubernetes"),
-        ("Kubenetes",       "Kubernetes"),
-        ("Nextjs",          "Next.js"),
-        ("type script",     "TypeScript"),
-        ("typepescript",    "TypeScript"),
-        ("graph QL",        "GraphQL"),
-        ("web socket",      "WebSocket"),
-        ("pinecom",         "Pinecone"),
+        SnippetRule(trigger: "get hub", replacement: "GitHub"),
+        SnippetRule(trigger: "git hub", replacement: "GitHub"),
+        SnippetRule(trigger: "VS code", replacement: "VS Code"),
+        SnippetRule(trigger: "Kubanetes", replacement: "Kubernetes"),
+        SnippetRule(trigger: "Kubenetes", replacement: "Kubernetes"),
+        SnippetRule(trigger: "Nextjs", replacement: "Next.js"),
+        SnippetRule(trigger: "type script", replacement: "TypeScript"),
+        SnippetRule(trigger: "typepescript", replacement: "TypeScript"),
+        SnippetRule(trigger: "graph QL", replacement: "GraphQL"),
+        SnippetRule(trigger: "web socket", replacement: "WebSocket"),
+        SnippetRule(trigger: "pinecom", replacement: "Pinecone"),
 
         // ── Infra & formats ──
-        ("DM g",            "DMG"),
-        ("verse cell",      "Vercel"),
-        ("verse L",         "Vercel"),
-        ("super base",      "Supabase"),
-        ("cloud flare",     "Cloudflare"),
-        ("cloud flair",     "Cloudflare"),
-        ("N video",         "NVIDIA"),
-        ("onyx",            "ONNX"),
+        SnippetRule(trigger: "DM g", replacement: "DMG"),
+        SnippetRule(trigger: "verse cell", replacement: "Vercel"),
+        SnippetRule(trigger: "verse L", replacement: "Vercel"),
+        SnippetRule(trigger: "super base", replacement: "Supabase"),
+        SnippetRule(trigger: "cloud flare", replacement: "Cloudflare"),
+        SnippetRule(trigger: "cloud flair", replacement: "Cloudflare"),
+        SnippetRule(trigger: "N video", replacement: "NVIDIA"),
+        SnippetRule(trigger: "onyx", replacement: "ONNX"),
     ]
 
     // MARK: - Initialization
@@ -220,9 +222,9 @@ enum SnippetStorage {
               let pairs = try? JSONDecoder().decode([[String]].self, from: data)
         else { return }
 
-        let oldSnippets = pairs.compactMap { pair -> (trigger: String, value: String)? in
+        let oldSnippets = pairs.compactMap { pair -> SnippetRule? in
             guard pair.count == 2 else { return nil }
-            return (trigger: pair[0], value: pair[1])
+            return SnippetRule(trigger: pair[0], replacement: pair[1])
         }
 
         if !oldSnippets.isEmpty {
@@ -232,7 +234,7 @@ enum SnippetStorage {
 
     // MARK: - User file (Settings UI)
 
-    static func load() -> [(trigger: String, value: String)] {
+    static func load() -> [SnippetRule] {
         fileCacheLock.lock()
         defer { fileCacheLock.unlock() }
         if let cached = cachedUser { return cached }
@@ -243,13 +245,20 @@ enum SnippetStorage {
 
     static let didChangeNotification = Notification.Name("SnippetStorageDidChange")
 
-    static func save(_ snippets: [(trigger: String, value: String)]) {
+    static func save(_ snippets: [SnippetRule]) {
         try? saveOrThrow(snippets)
+    }
+    /// Overload kept for callers still passing the old `(trigger, value)` tuple.
+    static func save(_ snippets: [(trigger: String, value: String)]) {
+        save(snippets.map { SnippetRule(trigger: $0.trigger, replacement: $0.value) })
     }
 
     /// Persist global user snippets while surfacing file-system failures.
     /// The regular Settings UI intentionally keeps its best-effort behavior.
     static func saveOrThrow(_ snippets: [(trigger: String, value: String)]) throws {
+        try saveOrThrow(snippets.map { SnippetRule(trigger: $0.trigger, replacement: $0.value) })
+    }
+    static func saveOrThrow(_ snippets: [SnippetRule]) throws {
         try writeFileOrThrow(snippets, to: userFileURL)
         invalidateCache()
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
@@ -257,7 +266,7 @@ enum SnippetStorage {
 
     // MARK: - Built-in file (Finder editable)
 
-    static func loadBuiltin() -> [(trigger: String, value: String)] {
+    static func loadBuiltin() -> [SnippetRule] {
         fileCacheLock.lock()
         defer { fileCacheLock.unlock() }
         if let cached = cachedBuiltin { return cached }
@@ -266,7 +275,7 @@ enum SnippetStorage {
         return result
     }
 
-    static func saveBuiltin(_ snippets: [(trigger: String, value: String)]) {
+    static func saveBuiltin(_ snippets: [SnippetRule]) {
         writeFile(snippets, to: builtinFileURL)
         invalidateCache()
     }
@@ -345,11 +354,11 @@ enum SnippetStorage {
 
     // MARK: - Per-app snippet load/save
 
-    static func loadAppSnippets(bundleId: String) -> [(trigger: String, value: String)] {
+    static func loadAppSnippets(bundleId: String) -> [SnippetRule] {
         return readFile(appSnippetFileURL(bundleId: bundleId))
     }
 
-    static func saveAppSnippets(_ snippets: [(trigger: String, value: String)], bundleId: String) {
+    static func saveAppSnippets(_ snippets: [SnippetRule], bundleId: String) {
         writeFile(snippets, to: appSnippetFileURL(bundleId: bundleId))
         _ = appCacheLock.withLock { $0.removeValue(forKey: bundleId) }
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
@@ -358,11 +367,15 @@ enum SnippetStorage {
     // MARK: - Compiled cache
 
     private struct CompiledRule {
-        let regex: NSRegularExpression
+        /// Literal rule matcher; nil for a pinyin rule.
+        let regex: NSRegularExpression?
         let pattern: String   // original flex pattern (for conflict detection)
         let template: String  // pre-escaped replacement
         let trigger: String
         let value: String
+        /// Syllables of the trigger when this is a pinyin rule, else nil.
+        let pinyinRule: [Pinyin.Syllable]?
+        let pinyinOptions: Pinyin.Options?
     }
 
     /// Thread-safe compiled rules cache for global snippets. Rebuilt only when snippets change.
@@ -433,22 +446,38 @@ enum SnippetStorage {
         let hasScope = !(bundleId ?? "").isEmpty
         return apply(
             to: text,
-            globalRules: compile(globalRules),
-            appRules: hasScope ? compile(appRules) : [],
+            globalRules: compile(globalRules.map { SnippetRule(trigger: $0.trigger, replacement: $0.value) }),
+            appRules: hasScope ? compile(appRules.map { SnippetRule(trigger: $0.trigger, replacement: $0.value) }) : [],
             bundleId: bundleId
         )
     }
 
-    private static func compile(_ snippets: [(trigger: String, value: String)]) -> [CompiledRule] {
+    private static func compile(_ snippets: [SnippetRule]) -> [CompiledRule] {
         snippets.compactMap { snippet -> CompiledRule? in
             let pattern = buildFlexPattern(snippet.trigger)
+            if let options = snippet.pinyinOptions,
+               let syllables = Pinyin.triggerSyllables(snippet.trigger) {
+                // Pinyin rules scoped to the whole word or any position; their
+                // pattern key stays the literal one so app rules can still shadow them.
+                return CompiledRule(
+                    regex: nil,
+                    pattern: pattern,
+                    template: "",
+                    trigger: snippet.trigger,
+                    value: snippet.replacement,
+                    pinyinRule: syllables,
+                    pinyinOptions: options
+                )
+            }
             guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
             return CompiledRule(
                 regex: regex,
                 pattern: pattern,
-                template: NSRegularExpression.escapedTemplate(for: snippet.value),
+                template: NSRegularExpression.escapedTemplate(for: snippet.replacement),
                 trigger: snippet.trigger,
-                value: snippet.value
+                value: snippet.replacement,
+                pinyinRule: nil,
+                pinyinOptions: nil
             )
         }
     }
@@ -467,9 +496,17 @@ enum SnippetStorage {
         var applied: [AppliedSnippetRule] = []
 
         func run(_ rule: CompiledRule, scope: String?) {
+            if let syllables = rule.pinyinRule, let options = rule.pinyinOptions {
+                guard let replaced = Pinyin.Transcription.of(result)
+                    .replacing(matching: syllables, options: options, with: rule.value) else { return }
+                result = replaced
+                applied.append(AppliedSnippetRule(trigger: rule.trigger, value: rule.value, bundleId: scope))
+                return
+            }
+            guard let regex = rule.regex else { return }
             let range = NSRange(result.startIndex..., in: result)
-            guard rule.regex.firstMatch(in: result, range: range) != nil else { return }
-            result = rule.regex.stringByReplacingMatches(in: result, range: range, withTemplate: rule.template)
+            guard regex.firstMatch(in: result, range: range) != nil else { return }
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: rule.template)
             applied.append(AppliedSnippetRule(trigger: rule.trigger, value: rule.value, bundleId: scope))
         }
 
@@ -491,21 +528,21 @@ enum SnippetStorage {
 
     // MARK: - File I/O helpers
 
-    private static func readFile(_ url: URL) -> [(trigger: String, value: String)] {
+    private static func readFile(_ url: URL) -> [SnippetRule] {
         guard let data = try? Data(contentsOf: url),
               let entries = try? JSONDecoder().decode([Entry].self, from: data)
         else { return [] }
-        return entries.map { (trigger: $0.trigger, value: $0.replacement) }
+        return entries.map { SnippetRule(trigger: $0.trigger, replacement: $0.replacement, match: $0.match) }
     }
 
-    private static func writeFile(_ snippets: [(trigger: String, value: String)], to url: URL) {
+    private static func writeFile(_ snippets: [SnippetRule], to url: URL) {
         try? writeFileOrThrow(snippets, to: url)
     }
 
-    private static func writeFileOrThrow(_ snippets: [(trigger: String, value: String)], to url: URL) throws {
+    private static func writeFileOrThrow(_ snippets: [SnippetRule], to url: URL) throws {
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let entries = snippets.map { Entry(trigger: $0.trigger, replacement: $0.value) }
+        let entries = snippets.map { Entry(trigger: $0.trigger, replacement: $0.replacement, match: $0.match) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         let data = try encoder.encode(entries)

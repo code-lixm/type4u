@@ -184,15 +184,30 @@ enum HotwordStorage {
     /// Returns merged (builtin + user) words filtered for Volcengine cloud table compatibility.
     /// Removes words with special symbols (only letters, digits, spaces, CJK allowed), max 10 chars.
     static func loadCloudCompatible() -> [String] {
-        let all = loadEffective()
-        return all.filter { word in
-            let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, trimmed.count <= 10 else { return false }
-            // Only allow: letters, digits, spaces, CJK
-            return trimmed.allSatisfy { ch in
+        cloudCompatibleReport().accepted
+    }
+    /// Same accepted words as `loadCloudCompatible()`, plus the words that were
+    /// left out and why, so the cloud table screen can show what did not go up.
+    static func cloudCompatibleReport() -> (accepted: [String], rejected: [HotwordTableCandidate]) {
+        var accepted: [String] = []
+        var rejected: [HotwordTableCandidate] = []
+        for raw in loadEffective() {
+            let word = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !word.isEmpty else { continue }
+            guard word.count <= 10 else {
+                rejected.append(HotwordTableCandidate(word: word, rejection: L("超过 10 个字", "longer than 10 characters")))
+                continue
+            }
+            let ok = word.allSatisfy { ch in
                 ch.isLetter || ch.isNumber || ch.isWhitespace || ch.isCJKUnifiedIdeograph
             }
+            if ok {
+                accepted.append(word)
+            } else {
+                rejected.append(HotwordTableCandidate(word: word, rejection: L("含表格不接受的符号", "contains symbols a table does not accept")))
+            }
         }
+        return (accepted, rejected)
     }
 
     // MARK: - Finder

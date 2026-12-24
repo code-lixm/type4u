@@ -1,0 +1,76 @@
+import XCTest
+@testable import Type4MeTransferCore
+
+/// #467. A pinyin rule matches characters of the same sound, at the precision
+/// and word scope the user chose, and leaves other words alone.
+final class PinyinSnippetTests: XCTestCase {
+    private func apply(_ rules: [Type4MeTransferPayload.Snippet], to text: String) -> String {
+        SnippetPattern.apply(rules, to: text)
+    }
+    private func rule(_ trigger: String, _ match: String, _ replacement: String = "issue") -> Type4MeTransferPayload.Snippet {
+        .init(trigger: trigger, replacement: replacement, match: match)
+    }
+    func testDefaultPinyinRuleIsToneAndWholeWord() {
+        let options = Pinyin.Options(spec: SnippetPattern.pinyinMatch)
+        XCTAssertEqual(options, Pinyin.Options(precision: .tone, wholeWord: true))
+    }
+    func testTonePrecisionMatchesSameToneHomophones() {
+        // 医校 yī xiào, 一笑 yī xiào, 衣笑 yī xiào: same syllable and tone.
+        let r = rule("医校", "pinyin")
+        for heard in ["医校", "一笑", "衣笑"] {
+            XCTAssertEqual(apply([r], to: "这个\(heard)怎么样"), "这个issue怎么样", heard)
+        }
+        XCTAssertEqual(apply([r], to: "这个一小怎么样"), "这个一小怎么样", "a different tone is not matched")
+        XCTAssertEqual(apply([r], to: "这个医学怎么样"), "这个医学怎么样", "xue is a different final")
+    }
+    func testSoundPrecisionIgnoresTone() {
+        let r = rule("医校", "pinyin:sound")
+        // All yi-xiao characters, whatever the tone.
+        for heard in ["医校", "一笑", "一小", "艺校", "贻笑", "衣笑"] {
+            XCTAssertEqual(apply([r], to: "这个\(heard)怎么样"), "这个issue怎么样", heard)
+        }
+        XCTAssertEqual(apply([r], to: "这个医学怎么样"), "这个医学怎么样", "xue is a different final")
+        XCTAssertEqual(apply([r], to: "这个银行怎么样"), "这个银行怎么样")
+    }
+    func testInitialPrecisionWidensToWholeInitial() {
+        // 医校 is y-x; 医学, 英雄 and 音效 all begin with the same initials.
+        let r = rule("医校", "pinyin:initial")
+        for heard in ["医校", "医学", "英雄", "音效"] {
+            XCTAssertEqual(apply([r], to: "这个\(heard)怎么样"), "这个issue怎么样", heard)
+        }
+        XCTAssertEqual(apply([r], to: "这个手机怎么样"), "这个手机怎么样")
+    }
+    func testFinalPrecisionMatchesOnlyFinal() {
+        // 医校 finals i, iao; 一笑 shares them, 医学 xue does not.
+        let r = rule("医校", "pinyin:final")
+        XCTAssertEqual(apply([r], to: "这个一笑怎么样"), "这个issue怎么样")
+        XCTAssertEqual(apply([r], to: "这个医学怎么样"), "这个医学怎么样")
+    }
+    func testWholeWordKeepsLongerWordsIntact() {
+        let whole = rule("一笑", "pinyin")
+        XCTAssertEqual(apply([whole], to: "一笑点"), "一笑点", "a match cutting a longer word in half does not fire")
+        let any = rule("一笑", "pinyin:tone:any")
+        XCTAssertEqual(apply([any], to: "一笑点"), "issue点", "any allows matching inside a longer word")
+    }
+    func testPinyinTypedTriggerIsAccepted() {
+        let r = rule("yi xiao", "pinyin:sound")
+        XCTAssertEqual(apply([r], to: "这个医校怎么样"), "这个issue怎么样")
+        let numbered = rule("yi1 xiao4", "pinyin")
+        XCTAssertEqual(apply([numbered], to: "这个一笑怎么样"), "这个issue怎么样")
+    }
+    func testLatinTriggerNeverMatchesUnderPinyin() {
+        let r = rule("Jason", "pinyin", "JSON")
+        XCTAssertEqual(apply([r], to: "用 jason 写"), "用 jason 写", "pinyin only covers Chinese")
+    }
+    func testLiteralRuleStillWorks() {
+        let r = Type4MeTransferPayload.Snippet(trigger: "Jason", replacement: "JSON")
+        XCTAssertEqual(apply([r], to: "用 Jason 写"), "用 JSON 写")
+    }
+    func testPinyinRuleWireFormatDecodes() throws {
+        let json = #"{"t":"医校","r":"issue","m":"pinyin:sound"}"#
+        let snippet = try JSONDecoder().decode(Type4MeTransferPayload.Snippet.self, from: Data(json.utf8))
+        XCTAssertEqual(snippet.match, "pinyin:sound")
+        let encoded = try JSONEncoder().encode(snippet)
+        XCTAssertTrue(String(decoding: encoded, as: UTF8.self).contains(#""m":"pinyin:sound""#))
+    }
+}

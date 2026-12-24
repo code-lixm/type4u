@@ -354,7 +354,7 @@ private struct SnippetEditorView: View {
     }
 
     private func save() {
-        let snippet = Type4MeTransferPayload.Snippet(trigger: trigger, replacement: replacement)
+        let snippet = Type4MeTransferPayload.Snippet(trigger: trigger, replacement: replacement, match: match)
         if store.saveSnippet(snippet, replacing: target.index) {
             dismiss()
         } else {

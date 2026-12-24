@@ -1466,7 +1466,8 @@ actor RecognitionSession {
         currentRequestOptions = ASRRequestOptions(
             enablePunc: true,
             hotwords: HotwordStorage.loadEffective(),
-            boostingTableID: ASRBiasSettingsStorage.boostingTableID(for: provider),
+            boostingTableID: ASRBiasSettingsStorage.boostingTableID(for: provider)
+                ?? (provider == .volcano ? nil : (HotwordTableRegistry.current(for: provider) == nil ? nil : HotwordTableStore.optionalTableID(for: provider))),
             bypassProxy: ProxyBypassMode.current.bypassASR
         )
 

@@ -1,4 +1,5 @@
 import Foundation
+import Type4MeTransferCore
 
 /// What can truthfully be said about why a history record's delivered text differs
 /// from what was recognised (#300).
@@ -94,10 +95,10 @@ struct CorrectionProvenance: Equatable {
     /// deleted since, in which case there is nothing left to open.
     static func ruleStillExists(
         _ rule: AppliedSnippetRule,
-        in rules: [(trigger: String, value: String)]
+        in rules: [SnippetRule]
     ) -> Bool {
         rules.contains {
-            $0.trigger.caseInsensitiveCompare(rule.trigger) == .orderedSame && $0.value == rule.value
+            $0.trigger.caseInsensitiveCompare(rule.trigger) == .orderedSame && $0.replacement == rule.value
         }
     }
 }

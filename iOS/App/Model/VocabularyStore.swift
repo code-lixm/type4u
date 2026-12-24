@@ -97,7 +97,7 @@ final class VocabularyStore: ObservableObject {
         guard !trigger.isEmpty else { return false }
         let clash = snippets.indices.contains { $0 != index && Self.sameTrigger(snippets[$0].trigger, trigger) }
         guard !clash else { return false }
-        let cleaned = Snippet(trigger: trigger, replacement: snippet.replacement)
+        let cleaned = Snippet(trigger: trigger, replacement: snippet.replacement, match: snippet.match)
         if let index, snippets.indices.contains(index) {
             snippets[index] = cleaned
         } else {
@@ -151,8 +151,9 @@ final class VocabularyStore: ObservableObject {
             guard !trigger.isEmpty else { continue }
             if let index = snippets.firstIndex(where: { Self.sameTrigger($0.trigger, trigger) }) {
                 snippets[index].replacement = snippet.replacement
+                snippets[index].match = snippet.match
             } else {
-                snippets.append(Snippet(trigger: trigger, replacement: snippet.replacement))
+                snippets.append(Snippet(trigger: trigger, replacement: snippet.replacement, match: snippet.match))
             }
         }
         persist()

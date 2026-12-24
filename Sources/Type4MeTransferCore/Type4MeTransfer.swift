@@ -94,20 +94,30 @@ public struct Type4MeTransferPayload: Codable, Equatable, Sendable {
         }
     }
 
-    /// A snippet rule: speech matching `trigger` (ignoring case and spaces)
-    /// becomes `replacement`. See `SnippetPattern`.
+    /// A snippet rule: speech matching `trigger` becomes `replacement`. See
+    /// `SnippetPattern`. The pinyin match lives in `match` (`m`), an optional
+    /// field so older payloads without it still decode as literal rules.
     public struct Snippet: Codable, Equatable, Hashable, Sendable {
         public var trigger: String
         public var replacement: String
+        public var match: String?
 
-        public init(trigger: String, replacement: String) {
+        public init(trigger: String, replacement: String, match: String? = nil) {
             self.trigger = trigger
             self.replacement = replacement
+            self.match = match
+        }
+        public init(rule: SnippetRule) {
+            self.init(trigger: rule.trigger, replacement: rule.replacement, match: rule.match)
+        }
+        public var rule: SnippetRule {
+            SnippetRule(trigger: trigger, replacement: replacement, match: match)
         }
 
         enum CodingKeys: String, CodingKey {
             case trigger = "t"
             case replacement = "r"
+            case match = "m"
         }
     }
 

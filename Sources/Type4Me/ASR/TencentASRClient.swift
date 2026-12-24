@@ -53,7 +53,10 @@ actor TencentASRClient: SpeechRecognizer {
             "filter_empty_result": "1",
         ]
 
-        if let hotwordList = TencentHotwords.formatList(from: options.hotwords) {
+        if let hotwordID = options.boostingTableID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !hotwordID.isEmpty {
+            parameters["hotword_id"] = hotwordID
+        } else if let hotwordList = TencentHotwords.formatList(from: options.hotwords) {
             parameters["hotword_list"] = hotwordList
         }
 

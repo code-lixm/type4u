@@ -116,12 +116,12 @@ enum MobileConfigExporter {
     /// The global snippets from the Vocabulary page, in the order the Mac
     /// applies them. App-specific snippets stay on the Mac.
     static func snippets(
-        from rules: [(trigger: String, value: String)] = SnippetStorage.load()
+        from rules: [SnippetRule] = SnippetStorage.load()
     ) -> [Type4MeTransferPayload.Snippet] {
         rules.compactMap { rule in
             let trigger = rule.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trigger.isEmpty else { return nil }
-            return .init(trigger: trigger, replacement: rule.value)
+            return .init(trigger: trigger, replacement: rule.replacement, match: rule.match)
         }
     }
 

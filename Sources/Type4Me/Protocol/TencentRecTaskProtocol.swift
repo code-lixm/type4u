@@ -32,7 +32,10 @@ struct TencentRecTaskTranscriber: BatchASRTranscriber {
             "FilterPunc": 0,
         ]
 
-        if let hotwords = TencentHotwords.formatList(from: options.hotwords) {
+        if let hotwordID = options.boostingTableID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !hotwordID.isEmpty {
+            body["HotwordId"] = hotwordID
+        } else if let hotwords = TencentHotwords.formatList(from: options.hotwords) {
             body["HotwordList"] = hotwords
         }
 

@@ -51,6 +51,7 @@ enum SyncedPreferences {
         "tf_intelliSenseSettingsMigratedV1", "tf_reviseSettingsMigratedV1", "tf_shortTextExemptionMigrated",
         "tf_migratedFromTypeFlow", "tf_llm_usage_backfill_completed", "tf_volcBoostingTableID",
         "tf_volcBuiltinVersion", "tf_volcHotwordsDirty", "tf_credentialsDidChange",
+        "tf_hotwordTable_tencent", "tf_hotwordTable_bailian", "tf_hotwordTable_volcano", "tf_volcHotwordSyncError",
         // Superseded keys, read only to migrate them
         "tf_hotwords", "tf_snippets", "tf_preserveClipboard", "tf_preserveCJKLatinSpacing",
         "tf_shortTextExemption", "tf_enableSpeculativeLLM", "tf_appKey", "tf_accessKey", "tf_resourceId",

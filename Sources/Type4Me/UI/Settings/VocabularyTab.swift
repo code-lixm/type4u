@@ -1,4 +1,5 @@
 import SwiftUI
+import Type4MeTransferCore
 import Observation
 
 /// Chrome-style tab shape with concave bottom corners.
@@ -137,7 +138,7 @@ private struct AddAppButtonAnchorKey: PreferenceKey {
     }
 }
 
-struct VocabularyTab: View {
+struct VocabularyTab: View, SettingsCardHelpers {
 
     private enum VocabularyInputFocus: Hashable {
         case hotword
@@ -162,7 +163,7 @@ struct VocabularyTab: View {
     @State private var editingHotwordText = ""
 
     // Snippets (user file + built-in)
-    @State private var snippets: [(trigger: String, value: String)] = SnippetStorage.load()
+    @State private var snippets: [SnippetRule] = SnippetStorage.load()
     /// Grouped, filtered and sorted rows for the snippet list.
     /// See `recomputeDisplaySnippets()` for why this is cached rather than computed.
     @State private var displaySnippets: [SnippetGroup] = []
@@ -172,6 +173,7 @@ struct VocabularyTab: View {
     @State private var newTrigger: String = ""
     @State private var newSnippetTriggers: [String] = []
     @State private var newValue: String = ""
+    @State private var newSnippetMatch: String? = nil
     @State private var isAddAppHovered = false
     @State private var showBulkSnippetsSheet = false
     @State private var bulkSnippetsText = ""
@@ -522,6 +524,28 @@ struct VocabularyTab: View {
         )
     }
 
+    /// Cloud hotword table controls for the current recognition provider, when
+    /// that provider has a public table API (see `HotwordTableRegistry`).
+    @ViewBuilder
+    private var dynamicHotwordTableSection: some View {
+        let provider = KeychainService.selectedASRProvider
+        if let tableProvider = HotwordTableRegistry.current(for: provider) {
+            HotwordTableSection(
+                provider: tableProvider,
+                hotwords: hotwords,
+                tableID: Binding(
+                    get: { provider == .volcano ? VolcanoHotwordTableProvider.legacyTableID() : HotwordTableStore.tableID(for: provider) },
+                    set: { newID in
+                        if provider == .volcano {
+                            VolcanoHotwordTableProvider.setLegacyTableID(newID)
+                        } else {
+                            HotwordTableStore.setTableID(newID, for: provider)
+                        }
+                    }
+                )
+            )
+        }
+    }
     private var hotwordsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             hotwordAddControl
@@ -664,6 +688,7 @@ struct VocabularyTab: View {
                 .disabled(!canAddSnippet)
                 .settingsTooltip(L("添加片段替换", "Add snippet"))
             }
+            snippetMatchPicker
         }
         .padding(12)
         .background(
@@ -679,6 +704,34 @@ struct VocabularyTab: View {
     private var canAddSnippet: Bool {
         (!newSnippetTriggers.isEmpty || !newTrigger.trimmingCharacters(in: .whitespaces).isEmpty)
             && !newValue.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    /// Picks whether the trigger matches literally or by pinyin, and how strict.
+    private var snippetMatchPicker: some View {
+        let options: [(value: String, label: String)] = [
+            ("", L("字面匹配", "Literal")),
+            (Pinyin.Options(precision: .tone, wholeWord: true).spec, L("拼音 · 同音同调", "Pinyin · same sound and tone")),
+            (Pinyin.Options(precision: .sound, wholeWord: true).spec, L("拼音 · 同音不限调", "Pinyin · same sound")),
+            (Pinyin.Options(precision: .initial, wholeWord: true).spec, L("拼音 · 仅声母", "Pinyin · initial")),
+            (Pinyin.Options(precision: .final, wholeWord: true).spec, L("拼音 · 仅韵母", "Pinyin · final")),
+        ]
+        return HStack(spacing: 10) {
+            Text(L("匹配方式", "Match"))
+                .font(.system(size: 11))
+                .foregroundStyle(TF.settingsTextSecondary)
+            settingsDropdown(selection: Binding(
+                get: { newSnippetMatch ?? "" },
+                set: { newSnippetMatch = $0.isEmpty ? nil : $0 }
+            ), options: options, icon: "textformat")
+            .frame(width: 220)
+            if let spec = newSnippetMatch, let options = Pinyin.Options(spec: spec) {
+                Text(options.wholeWord
+                     ? L("整词替换；可输入拼音，如 yi xiao", "Whole word; pinyin input like yi xiao works")
+                     : L("任意位置", "Anywhere"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(TF.settingsTextTertiary)
+            }
+            Spacer()
+        }
     }
 
     private func draftTriggerTag(_ trigger: String) -> some View {
@@ -855,14 +908,16 @@ struct VocabularyTab: View {
         var order: [String] = []
         var dict: [String: [String]] = [:]
         order.reserveCapacity(snippets.count)
+        var matchDict: [String: String?] = [:]
         for entry in snippets {
             if dict[entry.value] == nil { order.append(entry.value) }
             dict[entry.value, default: []].append(entry.trigger)
+            if matchDict[entry.value] == nil { matchDict[entry.value] = entry.match }
         }
         if let draft = replacementDraft, dict[draft.replacement] == nil {
             replacementDraft = nil
         }
-        var groups = order.map { SnippetGroup(replacement: $0, triggers: dict[$0]!) }
+        var groups = order.map { SnippetGroup(replacement: $0, triggers: dict[$0]!, match: matchDict[$0] ?? nil) }
 
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
@@ -1044,7 +1099,7 @@ struct VocabularyTab: View {
         UserDefaults.standard.set(true, forKey: Self.seededKey)
         guard snippets.isEmpty else { return }
         for trigger in Self.builtinExampleTriggers {
-            snippets.append((trigger: trigger, value: Self.builtinExampleReplacement))
+            snippets.append(SnippetRule(trigger: trigger, replacement: Self.builtinExampleReplacement))
         }
         SnippetStorage.save(snippets)
     }
@@ -1059,7 +1114,7 @@ struct VocabularyTab: View {
         }
         for i in snippets.indices {
             if snippets[i].value == oldReplacement {
-                snippets[i] = (trigger: snippets[i].trigger, value: newReplacement)
+                snippets[i] = SnippetRule(trigger: snippets[i].trigger, replacement: newReplacement, match: snippets[i].match)
             }
         }
         saveCurrentSnippets()
@@ -1082,7 +1137,7 @@ struct VocabularyTab: View {
         let trigger = rawTrigger.trimmingCharacters(in: .whitespaces)
         guard !trigger.isEmpty else { return }
         guard !snippets.contains(where: { $0.trigger.lowercased() == trigger.lowercased() }) else { return }
-        snippets.append((trigger: trigger, value: replacement))
+        snippets.append(SnippetRule(trigger: trigger, replacement: replacement))
         saveCurrentSnippets()
     }
 
@@ -1175,6 +1230,13 @@ struct VocabularyTab: View {
             }
         }
     }
+    /// Volcano edits debounce into a background table upload; other providers
+    /// sync from their table section so nothing is uploaded behind the user's back.
+    private func scheduleCloudHotwordSync() {
+        if KeychainService.selectedASRProvider == .volcano {
+            VolcHotwordSyncManager.syncAfterEdit()
+        }
+    }
     private func addHotword() {
         let word = newHotword.trimmingCharacters(in: .whitespaces)
         guard !word.isEmpty, !hotwords.contains(word) else {
@@ -1183,12 +1245,14 @@ struct VocabularyTab: View {
         }
         hotwords.append(word)
         HotwordStorage.save(hotwords)
+        scheduleCloudHotwordSync()
         newHotword = ""
     }
 
     private func removeHotword(_ word: String) {
         hotwords.removeAll { $0 == word }
         HotwordStorage.save(hotwords)
+        scheduleCloudHotwordSync()
         if editingHotword == word {
             cancelHotwordEdit()
         }
@@ -1222,6 +1286,7 @@ struct VocabularyTab: View {
 
         hotwords[index] = updated
         HotwordStorage.save(hotwords)
+        scheduleCloudHotwordSync()
         cancelHotwordEdit()
     }
 
@@ -1243,13 +1308,18 @@ struct VocabularyTab: View {
         }
         guard !accepted.isEmpty else { return }
 
+        // A pinyin match only applies to triggers that parse as Chinese or pinyin.
+        let match = newSnippetMatch.flatMap { spec -> String? in
+            accepted.allSatisfy { Pinyin.triggerSyllables($0) != nil } ? spec : nil
+        }
         for trigger in accepted {
-            snippets.append((trigger: trigger, value: value))
+            snippets.append(SnippetRule(trigger: trigger, replacement: value, match: match))
         }
         saveCurrentSnippets()
         newTrigger = ""
         newSnippetTriggers = []
         newValue = ""
+        newSnippetMatch = nil
     }
 
     private func stageNewSnippetTrigger() {
@@ -1353,12 +1423,13 @@ struct VocabularyTab: View {
         }
         hotwords = newWords
         HotwordStorage.save(newWords)
+        scheduleCloudHotwordSync()
         showBulkHotwordsSheet = false
     }
 
     // MARK: - Bulk Snippets Sheet
 
-    private func snippetsToBulkText(_ snippets: [(trigger: String, value: String)]) -> String {
+    private func snippetsToBulkText(_ snippets: [SnippetRule]) -> String {
         // Group by replacement value, then format: "replacement, trigger1, trigger2"
         var groups: [(value: String, triggers: [String])] = []
         var valueIndex: [String: Int] = [:]
@@ -1375,17 +1446,17 @@ struct VocabularyTab: View {
         }.joined(separator: "\n")
     }
 
-    private func bulkTextToSnippets(_ text: String) -> [(trigger: String, value: String)] {
+    private func bulkTextToSnippets(_ text: String) -> [SnippetRule] {
         text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-            .flatMap { line -> [(trigger: String, value: String)] in
+            .flatMap { line -> [SnippetRule] in
                 let parts = line.components(separatedBy: ",")
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty }
                 guard parts.count >= 2 else { return [] }
                 let value = parts[0]
-                return parts.dropFirst().map { (trigger: $0, value: value) }
+                return parts.dropFirst().map { SnippetRule(trigger: $0, replacement: value) }
             }
     }
 
@@ -1478,6 +1549,8 @@ private struct SnippetGroup: Identifiable, Equatable {
     var id: String { replacement }
     let replacement: String
     let triggers: [String]
+    /// nil for a literal group; the pinyin spec when its triggers match by pinyin.
+    let match: String?
 }
 
 /// One row of the snippet replacement list.
@@ -1509,6 +1582,14 @@ private struct SnippetGroupRow: View, Equatable {
     @FocusState private var isAddTriggerButtonFocused: Bool
 
     private var isEditing: Bool { replacementDraft != nil }
+    private func pinyinBadgeLabel(_ options: Pinyin.Options) -> String {
+        switch options.precision {
+        case .tone: return L("拼音·同调", "PINYIN·TONE")
+        case .sound: return L("拼音·同音", "PINYIN·SOUND")
+        case .initial: return L("拼音·声母", "PINYIN·I")
+        case .final: return L("拼音·韵母", "PINYIN·F")
+        }
+    }
 
     /// Closures are recreated on every parent render and carry no state of their
     /// own, so only the rendered inputs take part in equality.
@@ -1551,6 +1632,15 @@ private struct SnippetGroupRow: View, Equatable {
                                 .padding(.horizontal, 6)
                                 .frame(height: 18)
                                 .background(Capsule().fill(TF.settingsCardAlt))
+                        }
+                        if let options = group.match.flatMap({ Pinyin.Options(spec: $0) }) {
+                            Text(pinyinBadgeLabel(options))
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(TF.settingsAccentBlue)
+                                .padding(.horizontal, 6)
+                                .frame(height: 18)
+                                .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.10)))
+                                .settingsTooltip(L("按拼音匹配触发词", "Matches the trigger by pinyin"))
                         }
                     }
                 }

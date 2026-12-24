@@ -1,4 +1,5 @@
 import SwiftUI
+import Type4MeTransferCore
 import AppKit
 
 struct SmartCorrectionSheet: View {
@@ -595,7 +596,7 @@ struct SmartCorrectionSheet: View {
     private func saveAndDismiss() {
         var currentSnippets = SnippetStorage.load()
         for s in snippetSuggestions where s.isSelected && !s.isDuplicate {
-            currentSnippets.append((trigger: s.trigger, value: s.replacement))
+            currentSnippets.append(SnippetRule(trigger: s.trigger, replacement: s.replacement))
         }
         SnippetStorage.save(currentSnippets)
 

@@ -1,4 +1,5 @@
 import XCTest
+import Type4MeTransferCore
 @testable import Type4Me
 
 final class VocabularyURLCommandParserTests: XCTestCase {
@@ -99,7 +100,7 @@ final class VocabularyCommandServiceTests: XCTestCase {
     }
 
     func testSnippetIsIdempotentAndRefusesConflict() {
-        var snippets: [VocabularyCommandService.Snippet] = [("ghosty", "Ghostty")]
+        var snippets: [VocabularyCommandService.Snippet] = [SnippetRule(trigger: "ghosty", replacement: "Ghostty")]
         let service = makeService(
             snippets: { snippets },
             saveSnippets: { snippets = $0 }

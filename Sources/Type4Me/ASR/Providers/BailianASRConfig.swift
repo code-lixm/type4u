@@ -172,6 +172,15 @@ struct BailianASRConfig: ASRRecognitionModeConfigurable, Sendable {
             defaultValue: ""
         ),
         CredentialField(
+            key: "workspaceId",
+            label: L("业务空间 ID", "Workspace ID"),
+            placeholder: L("选填，管理百炼热词表用", "Optional, manages bailian hotword tables"),
+            isSecure: false,
+            isOptional: true,
+            defaultValue: "",
+            hint: L("百炼控制台 → 业务空间查看；填写后可在热词页一键创建、同步热词表", "Find it in the bailian console under workspace; needed to create and sync hotword tables")
+        ),
+        CredentialField(
             key: "vocabularyId",
             label: L("热词词表 ID", "Vocabulary ID"),
             placeholder: L("热词词表 ID", "Hotword vocabulary ID"),
@@ -215,6 +224,7 @@ struct BailianASRConfig: ASRRecognitionModeConfigurable, Sendable {
     let batchModel: String
     let languageHint: String
     let vocabularyId: String
+    let workspaceId: String
     let baseURL: String
     let disfluencyRemovalEnabled: Bool
 
@@ -241,6 +251,7 @@ struct BailianASRConfig: ASRRecognitionModeConfigurable, Sendable {
         let rawLanguageHint = Self.sanitized(credentials["languageHint"])?.lowercased() ?? ""
         self.languageHint = Self.supportedLanguageHints.contains(rawLanguageHint) ? rawLanguageHint : ""
         self.vocabularyId = Self.sanitized(credentials["vocabularyId"]) ?? ""
+        self.workspaceId = Self.sanitized(credentials["workspaceId"]) ?? ""
         self.baseURL = Self.sanitized(credentials["baseURL"]) ?? ""
         self.disfluencyRemovalEnabled = Self.sanitized(credentials["disfluencyRemovalEnabled"])?.lowercased() != "false"
     }
@@ -253,6 +264,7 @@ struct BailianASRConfig: ASRRecognitionModeConfigurable, Sendable {
             "batchModel": batchModel,
             "languageHint": languageHint,
             "vocabularyId": vocabularyId,
+            "workspaceId": workspaceId,
             "baseURL": baseURL,
             "disfluencyRemovalEnabled": String(disfluencyRemovalEnabled),
         ]

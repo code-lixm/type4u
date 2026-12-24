@@ -1,4 +1,5 @@
 import Foundation
+import Type4MeTransferCore
 
 enum VocabularySection: String, Sendable, Hashable {
     case hotwords
@@ -217,7 +218,7 @@ enum VocabularyCommandResult: Equatable, Sendable {
 }
 
 struct VocabularyCommandService {
-    typealias Snippet = (trigger: String, value: String)
+    typealias Snippet = SnippetRule
 
     private let loadHotwords: () -> [String]
     private let saveHotwords: ([String]) throws -> Void
@@ -277,7 +278,7 @@ struct VocabularyCommandService {
         }) {
             return existing.value == replacement ? .alreadyExists : .conflict
         }
-        snippets.append((trigger: trigger, value: replacement))
+        snippets.append(Snippet(trigger: trigger, replacement: replacement))
         do {
             try saveSnippets(snippets)
             return .added

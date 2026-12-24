@@ -3,6 +3,9 @@ import Foundation
 /// How a snippet trigger matches dictated text, shared by the Mac and the
 /// iPhone so a synced rule behaves the same on both.
 public enum SnippetPattern {
+    /// Legacy shorthand for a default pinyin rule (`Pinyin.Options().spec`).
+    public static let pinyinMatch = "pinyin"
+
     /// Builds a regex that matches the trigger case-insensitively and space-insensitively.
     /// Strips all whitespace from trigger, then inserts `\s*` between each character.
     /// Uses ASCII-only word boundaries (not `\b`) so CJK/Latin boundaries work correctly.
@@ -18,14 +21,24 @@ public enum SnippetPattern {
     /// the Mac applies its global snippets.
     public static func apply(_ snippets: [Type4MeTransferPayload.Snippet], to text: String) -> String {
         snippets.reduce(text) { result, snippet in
-            guard let regex = try? NSRegularExpression(pattern: flexPattern(for: snippet.trigger), options: [.caseInsensitive])
-            else { return result }
-            let range = NSRange(result.startIndex..., in: result)
-            return regex.stringByReplacingMatches(
-                in: result,
-                range: range,
-                withTemplate: NSRegularExpression.escapedTemplate(for: snippet.replacement)
-            )
+            apply(snippet, to: result) ?? result
         }
+    }
+
+    /// Applies one rule to `text`; nil when the rule does not match.
+    static func apply(_ snippet: Type4MeTransferPayload.Snippet, to text: String) -> String? {
+        if let spec = snippet.match, let options = Pinyin.Options(spec: spec) {
+            guard let rule = Pinyin.triggerSyllables(snippet.trigger) else { return nil }
+            return Pinyin.Transcription.of(text).replacing(matching: rule, options: options, with: snippet.replacement)
+        }
+        guard let regex = try? NSRegularExpression(pattern: flexPattern(for: snippet.trigger), options: [.caseInsensitive])
+        else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        guard regex.firstMatch(in: text, range: range) != nil else { return nil }
+        return regex.stringByReplacingMatches(
+            in: text,
+            range: range,
+            withTemplate: NSRegularExpression.escapedTemplate(for: snippet.replacement)
+        )
     }
 }
