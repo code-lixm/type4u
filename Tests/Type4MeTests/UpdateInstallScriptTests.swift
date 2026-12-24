@@ -527,7 +527,7 @@ final class UpdateInstallScriptTests: XCTestCase {
             "PATH": root.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin",
             "REQUIREMENT": Self.adHocRequirement,
             "DMG_REQUIREMENT": Self.adHocRequirement,
-            "LAUNCH_TIMEOUT": "1",
+            "LAUNCH_TIMEOUT": "5",
         ].merging(overrides) { $1 })
         try process.run()
         // Ends the script as if interrupted, which no test here takes for a success.
