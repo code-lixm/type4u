@@ -194,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeychainService.migrateIfNeeded()
         HotwordStorage.migrateIfNeeded()
         SnippetStorage.migrateIfNeeded()
+        SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         AudioInputDevicePreferenceStore.migrateIfNeeded()
         CJKSpacingMode.migrateIfNeeded()
         ClipboardOutputPolicy.migrateIfNeeded()

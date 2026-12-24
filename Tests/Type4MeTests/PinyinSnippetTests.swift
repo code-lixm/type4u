@@ -1,5 +1,6 @@
 import XCTest
-@testable import Type4MeTransferCore
+import Type4MeTransferCore
+@testable import Type4Me
 
 /// #467. A pinyin rule matches characters of the same sound, at the precision
 /// and word scope the user chose, and leaves other words alone.
@@ -80,6 +81,39 @@ final class PinyinSnippetTests: XCTestCase {
         let rules = [rule("一休", "pinyin:sound")]
         XCTAssertEqual(apply(rules, to: "一宿一宿一宿"), "issueissueissue")
         XCTAssertEqual(apply(rules, to: "这个一修还没关"), "这个issue还没关")
+    }
+    /// A character with several readings matches either of them, and still does
+    /// not match a word of another sound.
+    /// Rules a user added one at a time to undo the recognizer's choice of
+    /// Chinese spelling for an English word become one pinyin rule, so the next
+    /// spelling the recognizer picks is covered too.
+    func testHomophoneRulesCollapseIntoOnePinyinRule() {
+        let rules = [
+            SnippetRule(trigger: "音效", replacement: "issue"),
+            SnippetRule(trigger: "一小", replacement: "issue"),
+            SnippetRule(trigger: "一笑", replacement: "issue"),
+            SnippetRule(trigger: "医学", replacement: "issue"),
+            SnippetRule(trigger: "废弃", replacement: "feature"),
+            SnippetRule(trigger: "Neural", replacement: "你有"),
+        ]
+        let collapsed = SnippetStorage.collapsingHomophones(rules)
+        // 一小 and 一笑 are the same sound and now one rule; 音效 (yin-xiao) and
+        // 医学 (yi-xue) are other sounds, so each keeps its own rule and widens.
+        XCTAssertEqual(collapsed.map(\.trigger), ["音效", "一小", "医学", "废弃", "Neural"])
+        XCTAssertEqual(collapsed.map(\.replacement), ["issue", "issue", "issue", "feature", "你有"])
+        XCTAssertTrue(collapsed[0].isPinyin, "a Chinese spelling of an English word matches its sound")
+        XCTAssertEqual(collapsed[1].match, Pinyin.Options(precision: .sound, wholeWord: true).spec)
+        XCTAssertFalse(collapsed[4].isPinyin, "a Chinese-to-Chinese rule is left exactly as it was")
+    }
+    func testCollapsedRulesStillApplyToEverySpelling() {
+        let collapsed = SnippetStorage.collapsingHomophones([
+            SnippetRule(trigger: "医校", replacement: "issue"),
+            SnippetRule(trigger: "医学", replacement: "issue"),
+        ])
+        let snippets = collapsed.map { Type4MeTransferPayload.Snippet(trigger: $0.trigger, replacement: $0.replacement, match: $0.match) }
+        XCTAssertEqual(SnippetPattern.apply(snippets, to: "这个贻笑怎么样"), "这个issue怎么样")
+        XCTAssertEqual(SnippetPattern.apply(snippets, to: "这个医学怎么样"), "这个issue怎么样")
+        XCTAssertEqual(SnippetPattern.apply(snippets, to: "还有一修"), "还有一修", "another sound is a different word")
     }
     /// A character with several readings matches either of them, and still does
     /// not match a word of another sound.

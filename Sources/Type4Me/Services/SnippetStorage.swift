@@ -232,6 +232,75 @@ enum SnippetStorage {
         }
     }
 
+    /// One-time conversion of hand-enumerated homophones into pinyin rules.
+    ///
+    /// A user who dictated an English word such as "issue" ended up with a rule
+    /// per Chinese spelling the recognizer produced (一部/一小/一笑/艺校/医校…),
+    /// and still missed the next spelling. Rules that share a replacement and a
+    /// sound collapse into one pinyin rule, which covers every spelling of that
+    /// sound — including ones that were never listed.
+    static func migrateHomophonesToPinyinIfNeeded() {
+        let key = homophoneMigrationKey
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        defer { UserDefaults.standard.set(true, forKey: key) }
+        let rules = load()
+        guard !rules.isEmpty else { return }
+        let merged = Self.collapsingHomophones(rules)
+        guard merged != rules else { return }
+        save(merged)
+        DebugFileLogger.log("[Snippets] collapsed \(rules.count - merged.count) homophone rules into pinyin rules")
+    }
+
+    static let homophoneMigrationKey = "tf_snippetsHomophoneMigrationV1"
+
+    /// Rules whose triggers are Chinese and share both a replacement and a
+    /// sound become one pinyin rule. A rule that maps a Chinese word to an
+    /// English one becomes a pinyin rule as well: it was written to undo the
+    /// recognizer's choice of Chinese spelling, and the next recording picks a
+    /// spelling the user never listed. Everything else keeps its place and order.
+    static func collapsingHomophones(_ rules: [SnippetRule]) -> [SnippetRule] {
+        func soundKey(_ trigger: String) -> String? {
+            guard let syllables = Pinyin.triggerSyllables(trigger), !syllables.isEmpty,
+                  trigger.contains(where: { $0.unicodeScalars.allSatisfy { $0.properties.isIdeographic } })
+            else { return nil }
+            return syllables.map(\.plain).joined(separator: "-")
+        }
+        var groups: [String: [Int]] = [:]
+        for (index, rule) in rules.enumerated() where rule.pinyinOptions == nil {
+            guard let key = soundKey(rule.trigger) else { continue }
+            groups[key + "\u{1}" + rule.replacement, default: []].append(index)
+        }
+        var replaced: [Int: SnippetRule] = [:]
+        var dropped: Set<Int> = []
+        for (_, indices) in groups {
+            guard let first = indices.first else { continue }
+            let rule = rules[first]
+            guard indices.count > 1 || isChineseToLatin(rule) else { continue }
+            replaced[first] = SnippetRule(
+                trigger: rule.trigger,
+                replacement: rule.replacement,
+                match: Pinyin.Options(precision: .sound, wholeWord: true).spec
+            )
+            dropped.formUnion(indices.dropFirst())
+        }
+        guard !replaced.isEmpty else { return rules }
+        return rules.enumerated().compactMap { index, rule in
+            if dropped.contains(index) { return nil }
+            return replaced[index] ?? rule
+        }
+    }
+
+    /// A rule written to turn a Chinese spelling of an English word back into
+    /// that word, such as 医校 → issue.
+    static func isChineseToLatin(_ rule: SnippetRule) -> Bool {
+        let triggerIsChinese = !rule.trigger.isEmpty
+            && rule.trigger.allSatisfy { $0.unicodeScalars.allSatisfy { $0.properties.isIdeographic } }
+        let replacementIsLatin = !rule.replacement.isEmpty
+            && !rule.replacement.contains { $0.unicodeScalars.contains { $0.properties.isIdeographic } }
+        return triggerIsChinese && replacementIsLatin
+    }
+
+
     // MARK: - User file (Settings UI)
 
     static func load() -> [SnippetRule] {
