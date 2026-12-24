@@ -149,6 +149,36 @@ public enum Pinyin {
             return ("", plain)
         }
     }
+    /// Readings `CFStringTransform` does not return, because it transliterates
+    /// one character at a time and always picks the most common one. A word
+    /// spoken as `yī xiǔ` therefore comes back as `yi su`, and a rule written
+    /// for 一休 never matches the 一宿 the recognizer actually wrote.
+    public static let alternativeReadings: [Character: [String]] = [
+        "宿": ["xiu", "xiu4"], "行": ["hang2"], "乐": ["yue4"], "重": ["chong2"],
+        "长": ["zhang3"], "还": ["huan2"], "都": ["dou1"], "得": ["dei3"],
+        "地": ["di4"], "着": ["zhao2", "zhuo2"], "血": ["xie3"], "藏": ["zang4"],
+        "曾": ["ceng2"], "差": ["chai1"], "便": ["pian2"], "传": ["zhuan4"],
+        "少": ["shao4"], "好": ["hao4"], "教": ["jiao1"], "觉": ["jiao4"],
+        "空": ["kong4"], "落": ["la4"], "率": ["shuai4"], "数": ["shu4"],
+        "说": ["shui4"], "似": ["shi4"], "弹": ["dan4"], "提": ["di1"],
+        "调": ["diao4"], "为": ["wei4"], "相": ["xiang4"], "兴": ["xing4"],
+        "应": ["ying4"], "与": ["yu4"], "载": ["zai4"], "择": ["zhai2"],
+        "只": ["zhi1"], "中": ["zhong4"], "种": ["zhong4"], "转": ["zhuan4"],
+        "系": ["ji4"], "量": ["liang2"], "磨": ["mo4"], "难": ["nan4"],
+    ]
+    /// Every syllable one character can be read as: the common reading the
+    /// system transform gives, plus any reading listed above. A rule matches
+    /// when any of them does, so one rule covers the homophones the recognizer
+    /// picks between.
+    public static func candidates(of char: Character) -> [Syllable] {
+        var result: [Syllable] = []
+        if let primary = Syllable.of(char) { result.append(primary) }
+        for reading in alternativeReadings[char] ?? [] {
+            if let syllable = Syllable.fromPinyin(reading) { result.append(syllable) }
+        }
+        return result
+    }
+
     /// Turns a trigger into the syllables a rule compares against. A trigger of
     /// Chinese characters keeps its characters' syllables; a trigger typed as
     /// pinyin (spaces separating syllables) parses as pinyin. Anything else
@@ -248,6 +278,10 @@ public enum Pinyin {
             probeOnly: Bool = false
         ) -> (text: String, didReplace: Bool) {
             let boundaries = options.wholeWord ? wordBoundaries(in: chars) : nil
+            // A character may be read more than one way; a rule matches when any
+            // reading does, which is what keeps 一休 matching the 一宿 that came
+            // out of "issue".
+            let readings = chars.map { Pinyin.candidates(of: $0) }
             var out = ""
             var didReplace = false
             var index = 0
@@ -256,7 +290,10 @@ public enum Pinyin {
                 let fits = end <= syllables.count
                     && (boundaries?.starts.contains(index) ?? true)
                     && (boundaries?.ends.contains(end) ?? true)
-                    && zip(syllables[index..<end], rule).allSatisfy({ $0.matches($1, precision: options.precision) })
+                    && !readings[index..<end].contains(where: { $0.isEmpty })
+                    && zip(readings[index..<end], rule).allSatisfy { candidates, wanted in
+                        candidates.contains { $0.matches(wanted, precision: options.precision) }
+                    }
                 if fits {
                     didReplace = true
                     if !probeOnly { out += replacement }

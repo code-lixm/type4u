@@ -73,4 +73,19 @@ final class PinyinSnippetTests: XCTestCase {
         let encoded = try JSONEncoder().encode(snippet)
         XCTAssertTrue(String(decoding: encoded, as: UTF8.self).contains(#""m":"pinyin:sound""#))
     }
+    /// The recognizer writes the word it heard, not the word a rule was typed
+    /// with: 一休 and 一宿 are read differently by the system transform, so the
+    /// common reading alone left the rule silent exactly when it was needed.
+    func testRuleMatchesAnotherReadingOfTheSameCharacter() {
+        let rules = [rule("一休", "pinyin:sound")]
+        XCTAssertEqual(apply(rules, to: "一宿一宿一宿"), "issueissueissue")
+        XCTAssertEqual(apply(rules, to: "这个一修还没关"), "这个issue还没关")
+    }
+    /// A character with several readings matches either of them, and still does
+    /// not match a word of another sound.
+    func testAPolyphonicCharacterMatchesEitherReading() {
+        let rules = [rule("银行", "pinyin:sound", "bank")]
+        XCTAssertEqual(apply(rules, to: "去银行办事"), "去bank办事")
+        XCTAssertEqual(apply([rule("行", "pinyin:sound:any", "row")], to: "这一行走不通"), "这一row走不通")
+    }
 }
