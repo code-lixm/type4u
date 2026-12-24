@@ -29,16 +29,20 @@ struct HotwordTableSection: View {
             header
             currentTableLine
             autoSyncLine
-            if !provider.hasCredentials {
+            // The ID can always be typed or pasted: a table made in the
+            // provider's console is enough for recognition to use it, and then
+            // no word list is uploaded with a request at all. Credentials are
+            // only needed for listing, creating and pushing local edits.
+            pickerRow
+            if provider.hasCredentials {
+                actionRow
+            } else {
                 Text(provider.credentialsHint)
                     .font(.system(size: 11))
                     .foregroundStyle(TF.settingsTextSecondary)
                 Text(provider.consoleHint)
                     .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
-            } else {
-                pickerRow
-                actionRow
             }
             resultView
         }
@@ -125,6 +129,11 @@ struct HotwordTableSection: View {
                    "Local edits sync to this table automatically (last \(Self.time(at)), \(syncState.uploaded ?? 0) words)"))
                 .font(.system(size: 10))
                 .foregroundStyle(TF.settingsTextTertiary)
+        } else if nonEmptyID != nil && !provider.hasCredentials {
+            Text(L("识别请求只发送这个表 ID，不再上传原始热词。本地改动无法自动同步到表里，需要上面那两项密钥。",
+                   "Recognition sends only this table ID, not the words. Local edits cannot be pushed without those keys."))
+                .font(.system(size: 10))
+                .foregroundStyle(TF.settingsTextTertiary)
         } else if nonEmptyID == nil {
             Text(L("选好热词表后，本地热词的改动会自动同步过去；识别请求只带表 ID，不再上传原始热词。",
                    "Once a table is selected, local edits sync to it automatically; recognition sends only the table ID, not the words."))
@@ -166,15 +175,17 @@ struct HotwordTableSection: View {
                 .fixedSize()
                 .disabled(isLoading)
             }
-            Button {
-                Task { await loadTables() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .semibold))
+            if provider.hasCredentials {
+                Button {
+                    Task { await loadTables() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.tfIcon(.control))
+                .disabled(isLoading)
+                .settingsTooltip(L("刷新热词表", "Refresh tables"))
             }
-            .buttonStyle(.tfIcon(.control))
-            .disabled(isLoading)
-            .settingsTooltip(L("刷新热词表", "Refresh tables"))
         }
     }
     private var actionRow: some View {
