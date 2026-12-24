@@ -1177,12 +1177,10 @@ struct VocabularyTab: View, SettingsCardHelpers {
             }
         }
     }
-    /// Volcano edits debounce into a background table upload; other providers
-    /// sync from their table section so nothing is uploaded behind the user's back.
+    /// Edits debounce into a background upload to the table that is selected for
+    /// the current provider; a provider without a selected table is left alone.
     private func scheduleCloudHotwordSync() {
-        if KeychainService.selectedASRProvider == .volcano {
-            VolcHotwordSyncManager.syncAfterEdit()
-        }
+        HotwordTableAutoSync.syncAfterEdit()
     }
     private func addHotword() {
         let word = newHotword.trimmingCharacters(in: .whitespaces)

@@ -58,3 +58,34 @@ final class HotwordTableTests: XCTestCase {
         XCTAssertEqual(HotwordTableStore.tableID(for: .tencent), "")
     }
 }
+
+final class HotwordTableAutoSyncTests: XCTestCase {
+    /// A local edit has to reach Volcengine's own manager as a pending change,
+    /// otherwise it would see nothing to upload and keep the old table.
+    @MainActor
+    func testVolcanoEditIsMarkedDirtyForItsManager() async {
+        let defaults = UserDefaults.standard
+        let previousProvider = defaults.object(forKey: KeychainService.selectedASRProviderKey)
+        let previousDirty = defaults.object(forKey: "tf_volcHotwordsDirty")
+        defer {
+            defaults.set(previousProvider, forKey: KeychainService.selectedASRProviderKey)
+            defaults.set(previousDirty, forKey: "tf_volcHotwordsDirty")
+        }
+        defaults.set(ASRProvider.volcano.rawValue, forKey: KeychainService.selectedASRProviderKey)
+        defaults.set(false, forKey: "tf_volcHotwordsDirty")
+        await HotwordTableAutoSync.syncCurrentProvider()
+        XCTAssertEqual(defaults.bool(forKey: "tf_volcHotwordsDirty"), true)
+    }
+    /// A provider without credentials, or without a selected table, uploads
+    /// nothing and leaves no state behind.
+    @MainActor
+    func testNothingIsUploadedWithoutASelectedTable() async {
+        let defaults = UserDefaults.standard
+        let previousProvider = defaults.object(forKey: KeychainService.selectedASRProviderKey)
+        defer { defaults.set(previousProvider, forKey: KeychainService.selectedASRProviderKey) }
+        defaults.set(ASRProvider.apple.rawValue, forKey: KeychainService.selectedASRProviderKey)
+        let state = await HotwordTableAutoSync.syncCurrentProvider()
+        XCTAssertNil(state)
+        XCTAssertNil(HotwordTableAutoSync.state(for: .apple).error)
+    }
+}

@@ -16,6 +16,7 @@ struct HotwordTableSection: View {
     @State private var busy = false
     @State private var status: Status = .idle
     @AppStorage("tf_volcHotwordSyncError") private var volcanoSyncError = ""
+    @State private var syncState = HotwordTableAutoSync.State(error: nil, syncedAt: nil, uploaded: nil)
 
     private enum Status: Equatable {
         case idle
@@ -27,6 +28,7 @@ struct HotwordTableSection: View {
         VStack(alignment: .leading, spacing: 9) {
             header
             currentTableLine
+            autoSyncLine
             if !provider.hasCredentials {
                 Text(provider.credentialsHint)
                     .font(.system(size: 11))
@@ -44,6 +46,10 @@ struct HotwordTableSection: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(TF.settingsCard))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(TF.settingsBorder, lineWidth: 1))
         .task(id: provider.hasCredentials) { await loadTables() }
+        .onAppear { syncState = HotwordTableAutoSync.state(for: provider.provider) }
+        .onReceive(NotificationCenter.default.publisher(for: HotwordTableAutoSync.stateDidChange)) { _ in
+            syncState = HotwordTableAutoSync.state(for: provider.provider)
+        }
     }
 
     private var header: some View {
@@ -101,6 +107,35 @@ struct HotwordTableSection: View {
                     .settingsTooltip(L("不再使用热词表", "Stop using the table"))
             }
         }
+    }
+    /// What the background upload after a local edit did last.
+    @ViewBuilder
+    private var autoSyncLine: some View {
+        if let error = syncState.error, !error.isEmpty {
+            HStack(spacing: 6) {
+                Text(L("自动同步失败：\(error)", "Automatic sync failed: \(error)"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(TF.settingsAccentRed)
+                Spacer()
+                Button(L("重试", "Retry")) { Task { await HotwordTableAutoSync.syncCurrentProvider() } }
+                    .buttonStyle(.tf(.ghost, size: .small))
+            }
+        } else if let at = syncState.syncedAt {
+            Text(L("本地热词改动会自动同步到此表（上次 \(Self.time(at))，\(syncState.uploaded ?? 0) 条）",
+                   "Local edits sync to this table automatically (last \(Self.time(at)), \(syncState.uploaded ?? 0) words)"))
+                .font(.system(size: 10))
+                .foregroundStyle(TF.settingsTextTertiary)
+        } else if nonEmptyID == nil {
+            Text(L("选好热词表后，本地热词的改动会自动同步过去；识别请求只带表 ID，不再上传原始热词。",
+                   "Once a table is selected, local edits sync to it automatically; recognition sends only the table ID, not the words."))
+                .font(.system(size: 10))
+                .foregroundStyle(TF.settingsTextTertiary)
+        }
+    }
+    private static func time(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
     private func tableName(for id: String) -> String {
         if let match = tables.first(where: { $0.id == id }), !match.name.isEmpty { return match.name }
