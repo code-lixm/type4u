@@ -26,6 +26,7 @@ struct HotwordTableSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             header
+            currentTableLine
             if !provider.hasCredentials {
                 Text(provider.credentialsHint)
                     .font(.system(size: 11))
@@ -70,6 +71,40 @@ struct HotwordTableSection: View {
             parts.append(L("单条最多 \(provider.limits.maxWordLength) 字", "up to \(provider.limits.maxWordLength) chars"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    /// Which table recognition will use, always visible even when the provider
+    /// has no credentials to list or upload with — otherwise the ID a previous
+    /// sync saved stayed invisible and there was no way to confirm it.
+    private var currentTableLine: some View {
+        HStack(spacing: 6) {
+            Image(systemName: nonEmptyID == nil ? "circle.dashed" : "checkmark.circle.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(nonEmptyID == nil ? TF.settingsTextTertiary : TF.settingsAccentGreen)
+            if let id = nonEmptyID {
+                Text(L("当前热词表：\(tableName(for: id))", "Current table: \(tableName(for: id))"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(TF.settingsTextSecondary)
+                    .textSelection(.enabled)
+                Text(id)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(TF.settingsTextTertiary)
+                    .textSelection(.enabled)
+            } else {
+                Text(L("当前未使用热词表，识别时按普通热词上传。", "No table in use; words are sent inline."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(TF.settingsTextSecondary)
+            }
+            Spacer()
+            if nonEmptyID != nil {
+                Button(L("清除", "Clear")) { tableID = "" }
+                    .buttonStyle(.tf(.ghost, size: .small))
+                    .settingsTooltip(L("不再使用热词表", "Stop using the table"))
+            }
+        }
+    }
+    private func tableName(for id: String) -> String {
+        if let match = tables.first(where: { $0.id == id }), !match.name.isEmpty { return match.name }
+        return id
     }
     private var pickerRow: some View {
         HStack(spacing: 8) {
@@ -135,11 +170,6 @@ struct HotwordTableSection: View {
     private var resultView: some View {
         switch status {
         case .idle:
-            if let id = nonEmptyID {
-                Text(L("识别时使用热词表 \(id)", "Recognition uses table \(id)"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(TF.settingsTextTertiary)
-            }
             if !volcanoSyncError.isEmpty {
                 failureView(L("上次自动同步失败：\(volcanoSyncError)", "Last automatic sync failed: \(volcanoSyncError)"))
             }

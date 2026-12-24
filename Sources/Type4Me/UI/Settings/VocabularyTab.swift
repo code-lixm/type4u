@@ -158,7 +158,15 @@ struct VocabularyTab: View, SettingsCardHelpers {
     @State private var newHotword: String = ""
     @State private var showBulkHotwordsSheet = false
     @State private var bulkHotwordsText = ""
-    @State private var hoveredHotword: String?
+    /// Filtered and sorted hotwords, rebuilt only when the inputs change. A
+    /// computed property re-filtered and re-sorted thousands of words on every
+    /// body evaluation, including each keystroke in the search field.
+    @State private var displayHotwords: [String] = []
+    /// Tags rendered so far. The first page alone used to be every word: a
+    /// few thousand chips, each with its own hover handler and buttons, were
+    /// laid out on the main thread the moment the tab opened.
+    @State private var hotwordVisibleCount = VocabularyTab.hotwordPageSize
+    private static let hotwordPageSize = 240
     @State private var editingHotword: String?
     @State private var editingHotwordText = ""
 
@@ -265,6 +273,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
         } // ScrollViewReader
         .onAppear {
             hotwords = HotwordStorage.load()
+            recomputeDisplayHotwords()
             snippets = SnippetStorage.load()
             registeredApps = SnippetStorage.loadRegistry()
             seedExampleIfNeeded()
@@ -293,6 +302,8 @@ struct VocabularyTab: View, SettingsCardHelpers {
             } else {
                 recomputeDisplaySnippets()
             }
+            hotwordVisibleCount = Self.hotwordPageSize
+            recomputeDisplayHotwords()
         }
         .task(id: searchQuery) {
             let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -315,6 +326,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
         }
         .onReceive(NotificationCenter.default.publisher(for: HotwordStorage.didChangeNotification)) { _ in
             hotwords = HotwordStorage.load()
+            recomputeDisplayHotwords()
         }
         .sheet(isPresented: $showBulkHotwordsSheet) {
             bulkHotwordsSheet
@@ -397,6 +409,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                 ) {
                     withAnimation(.easeInOut(duration: 0.15)) {
                         hotwordSort.toggle()
+                        recomputeDisplayHotwords()
                     }
                 }
 
@@ -556,9 +569,21 @@ struct VocabularyTab: View, SettingsCardHelpers {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 0) {
                     WrappingHStack(spacing: 6) {
-                        ForEach(displayHotwords, id: \.self) { word in
+                        ForEach(displayHotwords.prefix(hotwordVisibleCount), id: \.self) { word in
                             hotwordTag(word)
                         }
+                    }
+
+                    if displayHotwords.count > hotwordVisibleCount {
+                        Button {
+                            hotwordVisibleCount += Self.hotwordPageSize
+                        } label: {
+                            Text(L("再显示 \(min(Self.hotwordPageSize, displayHotwords.count - hotwordVisibleCount)) 个（共 \(displayHotwords.count) 个）",
+                                   "Show \(min(Self.hotwordPageSize, displayHotwords.count - hotwordVisibleCount)) more of \(displayHotwords.count)"))
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .buttonStyle(.tf(.ghost, size: .small))
+                        .padding(.top, 10)
                     }
 
                     if displayHotwords.isEmpty && isSearching {
@@ -785,102 +810,24 @@ struct VocabularyTab: View, SettingsCardHelpers {
     // MARK: - Hotword Tag
 
     private func hotwordTag(_ word: String) -> some View {
-        let isHovered = hoveredHotword == word
-        let isEditing = editingHotword == word
-
-        return HStack(spacing: 7) {
-            if isEditing {
-                TextField("", text: $editingHotwordText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(TF.settingsText)
-                    .frame(minWidth: 90)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .onSubmit { commitHotwordEdit(original: word) }
-
-                hotwordActionButton(
-                    icon: "checkmark",
-                    color: TF.settingsAccentGreen,
-                    help: L("保存", "Save")
-                ) {
-                    commitHotwordEdit(original: word)
-                }
-                hotwordActionButton(
-                    icon: "xmark",
-                    color: TF.settingsTextTertiary,
-                    help: L("取消", "Cancel")
-                ) {
-                    cancelHotwordEdit()
-                }
-            } else {
-                Text(word)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(TF.settingsText)
-
-                if isHovered {
-                    hotwordActionButton(
-                        icon: "pencil",
-                        color: TF.settingsTextSecondary,
-                        help: L("编辑", "Edit")
-                    ) {
-                        startHotwordEdit(word)
-                    }
-                    hotwordActionButton(
-                        icon: "trash",
-                        color: TF.settingsAccentRed,
-                        help: L("删除", "Delete")
-                    ) {
-                        removeHotword(word)
-                    }
-                }
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, isHovered || isEditing ? 8 : 14)
-        .frame(height: 38)
-        .background(
-            Capsule()
-                .fill(isHovered || isEditing
-                      ? TF.settingsControlHover
-                      : TF.settingsControl)
+        HotwordTagView(
+            word: word,
+            isEditing: editingHotword == word,
+            editingText: $editingHotwordText,
+            onStartEdit: { startHotwordEdit(word) },
+            onCommitEdit: { commitHotwordEdit(original: word) },
+            onCancelEdit: { cancelHotwordEdit() },
+            onDelete: { removeHotword(word) }
         )
-        .overlay(
-            Capsule()
-                .stroke(isEditing ? TF.settingsText.opacity(0.18) : TF.settingsInk.opacity(0.05), lineWidth: 1)
-        )
-        .contentShape(Capsule())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) {
-                hoveredHotword = hovering ? word : nil
-            }
-        }
-    }
-
-    private func hotwordActionButton(
-        icon: String,
-        color: Color,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(TF.settingsCard.opacity(0.78)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .settingsTooltip(help)
     }
 
     // MARK: - Snippet List Data
 
-    private var displayHotwords: [String] {
+    private func recomputeDisplayHotwords() {
         let filtered = hotwords.filter(matchesSearch)
         switch hotwordSort {
-        case .byTime: return filtered
-        case .byAlpha: return filtered.sorted { $0.localizedAlphabeticalCompare($1) == .orderedAscending }
+        case .byTime: displayHotwords = filtered
+        case .byAlpha: displayHotwords = filtered.sorted { $0.localizedAlphabeticalCompare($1) == .orderedAscending }
         }
     }
 
@@ -1245,6 +1192,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
         }
         hotwords.append(word)
         HotwordStorage.save(hotwords)
+        recomputeDisplayHotwords()
         scheduleCloudHotwordSync()
         newHotword = ""
     }
@@ -1252,6 +1200,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
     private func removeHotword(_ word: String) {
         hotwords.removeAll { $0 == word }
         HotwordStorage.save(hotwords)
+        recomputeDisplayHotwords()
         scheduleCloudHotwordSync()
         if editingHotword == word {
             cancelHotwordEdit()
@@ -1286,6 +1235,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
 
         hotwords[index] = updated
         HotwordStorage.save(hotwords)
+        recomputeDisplayHotwords()
         scheduleCloudHotwordSync()
         cancelHotwordEdit()
     }
@@ -1846,4 +1796,72 @@ private struct SnippetRevealTarget: Equatable {
     let id = UUID()
     let replacement: String
     let scope: String?
+}
+
+/// One hotword chip. Its hover state lives here rather than in the page: a
+/// shared flag re-rendered every chip when the pointer moved over one of them.
+private struct HotwordTagView: View {
+    let word: String
+    let isEditing: Bool
+    @Binding var editingText: String
+    let onStartEdit: () -> Void
+    let onCommitEdit: () -> Void
+    let onCancelEdit: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if isEditing {
+                TextField("", text: $editingText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(TF.settingsText)
+                    .frame(minWidth: 90)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .onSubmit(onCommitEdit)
+
+                actionButton(icon: "checkmark", color: TF.settingsAccentGreen, help: L("保存", "Save"), action: onCommitEdit)
+                actionButton(icon: "xmark", color: TF.settingsTextTertiary, help: L("取消", "Cancel"), action: onCancelEdit)
+            } else {
+                Text(word)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(TF.settingsText)
+
+                if isHovered {
+                    actionButton(icon: "pencil", color: TF.settingsTextSecondary, help: L("编辑", "Edit"), action: onStartEdit)
+                    actionButton(icon: "trash", color: TF.settingsAccentRed, help: L("删除", "Delete"), action: onDelete)
+                }
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, isHovered || isEditing ? 8 : 14)
+        .frame(height: 38)
+        .background(
+            Capsule()
+                .fill(isHovered || isEditing ? TF.settingsControlHover : TF.settingsControl)
+        )
+        .overlay(
+            Capsule()
+                .stroke(isEditing ? TF.settingsText.opacity(0.18) : TF.settingsInk.opacity(0.05), lineWidth: 1)
+        )
+        .contentShape(Capsule())
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering }
+        }
+    }
+
+    private func actionButton(icon: String, color: Color, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(TF.settingsCard.opacity(0.78)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .settingsTooltip(help)
+    }
 }
