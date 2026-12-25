@@ -18,6 +18,12 @@ public enum Pinyin {
         case initial = "initial"
         /// Only the final (韵母) agrees.
         case final = "final"
+        /// Near homophones: the initial and final agree after folding the
+        /// pairs Mandarin speakers confuse — zh/z, ch/c, sh/s, n/l, f/h, r/l,
+        /// and the nasal endings -n/-ng (in/ing, en/eng, an/ang …). Tone is
+        /// ignored. Covers 近音字 without the false matches a loose edit
+        /// distance would cause on common words.
+        case near = "near"
     }
     /// How a rule is compared with dictated text.
     public struct Options: Equatable, Hashable, Sendable {
@@ -44,7 +50,7 @@ public enum Pinyin {
             var wholeWord = true
             for part in parts.dropFirst() {
                 switch part {
-                case "sound", "tone", "initial", "final": precision = Precision(rawValue: part) ?? precision
+                case "sound", "tone", "initial", "final", "near": precision = Precision(rawValue: part) ?? precision
                 case "any": wholeWord = false
                 case "whole": wholeWord = true
                 default: break
@@ -76,7 +82,32 @@ public enum Pinyin {
             case .tone: return plain == other.plain && tone == other.tone
             case .initial: return initial == other.initial
             case .final: return final == other.final
+            case .near:
+                return Self.foldedInitial(initial) == Self.foldedInitial(other.initial)
+                    && Self.foldedFinal(final) == Self.foldedFinal(other.final)
             }
+        }
+        /// Initial folded onto the letters that sound the same to a Mandarin
+        /// speaker: retrospective zh/ch/sh onto z/c/s, and the common n/l, f/h,
+        /// r/l pairs.
+        static func foldedInitial(_ initial: String) -> String {
+            switch initial {
+            case "zh": return "z"
+            case "ch": return "c"
+            case "sh": return "s"
+            case "n": return "l"
+            case "f": return "h"
+            case "r": return "l"
+            default: return initial
+            }
+        }
+        /// Final with its nasal ending folded: -ang/-eng/-ing/-ong become
+        /// -an/-en/-in/-on, which merges the -n/-ng pair people mix up.
+        static func foldedFinal(_ final: String) -> String {
+            var f = final
+            if f.hasSuffix("ng") { f.removeLast() }
+            if f == "v" { f = "u" }
+            return f
         }
         /// The syllable of one Chinese character, or nil for anything else.
         public static func of(_ char: Character) -> Syllable? {

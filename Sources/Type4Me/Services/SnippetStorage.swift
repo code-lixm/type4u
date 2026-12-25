@@ -253,6 +253,27 @@ enum SnippetStorage {
 
     static let homophoneMigrationKey = "tf_snippetsHomophoneMigrationV1"
 
+    /// Widens existing Chinese-to-Latin pinyin rules from exact sound to near
+    /// sound (zh/z, n/l, in/ing …), so a rule that undoes 医校 → issue also
+    /// catches 遗笑 and 一笑了 without another edit. One-time.
+    static func migratePinyinRulesToNearIfNeeded() {
+        let key = nearMigrationKey
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        defer { UserDefaults.standard.set(true, forKey: key) }
+        let sound = Pinyin.Options(precision: .sound, wholeWord: true).spec
+        let near = Pinyin.Options(precision: .near, wholeWord: true).spec
+        let rules = load()
+        let widened = rules.map { rule -> SnippetRule in
+            guard rule.match == sound, isChineseToLatin(rule) else { return rule }
+            return SnippetRule(trigger: rule.trigger, replacement: rule.replacement, match: near)
+        }
+        guard widened != rules else { return }
+        save(widened)
+        DebugFileLogger.log("[Snippets] widened Chinese-to-Latin pinyin rules to near sound")
+    }
+
+    static let nearMigrationKey = "tf_snippetsNearMigrationV1"
+
     /// Rules whose triggers are Chinese and share both a replacement and a
     /// sound become one pinyin rule. A rule that maps a Chinese word to an
     /// English one becomes a pinyin rule as well: it was written to undo the
@@ -279,7 +300,7 @@ enum SnippetStorage {
             replaced[first] = SnippetRule(
                 trigger: rule.trigger,
                 replacement: rule.replacement,
-                match: Pinyin.Options(precision: .sound, wholeWord: true).spec
+                match: Pinyin.Options(precision: .near, wholeWord: true).spec
             )
             dropped.formUnion(indices.dropFirst())
         }

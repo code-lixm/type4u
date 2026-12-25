@@ -736,6 +736,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
             ("", L("字面匹配", "Literal")),
             (Pinyin.Options(precision: .tone, wholeWord: true).spec, L("拼音 · 同音同调", "Pinyin · same sound and tone")),
             (Pinyin.Options(precision: .sound, wholeWord: true).spec, L("拼音 · 同音不限调", "Pinyin · same sound")),
+            (Pinyin.Options(precision: .near, wholeWord: true).spec, L("拼音 · 近音（模糊）", "Pinyin · near homophone")),
             (Pinyin.Options(precision: .initial, wholeWord: true).spec, L("拼音 · 仅声母", "Pinyin · initial")),
             (Pinyin.Options(precision: .final, wholeWord: true).spec, L("拼音 · 仅韵母", "Pinyin · final")),
         ]
@@ -1536,6 +1537,7 @@ private struct SnippetGroupRow: View, Equatable {
         case .sound: return L("拼音·同音", "PINYIN·SOUND")
         case .initial: return L("拼音·声母", "PINYIN·I")
         case .final: return L("拼音·韵母", "PINYIN·F")
+        case .near: return L("拼音·近音", "PINYIN·NEAR")
         }
     }
 

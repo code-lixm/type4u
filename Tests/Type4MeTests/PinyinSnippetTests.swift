@@ -103,7 +103,7 @@ final class PinyinSnippetTests: XCTestCase {
         XCTAssertEqual(collapsed.map(\.trigger), ["音效", "一小", "医学", "废弃", "Neural"])
         XCTAssertEqual(collapsed.map(\.replacement), ["issue", "issue", "issue", "feature", "你有"])
         XCTAssertTrue(collapsed[0].isPinyin, "a Chinese spelling of an English word matches its sound")
-        XCTAssertEqual(collapsed[1].match, Pinyin.Options(precision: .sound, wholeWord: true).spec)
+        XCTAssertEqual(collapsed[1].match, Pinyin.Options(precision: .near, wholeWord: true).spec)
         XCTAssertFalse(collapsed[4].isPinyin, "a Chinese-to-Chinese rule is left exactly as it was")
     }
     func testCollapsedRulesStillApplyToEverySpelling() {
@@ -122,5 +122,19 @@ final class PinyinSnippetTests: XCTestCase {
         let rules = [rule("银行", "pinyin:sound", "bank")]
         XCTAssertEqual(apply(rules, to: "去银行办事"), "去bank办事")
         XCTAssertEqual(apply([rule("行", "pinyin:sound:any", "row")], to: "这一行走不通"), "这一row走不通")
+    }
+    /// Near sound folds the pairs Mandarin speakers mix: zh/z, n/l, and the
+    /// nasal endings -n/-ng. Ordinary homophones keep working, and a different
+    /// head or tail still refuses.
+    func testNearPrecisionCoversCommonlyConfusedSounds() {
+        let r = rule("真理", "pinyin:near")
+        for heard in ["真理", "整理", "证理", "真力"] {
+            XCTAssertEqual(apply([r], to: "这个\(heard)怎么样"), "这个issue怎么样", heard)
+        }
+        XCTAssertEqual(apply([r], to: "这个地理怎么样"), "这个地理怎么样", "l- is not zh-")
+        let nan = rule("南方", "pinyin:near")
+        for heard in ["南方", "兰方", "蓝方", "男方"] {
+            XCTAssertEqual(apply([nan], to: "去\(heard)"), "去issue", heard)
+        }
     }
 }
