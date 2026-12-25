@@ -171,12 +171,19 @@ final class TextInjectionEngine: @unchecked Sendable {
     }
 
     /// Copy text to the system clipboard (used at session end).
-    func copyToClipboard(_ text: String, transient: Bool = false) {
-        let pb = pasteboard
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-        if transient {
-            pb.setData(Data(), forType: PasteboardHistoryPolicy.transientType)
+    @discardableResult
+    func copyToClipboard(
+        _ text: String, transient: Bool = false, pasteboard targetPasteboard: NSPasteboard? = nil,
+        restoreOnFailure: ClipboardSnapshot? = nil
+    ) -> Bool {
+        let pb = targetPasteboard ?? pasteboard
+        return PasteboardHistoryPolicy.publishText(text, transient: transient) { item in
+            let changeCount = pb.clearContents()
+            guard pb.writeObjects([item]) else {
+                restoreOnFailure?.restore(to: pb, expectedChangeCount: changeCount)
+                return false
+            }
+            return true
         }
     }
 
@@ -206,10 +213,10 @@ final class TextInjectionEngine: @unchecked Sendable {
             }
             // Delivery fallback: no valid external target application. Always preserve the
             // dictated text in the system clipboard so the user's speech is never lost.
-            copyToClipboard(text, transient: false)
+            let copied = copyToClipboard(text, transient: false)
             pendingClipboardRestore = nil
-            DebugFileLogger.log("injection fallback: no valid external target app; copied to clipboard")
-            return TrackedInjectionResult(outcome: .copiedToClipboard, observationContext: nil)
+            DebugFileLogger.log("injection fallback: no valid external target app; copied=\(copied)")
+            return TrackedInjectionResult(outcome: copied ? .copiedToClipboard : .discarded, observationContext: nil)
         }
 
         let stillFocused = pressReturn ? returnFocusCheck(app.processIdentifier) : nil
@@ -217,16 +224,26 @@ final class TextInjectionEngine: @unchecked Sendable {
             ? captureFocusedElementSnapshot(isPrePaste: true, authorize: authorizeCapture)
             : nil
 
-        copyToClipboard(text, transient: shouldRestoreClipboard)
+        guard copyToClipboard(text, transient: shouldRestoreClipboard, restoreOnFailure: savedClipboard) else {
+            pendingClipboardRestore = nil
+            DebugFileLogger.log("injection: clipboard write failed; paste skipped")
+            return TrackedInjectionResult(outcome: .discarded, observationContext: nil)
+        }
         let postWriteChangeCount = pasteboard.changeCount
         usleep(50_000)
 
+        guard pasteboard.changeCount == postWriteChangeCount else {
+            pendingClipboardRestore = nil
+            DebugFileLogger.log("injection: clipboard changed before paste; paste skipped")
+            return TrackedInjectionResult(outcome: .discarded, observationContext: nil)
+        }
+
         guard simulateKey(9, flags: .maskCommand) else { // Cmd+V
             // Delivery fallback: paste event creation failed. Always preserve text in the clipboard.
-            copyToClipboard(text, transient: false)
+            let copied = copyToClipboard(text, transient: false)
             pendingClipboardRestore = nil
-            DebugFileLogger.log("injection fallback: paste event creation failed; copied to clipboard")
-            return TrackedInjectionResult(outcome: .copiedToClipboard, observationContext: nil)
+            DebugFileLogger.log("injection fallback: paste event creation failed; copied=\(copied)")
+            return TrackedInjectionResult(outcome: copied ? .copiedToClipboard : .discarded, observationContext: nil)
         }
         usleep(100_000)
 
