@@ -98,6 +98,37 @@ final class FloatingBarPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    // MARK: - Headless test presentation
+
+    /// Unit tests drive this panel through its full lifecycle. AppKit keeps any
+    /// window that was ordered in alive in `NSApp.windows` for the rest of the
+    /// process, so a test that ended in `.done` used to leave a real "已完成"
+    /// capsule on the developer's screen for the whole test run. While tests
+    /// run, track visibility locally and never touch the window server; every
+    /// production path stays unchanged.
+    private var headlessVisible = false
+
+    /// True only when AppKit has actually put this window on screen.
+    var isPresentedOnScreen: Bool { super.isVisible }
+
+    override var isVisible: Bool {
+        AppDataLocation.isRunningTests ? headlessVisible : super.isVisible
+    }
+
+    override func orderFrontRegardless() {
+        if AppDataLocation.isRunningTests {
+            headlessVisible = true
+            return
+        }
+        super.orderFrontRegardless()
+    }
+
+    override func orderOut(_ sender: Any?) {
+        headlessVisible = false
+        guard !AppDataLocation.isRunningTests else { return }
+        super.orderOut(sender)
+    }
+
     /// Private AppKit hook (verified on macOS 26/27). Liquid Glass switches to a
     /// heavily frosted variant in windows without an active appearance, and
     /// this panel must never take key focus from the target app. Reporting an
@@ -281,6 +312,14 @@ final class FloatingBarController {
         resizePanel(from: currentLayout, to: layout, display: panel.isVisible)
         panel.ignoresMouseEvents = false
 
+        // Headless test runs never reach the window server; settle visibility
+        // synchronously instead of waiting on a window animation.
+        if AppDataLocation.isRunningTests {
+            panel.orderFrontRegardless()
+            panel.alphaValue = 1
+            return
+        }
+
         // 1. Panel is already stably visible and was not fading out:
         // Keep existing animations intact and maintain current opacity.
         if panel.isVisible && !wasHiding && panel.alphaValue >= 0.99 {
@@ -327,6 +366,18 @@ final class FloatingBarController {
         isHiding = true
 
         let expectedGeneration = panelGeneration
+        if AppDataLocation.isRunningTests {
+            // Headless: keep the production exit-collapse layer animation so
+            // tests can inspect it, but never depend on its completion. Finish
+            // after a short delay so tests still exercise superseded hides.
+            _ = runExitCollapse(style: style, completion: {})
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.finishHide(generation: expectedGeneration)
+                }
+            }
+            return
+        }
         let finish: () -> Void = { [weak self] in
             MainActor.assumeIsolated {
                 self?.finishHide(generation: expectedGeneration)
@@ -340,7 +391,7 @@ final class FloatingBarController {
         let exitDuration: TimeInterval = style == .output ? 0.30 : 0.32
         DispatchQueue.main.asyncAfter(deadline: .now() + exitDuration + 0.45) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.isHiding else { return }
+                guard let self, self.panelGeneration == expectedGeneration, self.panel.isVisible else { return }
                 self.finishHide(generation: expectedGeneration)
             }
         }

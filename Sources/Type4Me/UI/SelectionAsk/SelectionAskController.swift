@@ -176,6 +176,28 @@ final class SelectionAskPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    // Headless test presentation: tests show this panel and AppKit would retain
+    // the visible window in `NSApp.windows` for the rest of the test run.
+    private var headlessVisible = false
+
+    override var isVisible: Bool {
+        AppDataLocation.isRunningTests ? headlessVisible : super.isVisible
+    }
+
+    override func orderFrontRegardless() {
+        if AppDataLocation.isRunningTests {
+            headlessVisible = true
+            return
+        }
+        super.orderFrontRegardless()
+    }
+
+    override func orderOut(_ sender: Any?) {
+        headlessVisible = false
+        guard !AppDataLocation.isRunningTests else { return }
+        super.orderOut(sender)
+    }
+
     override func cancelOperation(_ sender: Any?) {
         onEscape?()
     }

@@ -43,4 +43,18 @@ final class FloatingBarDismissTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(950))
         XCTAssertFalse(controller.panel.isVisible, "watchdog must order the panel out")
     }
+
+    /// A test that ends in `.done` must not leave a real capsule on the user's
+    /// desktop: AppKit retains a visible window in `NSApp.windows` for the rest
+    /// of the process, which looked exactly like a stuck "已完成" capsule for
+    /// the whole test run.
+    func testPanelNeverReachesTheScreenDuringTests() {
+        let state = AppState()
+        let controller = FloatingBarController(state: state)
+        defer { controller.panel.orderOut(nil) }
+        state.barPhase = .done
+        controller.show()
+        XCTAssertTrue(controller.panel.isVisible)
+        XCTAssertFalse(controller.panel.isPresentedOnScreen)
+    }
 }
