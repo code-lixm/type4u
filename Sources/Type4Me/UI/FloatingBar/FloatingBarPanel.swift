@@ -332,6 +332,18 @@ final class FloatingBarController {
                 self?.finishHide(generation: expectedGeneration)
             }
         }
+        // Watchdog: layer-animation completion blocks and window animations
+        // can be dropped (main thread busy, window reordered, animation
+        // replaced), which used to leave the capsule on screen forever while
+        // the state was already `.hidden`. Always finish hiding for this
+        // generation even if the animation callback never arrives.
+        let exitDuration: TimeInterval = style == .output ? 0.30 : 0.32
+        DispatchQueue.main.asyncAfter(deadline: .now() + exitDuration + 0.45) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isHiding else { return }
+                self.finishHide(generation: expectedGeneration)
+            }
+        }
         if runExitCollapse(style: style, completion: finish) {
             return
         }

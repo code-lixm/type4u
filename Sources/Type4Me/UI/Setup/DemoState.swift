@@ -225,4 +225,8 @@ extension DemoState: FloatingBarState {
     }
 
     func performReviseUndo() {}
+
+    func dismissFloatingBar() {
+        if barPhase == .done || barPhase == .error { barPhase = .hidden }
+    }
 }

@@ -158,6 +158,8 @@ protocol FloatingBarState: AnyObject, Observable {
     func recordingDisplayOverride(for modeID: UUID) -> FloatingBarPresentation?
     func performRecordingControlAction(_ action: RecordingControlAction)
     func performReviseUndo()
+    /// Dismiss a finished/error status capsule right away.
+    func dismissFloatingBar()
 }
 
 /// Everything the floating bar reads to draw itself. Persisted per mode as a
@@ -1410,6 +1412,13 @@ struct FloatingBarView<S: FloatingBarState>: View {
                     .frame(maxWidth: .infinity)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // Undo has its own button; tapping the status text dismisses it.
+            if !(presentedActivityKind == .revise && presentedShowsReviseUndo) {
+                state.dismissFloatingBar()
+            }
+        }
     }
 
     private var errorContent: some View {
@@ -1428,6 +1437,8 @@ struct FloatingBarView<S: FloatingBarState>: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
+        .contentShape(Rectangle())
+        .onTapGesture { state.dismissFloatingBar() }
     }
 
     /// SF Symbol + tint for the current feedback kind, or nil for the standard

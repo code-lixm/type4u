@@ -2059,6 +2059,20 @@ final class AppState {
         finishingSnapshotSegments = nil
     }
 
+    func dismissFloatingBar() {
+        guard barPhase == .done || barPhase == .error else { return }
+        finishingGeneration += 1
+        hideGeneration += 1
+        if let message = takePendingTransientNotification() {
+            presentTransientNotification(message, delay: .seconds(2))
+            return
+        }
+        hidePanel(style: .standard) {
+            barPhase = .hidden
+            pinsTranscriptPopup = false
+        }
+    }
+
     func showReviseProcessing() {
         processingFinishTime = nil
         processingLabelOverride = L("正在改口…", "Revising…")
