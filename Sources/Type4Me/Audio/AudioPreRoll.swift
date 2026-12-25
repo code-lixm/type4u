@@ -25,9 +25,31 @@ enum AudioPreRoll {
 
     /// Drops leading silence so the pre-roll hand-off does not push a long
     /// blank stretch in front of the first word, while keeping a short attack.
+    /// Threshold for one buffer, adapted to the room noise measured over the
+    /// first 100 ms. Quiet rooms let quiet speech count as voiced (down to 80);
+    /// noisy rooms keep the original 300 so background hiss is not speech.
+    static func adaptiveThreshold(_ data: Data) -> Int {
+        let sampleCount = data.count / bytesPerSample
+        let window = min(sampleCount, Int(0.1 * sampleRate))
+        guard window > 0 else { return Int(speechThreshold) }
+        var sum = 0
+        data.withUnsafeBytes { raw in
+            for index in 0..<window {
+                let offset = index * bytesPerSample
+                let low = UInt16(raw[offset])
+                let high = UInt16(raw[offset + 1]) << 8
+                let sample = Int16(bitPattern: low | high)
+                sum += abs(Int(sample))
+            }
+        }
+        let noiseFloor = sum / window
+        return min(Int(speechThreshold), max(80, noiseFloor * 3))
+    }
+
     static func trimLeadingSilence(_ data: Data) -> Data {
         let sampleCount = data.count / bytesPerSample
         guard sampleCount > 0 else { return data }
+        let threshold = adaptiveThreshold(data)
         var firstVoiced = sampleCount
         data.withUnsafeBytes { raw in
             for index in 0..<sampleCount {
@@ -35,7 +57,7 @@ enum AudioPreRoll {
                 let low = UInt16(raw[offset])
                 let high = UInt16(raw[offset + 1]) << 8
                 let sample = Int16(bitPattern: low | high)
-                if abs(Int(sample)) >= Int(speechThreshold) {
+                if abs(Int(sample)) >= threshold {
                     firstVoiced = index
                     break
                 }

@@ -35,4 +35,12 @@ final class VolcTableWeightTests: XCTestCase {
         let content = VolcBoostingTableManager.fileContent(for: ["issue", "Type4Me", "一宿", "贝斯URL"])
         XCTAssertEqual(content, "issue|10\nType4Me|10\n一宿\n贝斯URL|10")
     }
+    /// Longer Chinese terms get a mid weight; short everyday words keep the
+    /// server default so the table is not diluted.
+    func testLongChineseTermsGetMidWeight() {
+        XCTAssertEqual(VolcBoostingTableManager.weight(for: "智能感知输入法"), 6)
+        XCTAssertEqual(VolcBoostingTableManager.weight(for: "一宿"), nil)
+        XCTAssertEqual(VolcBoostingTableManager.weight(for: "v2版本"), 10)
+        XCTAssertNil(VolcBoostingTableManager.weight(for: "  "))
+    }
 }

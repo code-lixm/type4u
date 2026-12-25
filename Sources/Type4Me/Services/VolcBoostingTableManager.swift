@@ -77,15 +77,31 @@ actor VolcBoostingTableManager {
 
     /// Create a new boosting table. Returns the table ID.
     /// Words as the table file expects them: one per line, with an optional
-    /// `|weight` (1-10, default 4). A word that contains Latin letters is raised
-    /// to the maximum weight: the Chinese model otherwise writes a Chinese
-    /// homophone (issue → 一宿) even though the word is in the table.
+    /// `|weight` (1-10, server default 4). Latin/digit words go to the maximum
+    /// weight so the Chinese model stops writing a homophone (issue → 一宿);
+    /// longer Chinese terms (4+ characters) get 6 so proper nouns win over
+    /// ordinary words without drowning the table, and shorter ones keep the
+    /// server default.
+    static func weight(for word: String) -> Int? {
+        let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let hasLatinOrDigit = trimmed.unicodeScalars.contains { scalar in
+            (scalar.properties.isAlphabetic && scalar.value < 0x0250)
+                || (scalar.value >= 0x30 && scalar.value <= 0x39)
+        }
+        if hasLatinOrDigit { return 10 }
+        let chars = Array(trimmed)
+        let allHan = chars.allSatisfy { $0.unicodeScalars.allSatisfy { $0.properties.isIdeographic } }
+        if allHan && chars.count >= 4 { return 6 }
+        return nil
+    }
+
     static func fileContent(for words: [String]) -> String {
         words.map { word in
-            let hasLatin = word.unicodeScalars.contains { scalar in
-                scalar.properties.isAlphabetic && scalar.value < 0x0250
+            if let weight = weight(for: word) {
+                return "\(word)|\(weight)"
             }
-            return hasLatin ? "\(word)|10" : word
+            return word
         }.joined(separator: "\n")
     }
     func createTable(

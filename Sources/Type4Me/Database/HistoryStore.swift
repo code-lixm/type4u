@@ -12,6 +12,15 @@ actor HistoryStore: SyncDatabaseHost {
 
     var db: OpaquePointer?
 
+    static func journalMode(_ db: OpaquePointer?) -> String {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, "PRAGMA journal_mode;", -1, &stmt, nil) == SQLITE_OK,
+              sqlite3_step(stmt) == SQLITE_ROW,
+              let text = sqlite3_column_text(stmt, 0)
+        else { return "unknown" }
+        return String(cString: text)
+    }
     init(path: String? = nil) {
         let dbPath: String
         if let path {
@@ -29,7 +38,16 @@ actor HistoryStore: SyncDatabaseHost {
             }
             sqlite3_exec(db, "PRAGMA cache_size = -2000;", nil, nil, nil)
             sqlite3_exec(db, "PRAGMA temp_store = MEMORY;", nil, nil, nil)
+            // WAL lets the settings dashboard read while a dictation writes,
+            // and busy_timeout avoids immediate SQLITE_BUSY under contention.
+            sqlite3_busy_timeout(db, 3000)
+            let walStatus = sqlite3_exec(db, "PRAGMA journal_mode = WAL;", nil, nil, nil)
+            sqlite3_exec(db, "PRAGMA synchronous = NORMAL;", nil, nil, nil)
+            sqlite3_exec(db, "PRAGMA wal_autocheckpoint = 1000;", nil, nil, nil)
             sqlite3_exec(db, "PRAGMA mmap_size = 2097152;", nil, nil, nil)
+            DebugFileLogger.log(
+                "history store journal=\(Self.journalMode(db)) walStatus=\(walStatus == SQLITE_OK) busy_timeout=3000"
+            )
 
             let sql = """
             CREATE TABLE IF NOT EXISTS recognition_history (
@@ -360,6 +378,10 @@ actor HistoryStore: SyncDatabaseHost {
 
     /// Cursor-based pagination with optional date range filter.
     /// Pass `cursor` for subsequent pages, `from`/`to` as ISO8601 strings for date filtering.
+    func currentJournalMode() -> String {
+        Self.journalMode(db)
+    }
+
     func fetchPage(limit: Int, before cursor: String? = nil, from: String? = nil, to: String? = nil) -> [HistoryRecord] {
         var conditions: [String] = []
         var params: [String] = []

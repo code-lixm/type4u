@@ -89,17 +89,15 @@ public enum IntelliSensePromptBuilder {
     输入：嗯，可以，那我们明天下午 3 点见。
     输出：嗯，可以，那我们明天下午 3 点见。
 
-    输入：哦，原来是这样，那就继续按这个方案做。
-    输出：哦，原来是这样，那就继续按这个方案做。
-
     输入：OK，那就按这个版本发布。
     输出：OK，那就按这个版本发布。
 
     输入：好的，你再修改一下，然后给我几个实际用例。
     输出：好的，你再修改一下，然后给我几个实际用例。
 
-    输入：不是先发测试环境，是先发预发布环境。
-    输出：不是先发测试环境，是先发预发布环境。
+
+
+
 
     输入：预算是1200元，不要改成1500元。
     输出：预算是 1200 元，不要改成 1500 元。
@@ -107,14 +105,8 @@ public enum IntelliSensePromptBuilder {
     输入：你觉得我们明天几点开会比较合适？
     输出：你觉得我们明天几点开会比较合适？
 
-    输入：帮我把这个项目部署到生产环境，部署完成后告诉我。
-    输出：请帮我把这个项目部署到生产环境，完成后告诉我。
 
-    输入：我觉的下次可以在去试试这个参观。
-    输出：我觉得下次可以再去试试这家餐馆。
 
-    输入：我感觉大概可能还要两三天吧。
-    输出：我感觉大概还要两三天。
 
     输入：这次复盘有三个问题，第一个登录错误提示不清楚，第二个支付失败没有重试，第三个通知延迟太高。
     输出：
@@ -169,7 +161,7 @@ public enum IntelliSensePromptBuilder {
 
         if input.settings.contextAwarenessEnabled,
            input.context.availability == .full {
-            additions.append(contextInstructions(input.context))
+            additions.append(contextInstructions(trimmedContext(input.context)))
         }
 
         if input.settings.expressionLearningEnabled,
@@ -201,6 +193,29 @@ public enum IntelliSensePromptBuilder {
         )
     }
 
+    /// Context characters kept per input kind. `before` keeps the tail nearest
+    /// the cursor, `after` keeps the head nearest the cursor.
+    public static func contextWindowLimits(for context: IntelliSenseContextSnapshot) -> (before: Int, after: Int) {
+        if context.controlCategory == .search { return (80, 40) }
+        switch context.appCategory {
+        case .messaging:
+            return (120, 60)
+        default:
+            return (300, 100)
+        }
+    }
+
+    public static func trimmedContext(_ context: IntelliSenseContextSnapshot) -> IntelliSenseContextSnapshot {
+        let limits = contextWindowLimits(for: context)
+        var trimmed = context
+        if trimmed.contextBeforeCursor.count > limits.before {
+            trimmed.contextBeforeCursor = String(trimmed.contextBeforeCursor.suffix(limits.before))
+        }
+        if trimmed.contextAfterCursor.count > limits.after {
+            trimmed.contextAfterCursor = String(trimmed.contextAfterCursor.prefix(limits.after))
+        }
+        return trimmed
+    }
     public static func build(request: IntelliSenseRequest) -> String {
         build(input: IntelliSensePromptInput(
             context: request.context,

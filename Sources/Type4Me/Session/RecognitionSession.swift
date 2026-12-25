@@ -3727,13 +3727,16 @@ actor RecognitionSession {
         }
         if let context = intelliSenseRequestContext,
            context.generation == sessionGeneration {
-            return IntelliSensePromptBuilder.build(request: IntelliSenseRequest(
+            let hints = VocabularyHintBuilder.hints(for: text ?? "")
+            let prompt = IntelliSensePromptBuilder.build(request: IntelliSenseRequest(
                 text: text ?? "",
                 context: context.snapshot,
                 settings: context.settings,
                 expressionProfile: context.expressionProfile,
-                vocabularyHints: VocabularyHintBuilder.hints(for: text ?? "")
+                vocabularyHints: hints
             ))
+            logIntelliSensePrompt(prompt, context: context.snapshot, hints: hints)
+            return prompt
         }
 
         let settings: IntelliSenseSettings
@@ -3778,13 +3781,23 @@ actor RecognitionSession {
             startingModeID: ProcessingMode.intelliSenseId,
             generation: sessionGeneration
         )
-        return IntelliSensePromptBuilder.build(request: IntelliSenseRequest(
+        let hints = VocabularyHintBuilder.hints(for: text ?? "")
+        let prompt = IntelliSensePromptBuilder.build(request: IntelliSenseRequest(
             text: text ?? "",
             context: snapshot,
             settings: settings,
             expressionProfile: expressionProfile,
-            vocabularyHints: VocabularyHintBuilder.hints(for: text ?? "")
+            vocabularyHints: hints
         ))
+        logIntelliSensePrompt(prompt, context: snapshot, hints: hints)
+        return prompt
+    }
+
+    private func logIntelliSensePrompt(_ prompt: String, context: IntelliSenseContextSnapshot, hints: [String]) {
+        let trimmed = IntelliSensePromptBuilder.trimmedContext(context)
+        DebugFileLogger.log(
+            "intelli sense prompt chars=\(prompt.count) before=\(trimmed.contextBeforeCursor.count)/\(context.contextBeforeCursor.count) after=\(trimmed.contextAfterCursor.count)/\(context.contextAfterCursor.count) hints=\(hints.count) category=\(context.appCategory.rawValue) control=\(context.controlCategory.rawValue)"
+        )
     }
 
     private func applyOutputSnippets(to text: String, bundleId: String?) -> SnippetApplication {
