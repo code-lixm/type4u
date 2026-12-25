@@ -97,17 +97,17 @@ struct SelectionAskView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 58, height: 22)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, TF.spacingLG)
                     .frame(height: 36)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .fill(isOpenInType4MeHovered ? TF.settingsSidebarHover : TF.settingsCardAlt)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .stroke(TF.settingsBorder, lineWidth: 1)
                     )
-                    .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { isOpenInType4MeHovered = $0 }
@@ -235,7 +235,7 @@ struct SelectionAskView: View {
                     .padding(.horizontal, 13)
                     .frame(height: 36)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .fill(TF.settingsAccentRed)
                     )
                 }
@@ -253,7 +253,7 @@ struct SelectionAskView: View {
                     .padding(.horizontal, 13)
                     .frame(height: 36)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .fill(TF.settingsAccentGreen)
                     )
                 }
@@ -267,10 +267,10 @@ struct SelectionAskView: View {
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(TF.settingsOnStrong)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, TF.spacingLG)
                     .frame(height: 36)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .fill(TF.settingsNavActive)
                     )
                 }
@@ -416,7 +416,7 @@ private struct AskAnythingIcon: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(TF.settingsText)
             Image(systemName: "sparkle")
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(TF.settingsAccentAmber)
                 .offset(x: 9, y: -8)
         }
@@ -431,7 +431,7 @@ private struct VoiceBars: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(0..<4, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: TF.radiusXS)
                     .fill(Color.white.opacity(0.82))
                     .frame(width: 3, height: index.isMultiple(of: 2) ? 12 : 18)
                     .scaleEffect(y: active == index.isMultiple(of: 2) ? 1.35 : 0.72, anchor: .center)

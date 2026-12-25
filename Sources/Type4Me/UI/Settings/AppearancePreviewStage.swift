@@ -143,10 +143,10 @@ struct AppearancePreviewStage: View {
                     }
                 }
                 .frame(height: 210)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous))
 
                 SettingsDivider()
-                    .padding(.vertical, 10)
+                    .padding(.vertical, TF.spacingMD)
 
                 // Text Output Comparison (左右布局)
                 HStack(alignment: .top, spacing: 18) {
@@ -179,17 +179,17 @@ struct AppearancePreviewStage: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
+                .padding(.horizontal, TF.spacingXS)
+                .padding(.vertical, TF.spacingXS)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, TF.spacingLG)
+            .padding(.vertical, TF.spacingMD)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .fill(Color.clear)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                             .stroke(TF.settingsBorder, lineWidth: 1)
                     )
             )
@@ -237,7 +237,7 @@ private struct PreviewBackdropView: View {
     var body: some View {
         switch backdrop {
         case .plain:
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(TF.settingsCardAlt.opacity(0.6))
         case .document:
             ZStack(alignment: .topLeading) {
@@ -255,7 +255,7 @@ private struct PreviewBackdropView: View {
                     let w = proxy.size.width
                     Circle().fill(Color.orange)
                         .frame(width: 150).position(x: w * 0.22, y: 70)
-                    RoundedRectangle(cornerRadius: 14).fill(Color.green)
+                    RoundedRectangle(cornerRadius: TF.radiusXL).fill(Color.green)
                         .frame(width: 70, height: 260).position(x: w * 0.5, y: 105)
                     Circle().fill(Color.blue)
                         .frame(width: 130).position(x: w * 0.78, y: 150)

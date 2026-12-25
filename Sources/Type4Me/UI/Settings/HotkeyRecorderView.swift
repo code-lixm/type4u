@@ -23,12 +23,12 @@ struct HotkeyRecorderView: View {
                 .lineLimit(1)
                 .foregroundStyle(isRecording ? TF.settingsAccentRed : TF.settingsText)
                 .frame(minWidth: 106, minHeight: TFButtonSize.regular.height, alignment: .leading)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
                 .background(
-                    RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt)
+                    RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: TF.radiusMD)
                         .stroke(
                             isRecording
                                 ? TF.settingsAccentRed.opacity(0.5)

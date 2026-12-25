@@ -145,8 +145,8 @@ struct SettingsView: View {
             if isContentMounted {
                 HStack(spacing: 0) {
                     sidebar
-                        .padding(.leading, 10)
-                        .padding(.vertical, 10)
+                        .padding(.leading, TF.spacingMD)
+                        .padding(.vertical, TF.spacingMD)
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                     content
@@ -234,36 +234,36 @@ struct SettingsView: View {
                     navItem(tab)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TF.spacingMD)
 
             Spacer()
 
             #if TYPE4ME_DEV_BUILD
                 navItem(.debug)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, TF.spacingMD)
             #endif
             #if HAS_CLOUD_SUBSCRIPTION
             if edition == .member {
                 navItem(.account)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, TF.spacingMD)
             }
             EditionSwitchLink()
-                .padding(.horizontal, 10)
-                .padding(.bottom, 12)
+                .padding(.horizontal, TF.spacingMD)
+                .padding(.bottom, TF.spacingMD)
             #endif
 
             VStack(spacing: 4) {
                 navItem(.mobile)
                 navItem(.preferences)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.bottom, TF.spacingMD)
         }
         .frame(width: 224)
         .background(
             // Floating card with a 10pt margin on top/left/bottom; rounded to
             // read like the window's own corner curvature (Apple Reminders).
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(TF.settingsSidebar)
         )
     }
@@ -301,11 +301,11 @@ struct SettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, TF.spacingLG)
             .frame(height: 44)
             .contentShape(Rectangle())
             .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .fill(isActive ? TF.settingsSidebarActive : TF.settingsSidebarHover)
                     .opacity(isActive || hoveredTab == tab ? 1 : 0)
             )
@@ -347,11 +347,11 @@ struct SettingsView: View {
                 }
             }
             .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, TF.spacingLG)
             .frame(height: 32)
         }
         .fixedSize()
-        .padding(.bottom, 24)
+        .padding(.bottom, TF.spacingXL)
     }
 
     private var settingsHubHeader: some View {
@@ -380,7 +380,7 @@ struct SettingsView: View {
                 }
                 FloatingModelAlertCards()
                     .padding(.trailing, 28)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, TF.spacingXL)
             }
         case .askAnything:
             fixedPage {
@@ -729,7 +729,7 @@ struct SettingsSectionHeader: View {
                 .foregroundStyle(TF.settingsTextTertiary)
                 .lineSpacing(2)
         }
-        .padding(.bottom, 24)
+        .padding(.bottom, TF.spacingXL)
     }
 }
 
@@ -748,7 +748,7 @@ struct SettingsRow: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(statusColor ?? TF.settingsTextSecondary)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, TF.spacingMD)
     }
 }
 

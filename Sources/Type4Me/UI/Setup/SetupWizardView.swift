@@ -53,7 +53,7 @@ struct SetupWizardView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 48)
-        .padding(.bottom, 24)
+        .padding(.bottom, TF.spacingXL)
         .frame(width: 210)
         .background(TF.settingsSidebar)
     }
@@ -96,7 +96,7 @@ struct SetupWizardView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, TF.spacing2XL)
             .padding(.top, 48)
             VStack(spacing: 0) {
                 SettingsDivider()
@@ -105,7 +105,7 @@ struct SetupWizardView: View {
                     Button(L("开始设置", "Get started")) { step = 1 }
                         .buttonStyle(.tf(.primary, size: .large))
                 }.padding(.vertical, 20)
-            }.padding(.horizontal, 32)
+            }.padding(.horizontal, TF.spacing2XL)
         }
     }
 

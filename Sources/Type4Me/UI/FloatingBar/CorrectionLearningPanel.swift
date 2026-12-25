@@ -251,14 +251,14 @@ private struct CorrectionLearningCardView: View {
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(cardFill)
                 .overlay {
                     // The dark card separates itself from any host window by
                     // luminance alone; the light one needs a rim or it dissolves
                     // into a white page underneath.
                     if theme == .light {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                             .strokeBorder(TF.floatingBorderLight, lineWidth: 0.5)
                     }
                 }

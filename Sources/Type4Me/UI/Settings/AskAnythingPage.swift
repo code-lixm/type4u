@@ -84,10 +84,10 @@ struct AskAnythingPage: View {
                 Label(displayedError, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(TF.settingsAccentRed)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TF.spacingMD)
                     .frame(minHeight: 34)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .fill(TF.settingsAccentRed.opacity(0.10))
                     )
             }
@@ -173,10 +173,10 @@ struct AskAnythingPage: View {
                         .buttonStyle(.tfIcon(.chipRemove))
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 36)
                 .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsCardAlt)
                 )
 
@@ -217,7 +217,7 @@ struct AskAnythingPage: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "chevron.down")
-                                        .font(.system(size: 8, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold))
                                         .frame(width: 10, height: 10)
                                         .rotationEffect(.degrees(
                                             collapsedDateGroups.contains(group.id) ? -90 : 0
@@ -231,13 +231,13 @@ struct AskAnythingPage: View {
                                         .foregroundStyle(TF.settingsTextTertiary)
                                     Spacer()
                                     Text("\(group.sessions.count)")
-                                        .font(.system(size: 9, weight: .medium))
+                                        .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(TF.settingsTextTertiary)
                                 }
                                 .font(.system(size: 10, weight: .semibold))
-                                .padding(.horizontal, 14)
-                                .padding(.top, 16)
-                                .padding(.bottom, 6)
+                                .padding(.horizontal, TF.spacingLG)
+                                .padding(.top, TF.spacingLG)
+                                .padding(.bottom, TF.spacingSM)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(AskAnythingDateGroupHeaderButtonStyle())
@@ -253,14 +253,14 @@ struct AskAnythingPage: View {
                             ProgressView()
                                 .controlSize(.small)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, TF.spacingMD)
                                 .onAppear {
                                     guard isActive, !isLoadingMore else { return }
                                     Task { await loadMore() }
                                 }
                         }
                     }
-                    .padding(.bottom, 14)
+                    .padding(.bottom, TF.spacingLG)
                 }
             }
         }
@@ -307,17 +307,17 @@ struct AskAnythingPage: View {
                     .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, TF.spacingLG)
+            .padding(.vertical, TF.spacingMD)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(selectedSessionID == session.id ? TF.settingsSidebarActive : .clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, TF.spacingSM)
         .contextMenu {
             Button(L("重命名", "Rename")) {
                 selectedSessionID = session.id
@@ -358,7 +358,7 @@ struct AskAnythingPage: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(TF.settingsNavActive)
-                .padding(.vertical, 8)
+                .padding(.vertical, TF.spacingSM)
                 .background(TF.settingsSidebarActive)
             }
             HStack(spacing: 12) {

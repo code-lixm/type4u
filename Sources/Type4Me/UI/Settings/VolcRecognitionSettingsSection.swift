@@ -74,7 +74,7 @@ struct VolcRecognitionSettingsSection: View, SettingsCardHelpers {
             ))
             .font(.system(size: 10))
             .foregroundStyle(TF.settingsTextTertiary)
-            .padding(.vertical, 8)
+            .padding(.vertical, TF.spacingSM)
         }
     }
 

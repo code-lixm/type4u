@@ -270,12 +270,12 @@ private struct TFIconButtonBody: View {
                     .foregroundStyle(tint ?? (isActive ? TF.settingsText : TF.settingsTextSecondary))
                     .frame(width: 22, height: 22)
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
                             .fill(isActive ? TF.settingsControl : .clear)
                     )
             case .chipRemove:
                 configuration.label
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(tint ?? (isActive ? TF.settingsText : TF.settingsTextTertiary))
                     .frame(width: 14, height: 14)
                     .background(Circle().fill(isActive ? TF.settingsControlHover : .clear))

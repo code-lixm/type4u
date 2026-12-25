@@ -321,7 +321,7 @@ struct LiquidGlassOrb: View {
             .frame(width: orbSize, height: orbSize)
 
             // Stop Affordance on hover / press
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXS, style: .continuous)
                 .fill(Color.white.opacity(isPressed ? 0.75 : 0.95))
                 .frame(width: 10, height: 10)
                 .shadow(color: Color.black.opacity(0.6), radius: 2, x: 0, y: 1)

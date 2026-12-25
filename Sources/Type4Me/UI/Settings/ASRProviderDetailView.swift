@@ -343,7 +343,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                 cloudModelSection
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, TF.spacingXS)
         .padding(.vertical, 2)
         .onAppear {
             loadCredentials()
@@ -390,21 +390,21 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                         Text(L("非实时", "Batch"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsTextTertiary)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsCardAlt))
                     } else if provider.isLocal {
                         Text(L("本地", "Local"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsTextTertiary)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsCardAlt))
                     } else {
                         Text(L("实时流式", "Real-time Streaming"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsAccentBlue)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.1)))
                     }
@@ -448,7 +448,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(TF.settingsAccentBlue)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.12)))
                 .overlay(
@@ -464,7 +464,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(TF.settingsAccentAmber)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(TF.settingsAccentAmber.opacity(0.12)))
                 .overlay(
@@ -485,7 +485,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                 )
             }
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, TF.spacingXS)
     }
 
     // MARK: - Cloud Model Configuration
@@ -502,7 +502,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                     Text(note)
                         .font(.system(size: 10))
                         .foregroundStyle(TF.settingsTextTertiary)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, TF.spacingSM)
                     SettingsDivider()
                 }
 
@@ -510,7 +510,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                     Text(L("此引擎无需 API 凭证，可直接测试和使用。", "This provider requires no API credentials and can be used directly."))
                         .font(.system(size: 11))
                         .foregroundStyle(TF.settingsTextSecondary)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, TF.spacingSM)
                 } else {
                     dynamicCredentialFields
                 }
@@ -558,12 +558,12 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, TF.spacingXS)
             .animation(.spring(response: 0.28, dampingFraction: 0.86), value: asrTestStatus)
 
             if provider == .volcano {
                 VolcRecognitionSettingsSection()
-                    .padding(.top, 10)
+                    .padding(.top, TF.spacingMD)
             }
         }
     }
@@ -665,9 +665,9 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                     )
                     if customASRModeFields.contains(field.key) {
                         FixedWidthTextField(text: customBinding, placeholder: field.placeholder)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, TF.spacingMD)
                             .frame(width: SettingsControlWidth.input, height: 36)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+                            .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
 
                         if field.key == "model", provider == .deepgram,
                            DeepgramASRConfig.isFluxModel(customBinding.wrappedValue) {
@@ -796,7 +796,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                             .font(.system(size: 11))
                             .foregroundStyle(TF.settingsTextSecondary)
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, TF.spacingSM)
                 }
             }
 
@@ -827,7 +827,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, TF.spacingXS)
             .animation(.spring(response: 0.28, dampingFraction: 0.86), value: asrTestStatus)
         }
     }
@@ -872,7 +872,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsAccentRed)
                     .lineLimit(3)
                     .textSelection(.enabled)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, TF.spacingSM)
             }
         }
     }

@@ -66,7 +66,7 @@ public struct ASRUsageAnalyticsView: View {
                 breakdownSection
             }
             .padding(.horizontal, 2)
-            .padding(.bottom, 24)
+            .padding(.bottom, TF.spacingXL)
         }
         .task {
             await loadData()
@@ -105,13 +105,13 @@ public struct ASRUsageAnalyticsView: View {
                 value: String(format: L("%.0f 字/分", "%.0f ch/min"), stats.averageSpeed)
             )
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, TF.spacingXS)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -127,7 +127,7 @@ public struct ASRUsageAnalyticsView: View {
                 .foregroundStyle(TF.settingsTextSecondary)
                 .frame(width: 30, height: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsControl)
                 )
 
@@ -148,8 +148,8 @@ public struct ASRUsageAnalyticsView: View {
             Spacer(minLength: 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, TF.spacingLG)
+        .padding(.vertical, TF.spacingMD)
     }
 
     private var historyMetricDivider: some View {
@@ -184,8 +184,8 @@ public struct ASRUsageAnalyticsView: View {
                 }
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TF.settingsTextTertiary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .padding(.horizontal, TF.spacingLG)
+                .padding(.vertical, TF.spacingSM)
                 .background(TF.settingsControl)
 
                 Divider()
@@ -217,7 +217,7 @@ public struct ASRUsageAnalyticsView: View {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text(formatUsageDuration(row.allTimeDuration))
                                     Text(String(format: L("%d条", "%d recs"), row.recordCount))
-                                        .font(.system(size: 9))
+                                        .font(.system(size: 10))
                                         .foregroundStyle(TF.settingsTextTertiary)
                                 }
                                 .frame(width: 80, alignment: .trailing)
@@ -228,7 +228,7 @@ public struct ASRUsageAnalyticsView: View {
                                         .foregroundStyle(row.badCount > 0 ? .red : TF.settingsTextSecondary)
                                     if row.badCount > 0 {
                                         Text(String(format: L("%d 条", "%d recs"), row.badCount))
-                                            .font(.system(size: 9))
+                                            .font(.system(size: 10))
                                             .foregroundStyle(TF.settingsTextTertiary)
                                     }
                                 }
@@ -237,7 +237,7 @@ public struct ASRUsageAnalyticsView: View {
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(TF.settingsText)
                             .monospacedDigit()
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, TF.spacingLG)
                             .padding(.vertical, 9)
                             .overlay(alignment: .bottom) {
                                 Divider()
@@ -247,9 +247,9 @@ public struct ASRUsageAnalyticsView: View {
                 }
             }
             .background(TF.settingsCard)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .stroke(TF.settingsBorder, lineWidth: 1)
             )
         }

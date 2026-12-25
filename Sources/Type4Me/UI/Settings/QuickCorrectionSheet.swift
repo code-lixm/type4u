@@ -78,7 +78,7 @@ struct QuickCorrectionSheet: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: TF.spacingXS) {
                     Text(L("实际输出", "Delivered"))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(TF.settingsTextTertiary)
                     Text(provenance.deliveredText)
                         .font(.system(size: 11))
@@ -192,9 +192,9 @@ struct QuickCorrectionSheet: View {
                     TextField(L("输入正确的词...", "Type the correct word..."), text: $correctText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, TF.spacingMD)
                         .frame(height: 36)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsBg))
+                        .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsBg))
                 }
                 .padding(.top, TF.spacingMD)
 
@@ -230,9 +230,10 @@ struct QuickCorrectionSheet: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(TF.settingsText)
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, TF.spacingXL)
+                .padding(.vertical, TF.spacingLG)
+                .background(TF.settingsCard, in: TF.rounded(TF.radiusLG))
+                .shadow(color: TF.Shadow.floatColor, radius: TF.Shadow.floatRadius, y: TF.Shadow.floatY)
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }

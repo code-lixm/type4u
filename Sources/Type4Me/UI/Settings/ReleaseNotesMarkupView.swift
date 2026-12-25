@@ -184,7 +184,7 @@ struct ReleaseNotesMarkupView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: 900, maxHeight: 480)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: TF.radiusSM))
                     .frame(maxWidth: .infinity, alignment: .center)
             case .failure:
                 Text(altText ?? L("图片加载失败", "Image failed to load"))

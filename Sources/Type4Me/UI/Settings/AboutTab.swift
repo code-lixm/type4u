@@ -256,10 +256,10 @@ struct AboutTab: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 8).fill(TF.settingsBg)
+            RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsBg)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: TF.radiusMD)
                 .stroke(TF.settingsTextTertiary.opacity(0.15), lineWidth: 1)
         )
     }

@@ -85,13 +85,13 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     }
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
+            .padding(.vertical, TF.spacingSM)
+            .padding(.horizontal, TF.spacingMD)
             .background(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: TF.radiusMD)
                     .fill(TF.settingsAccentAmber.opacity(0.12))
             )
-            .padding(.bottom, 8)
+            .padding(.bottom, TF.spacingSM)
 
             SettingsDivider()
         }
@@ -112,7 +112,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
             .foregroundStyle(TF.settingsTextSecondary)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, TF.spacingSM)
     }
 
     // MARK: - State D3: Not Installed
@@ -131,11 +131,11 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                 Text("curl -fsSL https://usemagpie.ai/install.sh | sh")
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(TF.settingsText)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, TF.spacingMD)
+                    .padding(.vertical, TF.spacingSM)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: TF.radiusSM)
                             .fill(TF.settingsCardAlt)
                     )
 
@@ -152,7 +152,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                 .buttonStyle(.tf(.secondary, size: .small))
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, TF.spacingSM)
     }
 
     // MARK: - State D2: Installed Not Running
@@ -168,7 +168,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsTextSecondary)
                 Spacer()
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, TF.spacingSM)
 
             SettingsDivider()
 
@@ -194,7 +194,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsTextSecondary)
                 Spacer()
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, TF.spacingSM)
 
             SettingsDivider()
 
@@ -220,7 +220,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsText)
                 Spacer()
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, TF.spacingSM)
 
             SettingsDivider()
 
@@ -259,7 +259,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                 }
                 Spacer()
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, TF.spacingSM)
 
             SettingsDivider()
 
@@ -335,7 +335,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     .padding(.horizontal, 2)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, TF.spacingXS)
     }
 
     private var privacyNoticeRow: some View {
@@ -347,7 +347,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
         .foregroundStyle(TF.settingsTextTertiary)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
+        .padding(.vertical, TF.spacingSM)
     }
 
     private var pluginGuideRow: some View {
@@ -364,11 +364,11 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                             Text(MagpieInstallation.agentPluginInstallCommand)
                                 .font(.system(size: 10, design: .monospaced))
                                 .foregroundStyle(TF.settingsText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, TF.spacingSM)
+                                .padding(.vertical, TF.spacingXS)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6)
+                                    RoundedRectangle(cornerRadius: TF.radiusSM)
                                         .fill(TF.settingsCardAlt)
                                 )
 
@@ -406,8 +406,8 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                         .foregroundStyle(TF.settingsTextTertiary)
                         .padding(.top, 2)
                 }
-                .padding(.top, 6)
-                .padding(.bottom, 4)
+                .padding(.top, TF.spacingSM)
+                .padding(.bottom, TF.spacingXS)
             },
             label: {
                 Text(L("想在 Magpie 菜单栏切换 Type4Me 的模型？", "Want to switch Type4Me's model from Magpie's menu bar?"))
@@ -415,6 +415,6 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsAccentBlue)
             }
         )
-        .padding(.vertical, 6)
+        .padding(.vertical, TF.spacingSM)
     }
 }

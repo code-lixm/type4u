@@ -282,6 +282,9 @@ actor RecognitionSession {
     // MARK: - Dependencies
 
     private let audioEngine: any AudioCapturing
+    // Hotkey prefix pre-roll: audio buffered while the modifier is still waiting
+    // to be classified, handed to the recording that starts next.
+    private let preRoll = PreRollStore()
     private let intelliSenseSettingsLoader: @Sendable () async -> IntelliSenseSettings
     private var currentSpeechGraceGate: SpeechGraceGate?
     private var audioStartTimingTracker: AudioStartTimingTracker?
@@ -1303,25 +1306,37 @@ actor RecognitionSession {
                 }
             }
 
-            do {
-                try audioEngine.start()
+            if let preRoll = consumePreRoll() {
+                // Capture already runs from the hotkey prefix wait; keep it alive
+                // and feed the buffered speech in front of the live chunks.
                 earlyCaptureOwned = true
+                if !preRoll.isEmpty {
+                    audioBuffer.append(preRoll)
+                }
                 let startInfo = audioEngine.lastStartInfo
                 startTimingTracker.recordEngineStart(info: startInfo)
-                DebugFileLogger.log("audio engine early started OK gen=\(myGeneration)")
-            } catch {
-                NSLog("[Session] Audio engine early start FAILED: %@", String(describing: error))
-                DebugFileLogger.log("audio engine early start failed: \(String(describing: error))")
-                SoundFeedback.playError()
-                StartSoundRouteGate.shared.disarm(generation: myGeneration)
-                audioEngine.onAudioChunk = nil
-                audioEngine.onAudioLevel = nil
-                audioEngine.onFirstSample = nil
-                state = .idle
-                onASREvent?(.error(error))
-                onASREvent?(.completed)
-                clearIntelliSenseSessionContext()
-                return
+                DebugFileLogger.log("audio engine reused pre-roll bytes=\(preRoll.count) gen=\(myGeneration)")
+            } else {
+                do {
+                    try audioEngine.start()
+                    earlyCaptureOwned = true
+                    let startInfo = audioEngine.lastStartInfo
+                    startTimingTracker.recordEngineStart(info: startInfo)
+                    DebugFileLogger.log("audio engine early started OK gen=\(myGeneration)")
+                } catch {
+                    NSLog("[Session] Audio engine early start FAILED: %@", String(describing: error))
+                    DebugFileLogger.log("audio engine early start failed: \(String(describing: error))")
+                    SoundFeedback.playError()
+                    StartSoundRouteGate.shared.disarm(generation: myGeneration)
+                    audioEngine.onAudioChunk = nil
+                    audioEngine.onAudioLevel = nil
+                    audioEngine.onFirstSample = nil
+                    state = .idle
+                    onASREvent?(.error(error))
+                    onASREvent?(.completed)
+                    clearIntelliSenseSessionContext()
+                    return
+                }
             }
         }
 
@@ -3716,7 +3731,8 @@ actor RecognitionSession {
                 text: text ?? "",
                 context: context.snapshot,
                 settings: context.settings,
-                expressionProfile: context.expressionProfile
+                expressionProfile: context.expressionProfile,
+                vocabularyHints: VocabularyHintBuilder.hints(for: text ?? "")
             ))
         }
 
@@ -3766,7 +3782,8 @@ actor RecognitionSession {
             text: text ?? "",
             context: snapshot,
             settings: settings,
-            expressionProfile: expressionProfile
+            expressionProfile: expressionProfile,
+            vocabularyHints: VocabularyHintBuilder.hints(for: text ?? "")
         ))
     }
 
@@ -4734,6 +4751,64 @@ actor RecognitionSession {
         return { [weak gate] startedAt in
             gate?.arm(until: startedAt + .milliseconds(durationMs))
         }
+    }
+
+    // MARK: - Hotkey Prefix Pre-Roll
+
+    /// Starts buffering audio while a prefix modifier hotkey waits to be
+    /// classified, so speech spoken during the wait is kept.
+    func beginPreRoll() {
+        guard state == .idle else { return }
+        guard Self.isPreRollEligible() else {
+            DebugFileLogger.log("pre-roll skipped: device not eligible")
+            return
+        }
+        guard preRoll.begin() else { return }
+        audioEngine.onAudioLevel = nil
+        audioEngine.onFirstSample = nil
+        let store = preRoll
+        audioEngine.onAudioChunk = { data in
+            store.append(data)
+        }
+        do {
+            try audioEngine.start()
+            DebugFileLogger.log("pre-roll capture started gen=\(sessionGeneration)")
+        } catch {
+            _ = preRoll.cancel()
+            audioEngine.onAudioChunk = nil
+            DebugFileLogger.log("pre-roll capture failed: \(String(describing: error))")
+        }
+    }
+
+    /// Abandons a prefix candidate (combo completed, tap, cancellation) and
+    /// releases the microphone.
+    func cancelPreRoll() {
+        guard preRoll.cancel() else { return }
+        audioEngine.onAudioChunk = nil
+        audioEngine.stop()
+        DebugFileLogger.log("pre-roll capture cancelled")
+    }
+
+    private func consumePreRoll() -> Data? {
+        guard let buffered = preRoll.take() else { return nil }
+        return AudioPreRoll.trimLeadingSilence(buffered)
+    }
+
+    /// Bluetooth routes switch profile on capture start, so pre-roll stays off
+    /// for them; built-in and wired devices buffer freely.
+    static func isPreRollEligible() -> Bool {
+        let resolution = AudioInputDevicePreferenceStore.cachedCaptureResolution()
+        let device: AVCaptureDevice?
+        switch resolution {
+        case .explicitDevice(let uid):
+            device = AVCaptureDevice(uniqueID: uid) ?? AVCaptureDevice.default(for: .audio)
+        case .systemDefault:
+            device = AVCaptureDevice.default(for: .audio)
+        }
+        guard let device else { return false }
+        if AudioInputDeviceDiscovery.category(for: device) == .bluetooth { return false }
+        if AudioInputDeviceDiscovery.aggregateContainsBluetooth(uid: device.uniqueID) { return false }
+        return true
     }
 
     func handleInputDeviceChange() {

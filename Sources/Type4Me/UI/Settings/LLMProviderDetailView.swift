@@ -99,7 +99,7 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
             headerSection
             configurationSection
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, TF.spacingXS)
         .padding(.vertical, 2)
         .onAppear {
             loadCredentials()
@@ -169,28 +169,28 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
                         Text(L("本地", "Local"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsTextTertiary)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsCardAlt))
                     } else if provider == .codexCLI {
                         Text(L("本机运行时", "Local CLI"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsAccentBlue)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.1)))
                     } else if provider == .magpie {
                         Text(L("本机网关", "Local Gateway"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsAccentBlue)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.12)))
                     } else {
                         Text(L("云端大模型", "Cloud LLM"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(TF.settingsTextTertiary)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, TF.spacingSM)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(TF.settingsCardAlt))
                     }
@@ -209,7 +209,7 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(TF.settingsAccentBlue)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.12)))
                 .overlay(
@@ -230,7 +230,7 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
                 )
             }
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, TF.spacingXS)
     }
 
     // MARK: - Configuration Section
@@ -367,7 +367,7 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
         .foregroundStyle(TF.settingsTextSecondary)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
+        .padding(.vertical, TF.spacingSM)
     }
 
     // MARK: - Dynamic Credential Fields
@@ -438,9 +438,9 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
                     }
                     if customModeFields.contains(field.key) {
                         FixedWidthTextField(text: customBinding, placeholder: field.placeholder)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, TF.spacingMD)
                             .frame(width: SettingsControlWidth.input, height: 36)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+                            .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
                     }
                 }
             }
@@ -492,9 +492,9 @@ struct LLMProviderDetailView: View, SettingsCardHelpers {
                     }
                     if customModeFields.contains(field.key) {
                         FixedWidthTextField(text: customBinding, placeholder: field.placeholder)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, TF.spacingMD)
                             .frame(width: SettingsControlWidth.input, height: 36)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+                            .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
                     }
                 }
             }

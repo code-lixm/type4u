@@ -49,7 +49,7 @@ struct IssueReportSheet: View {
                     .padding(7)
                     .background(TF.settingsCard)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: TF.radiusSM)
                             .stroke(TF.settingsTextTertiary.opacity(0.25), lineWidth: 1)
                     )
                     .frame(minHeight: 160)
@@ -106,7 +106,7 @@ struct IssueReportSheet: View {
                 }
                 .padding(10)
                 .background(TF.settingsCardAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: TF.radiusMD))
             }
 
             HStack(spacing: 10) {

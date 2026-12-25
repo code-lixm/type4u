@@ -119,9 +119,9 @@ struct SmartCorrectionSheet: View {
                 TextField("", text: $correctText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TF.spacingMD)
                     .frame(height: 36)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsBg))
+                    .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsBg))
             }
             .padding(.bottom, TF.spacingMD)
 
@@ -134,9 +134,9 @@ struct SmartCorrectionSheet: View {
                 TextField("", text: $wrongText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TF.spacingMD)
                     .frame(height: 36)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsBg))
+                    .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsBg))
             }
 
             if let errorMessage {
@@ -181,7 +181,7 @@ struct SmartCorrectionSheet: View {
                     }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsBg))
+            .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsBg))
         }
     }
 
@@ -211,11 +211,11 @@ struct SmartCorrectionSheet: View {
                     .foregroundStyle(TF.settingsTextTertiary)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.vertical, TF.spacingSM)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -253,9 +253,9 @@ struct SmartCorrectionSheet: View {
                 TextField("", text: $correctText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TF.spacingMD)
                     .frame(height: 36)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsBg))
+                    .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsBg))
             }
             .padding(.bottom, TF.spacingLG)
 
@@ -431,7 +431,7 @@ struct SmartCorrectionSheet: View {
                 .foregroundStyle(suggestion.isDuplicate ? TF.settingsTextTertiary : TF.settingsText)
 
             Image(systemName: "arrow.right")
-                .font(.system(size: 9))
+                .font(.system(size: 10))
                 .foregroundStyle(TF.settingsTextTertiary)
 
             Text(suggestion.replacement)
@@ -442,7 +442,7 @@ struct SmartCorrectionSheet: View {
 
             Spacer()
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, TF.spacingSM)
     }
 
     private func hotwordRow(index: Int, suggestion: HotwordSuggestion) -> some View {
@@ -462,14 +462,14 @@ struct SmartCorrectionSheet: View {
 
             Spacer()
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, TF.spacingSM)
     }
 
     private var duplicateBadge: some View {
         Text(L("已存在", "Exists"))
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(TF.settingsTextTertiary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, TF.spacingSM)
             .padding(.vertical, 3)
             .background(
                 RoundedRectangle(cornerRadius: TF.cornerSM).fill(TF.settingsCardAlt)

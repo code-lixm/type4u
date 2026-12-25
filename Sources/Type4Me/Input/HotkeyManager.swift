@@ -434,6 +434,8 @@ final class HotkeyManager: NSObject {
     private var gestureState: ModifierGestureState = .idle
     private var candidateToken: UUID?
     private var candidateTimer: Timer?
+    /// True while a delayed prefix candidate is buffering audio ahead of the recording.
+    private var preRollActive = false
 
     /// Normalized modifier flags observed on the previous flagsChanged event, used to
     /// distinguish building a combo up (a real press) from releasing a larger combo
@@ -445,9 +447,15 @@ final class HotkeyManager: NSObject {
     /// Maximum hold duration before auto-stop (seconds).
     private let maxHoldDuration: TimeInterval = 120
 
+    /// Pre-roll hooks fired when a delayed modifier-hold candidate starts waiting and
+    /// when it is abandoned, so capture can buffer the audio the user speaks during
+    /// the prefix window instead of losing it.
+    var onPreRollStart: (@Sendable () -> Void)?
+    var onPreRollCancel: (@Sendable () -> Void)?
+
     /// Default delay before a *prefix* modifier combo fires (e.g. `fn` when `fn+Shift`
     /// also exists), giving the user time to complete the longer combo.
-    static let defaultModifierPrefixTriggerDelay: TimeInterval = 0.25
+    static let defaultModifierPrefixTriggerDelay: TimeInterval = 0.15
     /// UserDefaults key to override `defaultModifierPrefixTriggerDelay` at runtime.
     /// No settings UI yet — adjust via `defaults write` if needed.
     static let modifierPrefixTriggerDelayKey = "tf_modifierPrefixTriggerDelay"
@@ -1528,7 +1536,12 @@ final class HotkeyManager: NSObject {
             let token = UUID()
             gestureState = .candidate(bindingId: binding.bindingId, expected: expected, token: token)
             candidateToken = token
-            let delay = modifierPrefixTriggerDelay
+            let isPrefix = isPrefixModifierBinding(binding)
+            let delay = isPrefix ? modifierPrefixTriggerDelay : 0
+            if delay > 0 {
+                preRollActive = true
+                onPreRollStart?()
+            }
             candidateTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
                 self?.fireCandidateTimer(bindingId: binding.bindingId, token: token)
             }
@@ -1548,15 +1561,36 @@ final class HotkeyManager: NSObject {
         guard previousModifierFlags == expected else { return }
         guard heldModifierKeyCodes.contains(Int(binding.keyCode)) else { return }
 
+        // The pre-roll buffer is handed to the recording that starts now.
+        preRollActive = false
         cancelCandidateTimer()
         gestureState = .activeHold(bindingId: bindingId, expected: expected)
         startHoldRecording(with: binding, heldModifiers: heldModifierKeyCodes)
+    }
+
+    /// True when another binding extends this modifier key with more modifiers
+    /// (e.g. `fn` while `fn+Shift` exists), so the press has to wait to see
+    /// whether the user is completing the longer combo.
+    private func isPrefixModifierBinding(_ binding: ModeBinding) -> Bool {
+        guard ModeBinding.isModifierKeyCode(Int(binding.keyCode)) else { return false }
+        return bindings.contains { other in
+            other.bindingId != binding.bindingId &&
+            ModeBinding.modifierBindingIsPrefix(
+                modifierKeyCode: Int(binding.keyCode),
+                modifierModifiers: binding.modifiers.rawValue,
+                otherKeyCode: Int(other.keyCode),
+                otherModifiers: other.modifiers.rawValue)
+        }
     }
 
     private func cancelCandidateTimer() {
         candidateToken = nil
         candidateTimer?.invalidate()
         candidateTimer = nil
+        if preRollActive {
+            preRollActive = false
+            onPreRollCancel?()
+        }
     }
 
     // MARK: - Modifier Taps

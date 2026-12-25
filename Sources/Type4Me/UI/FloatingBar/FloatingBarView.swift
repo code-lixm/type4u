@@ -1060,7 +1060,7 @@ struct FloatingBarView<S: FloatingBarState>: View {
                 }) {
                     HStack(spacing: 2) {
                         Image(systemName: "arrow.uturn.backward")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                         Text(L("撤销", "Undo"))
                             .font(.system(size: 10, weight: .medium))
                     }
@@ -1135,7 +1135,7 @@ struct FloatingBarView<S: FloatingBarState>: View {
                             .frame(width: 6, height: 6)
                     } else {
                         Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .heavy))
+                            .font(.system(size: 10, weight: .heavy))
                             .foregroundStyle(glyphFill)
                     }
                 }

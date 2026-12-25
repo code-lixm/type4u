@@ -184,13 +184,13 @@ private struct HistoryToolbarButton: View {
                 .foregroundStyle(TF.settingsTextSecondary)
                 .frame(width: 34, height: 34)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(isHovered && isEnabled
                               ? TF.settingsControlHover
                               : TF.settingsControl)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .stroke(TF.settingsBorder, lineWidth: 1)
                 )
         }
@@ -223,8 +223,8 @@ private struct HistoryHoverSurface<Content: View, Controls: View>: View {
 
     var body: some View {
         content()
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.horizontal, TF.spacingLG)
+            .padding(.vertical, TF.spacingMD)
             .background(
                 isHovered
                     ? TF.settingsRowHover
@@ -233,8 +233,8 @@ private struct HistoryHoverSurface<Content: View, Controls: View>: View {
             .overlay(alignment: .topTrailing) {
                 if !isSelectionMode {
                     controls(isHovered)
-                        .padding(.top, 10)
-                        .padding(.trailing, 14)
+                        .padding(.top, TF.spacingMD)
+                        .padding(.trailing, TF.spacingLG)
                 }
             }
             .onHover { hovering in
@@ -380,7 +380,7 @@ struct HistoryTab: View {
                 subtabPicker
                 Spacer(minLength: 20)
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, TF.spacingSM)
 
             Text(headerDescription)
                 .font(.system(size: 11))
@@ -434,7 +434,7 @@ struct HistoryTab: View {
                     .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
             }
             .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, TF.spacingLG)
             .frame(height: 32)
         }
         .fixedSize()
@@ -452,15 +452,15 @@ struct HistoryTab: View {
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsControl)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .stroke(TF.settingsBorder, lineWidth: 1)
                 )
 
@@ -494,21 +494,21 @@ struct HistoryTab: View {
                         Text(dateFilter.label)
                             .font(.system(size: 12, weight: .semibold))
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                     }
                     .foregroundStyle(dateFilter == .all ? TF.settingsTextSecondary : TF.settingsNavActive)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 34)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsControl)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .stroke(dateFilter == .all ? TF.settingsBorder : TF.settingsText.opacity(0.18), lineWidth: 1)
                 )
                 .popover(isPresented: $showCustomRange, arrowEdge: .bottom) {
@@ -546,7 +546,7 @@ struct HistoryTab: View {
 
             if isSelectionMode && !records.isEmpty {
                 batchSelectionBar
-                    .padding(.bottom, 12)
+                    .padding(.bottom, TF.spacingMD)
             }
 
             if records.isEmpty {
@@ -562,7 +562,7 @@ struct HistoryTab: View {
                         ForEach(sections) { section in
                             sectionHeaderView(section)
                                 .padding(.top, section.id == sections.first?.id ? 0 : 14)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, TF.spacingSM)
 
                             ForEach(Array(section.records.enumerated()), id: \.element.id) { index, record in
                                 historySectionRow(
@@ -577,14 +577,14 @@ struct HistoryTab: View {
                             ProgressView()
                                 .controlSize(.small)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, TF.spacingMD)
                                 .onAppear {
                                     guard !isLoadingMore else { return }
                                     Task { await loadMore() }
                                 }
                         }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, TF.spacingLG)
                 }
             }
         }
@@ -685,13 +685,13 @@ struct HistoryTab: View {
             .buttonStyle(.tf(.destructive))
             .disabled(selectedIds.isEmpty)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, TF.spacingMD)
         .frame(height: 44)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(TF.settingsCard)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .stroke(TF.settingsBorder, lineWidth: 1)
                 )
         )
@@ -1032,7 +1032,7 @@ struct HistoryTab: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                         Text(String(format: "%.1fs", record.durationSeconds))
-                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
                             .foregroundStyle(TF.settingsTextTertiary)
                             .monospacedDigit()
                     }
@@ -1140,7 +1140,7 @@ struct HistoryTab: View {
                     }
                 }
             }
-            .padding(.leading, 8)
+            .padding(.leading, TF.spacingSM)
             .background(
                 Rectangle()
                     .fill(TF.settingsRowHover)
@@ -1159,19 +1159,19 @@ struct HistoryTab: View {
                     .foregroundStyle(TF.settingsAccentRed)
                     .frame(width: 26, height: 26)
                     .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
                             .fill(TF.settingsControl)
                     )
                     .accessibilityLabel(L("已标记为差", "Marked as bad"))
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(TF.settingsTextTertiary.opacity(0.65))
                     .frame(width: 26, height: 26)
             }
-            .padding(.leading, 8)
+            .padding(.leading, TF.spacingSM)
         } else {
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(TF.settingsTextTertiary.opacity(0.65))
                 .frame(width: 20, height: 26)
         }
@@ -1185,7 +1185,7 @@ struct HistoryTab: View {
             if !record.rawText.isEmpty && record.rawText != record.finalText {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("原始文本", "Original text"))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(TF.settingsTextTertiary)
                     Text(record.rawText)
                         .font(.system(size: 11))
@@ -1210,13 +1210,13 @@ struct HistoryTab: View {
                     )
                     if record.userEditStatus == .clearedAfterEdit {
                         Text(L("输入区域随后被清空", "The input area was cleared afterward"))
-                            .font(.system(size: 9))
+                            .font(.system(size: 10))
                             .foregroundStyle(TF.settingsTextTertiary)
                     }
                 }
             } else if record.userEditStatus == .sensitiveRedacted {
                 Text(L("修改结果未保存", "Edited text was not saved"))
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(TF.settingsTextTertiary)
             }
 
@@ -1231,7 +1231,7 @@ struct HistoryTab: View {
                     Label(record.status, systemImage: "checkmark.circle")
                 }
             }
-            .font(.system(size: 9, weight: .medium))
+            .font(.system(size: 10, weight: .medium))
             .foregroundStyle(TF.settingsTextTertiary)
         }
     }
@@ -1239,7 +1239,7 @@ struct HistoryTab: View {
     private func historyTextDetail(title: String, text: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TF.settingsTextTertiary)
             Text(text)
                 .font(.system(size: 11))
@@ -1296,7 +1296,7 @@ struct HistoryTab: View {
     private func intelliSenseTraceDetails(_ trace: IntelliSenseHistoryTrace) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L("智能感知说明", "Intelli Sense Details"))
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TF.settingsTextTertiary)
 
             intelliSenseTraceRow(
@@ -1314,7 +1314,7 @@ struct HistoryTab: View {
         }
         .padding(9)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                 .fill(TF.settingsControl.opacity(0.72))
         )
     }
@@ -1322,7 +1322,7 @@ struct HistoryTab: View {
     private func intelliSenseTraceRow(label: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(TF.settingsTextTertiary)
                 .frame(width: 52, alignment: .leading)
             Text(value)
@@ -1463,13 +1463,13 @@ struct HistoryTab: View {
                 value: String(format: L("%.0f 字/分", "%.0f ch/min"), stats.averageSpeed)
             )
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, TF.spacingXS)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -1485,7 +1485,7 @@ struct HistoryTab: View {
                 .foregroundStyle(TF.settingsTextSecondary)
                 .frame(width: 30, height: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsControl)
                 )
 
@@ -1506,8 +1506,8 @@ struct HistoryTab: View {
             Spacer(minLength: 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, TF.spacingLG)
+        .padding(.vertical, TF.spacingMD)
     }
 
     private var historyMetricDivider: some View {
@@ -1524,7 +1524,7 @@ struct HistoryTab: View {
                     .foregroundStyle(TF.settingsTextSecondary)
                     .frame(width: 30, height: 30)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                             .fill(TF.settingsControl)
                     )
 
@@ -1563,9 +1563,9 @@ struct HistoryTab: View {
                         usageDetailsRow(row)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: TF.radiusMD))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: TF.radiusMD)
                         .stroke(TF.settingsTextTertiary.opacity(0.16), lineWidth: 1)
                 )
             }
@@ -1595,8 +1595,8 @@ struct HistoryTab: View {
         }
         .font(.system(size: 10, weight: .semibold))
         .foregroundStyle(TF.settingsTextTertiary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, TF.spacingMD)
+        .padding(.vertical, TF.spacingSM)
         .background(TF.settingsControl)
     }
 
@@ -1619,7 +1619,7 @@ struct HistoryTab: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(formatUsageDuration(row.allTimeDuration))
                 Text(L("\(row.recordCount) 条记录", "\(row.recordCount) records"))
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
             }
             .frame(width: 70, alignment: .trailing)
@@ -1633,8 +1633,8 @@ struct HistoryTab: View {
         .font(.system(size: 11, weight: .medium, design: .rounded))
         .foregroundStyle(TF.settingsText)
         .monospacedDigit()
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, TF.spacingMD)
+        .padding(.vertical, TF.spacingSM)
         .background(TF.settingsCard)
         .overlay(alignment: .bottom) {
             Rectangle()

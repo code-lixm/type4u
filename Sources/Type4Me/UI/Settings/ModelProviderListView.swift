@@ -30,8 +30,8 @@ struct ModelProviderListView: View {
                     llmSection(group: .cloud)
                 }
             }
-            .padding(.vertical, 4)
-            .padding(.trailing, 8)
+            .padding(.vertical, TF.spacingXS)
+            .padding(.trailing, TF.spacingSM)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: 230)
@@ -50,7 +50,7 @@ struct ModelProviderListView: View {
                 Text(group.displayName)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(TF.settingsTextTertiary)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, TF.spacingMD)
                     .padding(.bottom, 2)
 
                 ForEach(providers, id: \.rawValue) { provider in
@@ -90,9 +90,9 @@ struct ModelProviderListView: View {
 
                         if isBatch {
                             Text(L("非实时", "Batch"))
-                                .font(.system(size: 9, weight: .medium))
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(TF.settingsTextTertiary)
-                                .padding(.horizontal, 4)
+                                .padding(.horizontal, TF.spacingXS)
                                 .padding(.vertical, 1)
                                 .background(Capsule().fill(TF.settingsCardAlt))
                         }
@@ -104,7 +104,7 @@ struct ModelProviderListView: View {
                 // Default badge
                 if isDefault {
                     Text(L("默认", "Default"))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(TF.settingsAccentBlue)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -122,11 +122,11 @@ struct ModelProviderListView: View {
                         .settingsTooltip(L("已配置凭据", "Configured"))
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, TF.spacingMD)
             .frame(height: 34)
             .contentShape(Rectangle())
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(isSelected ? TF.settingsSidebarActive : TF.settingsSidebarHover)
                     .opacity(isSelected || isHovered ? 1 : 0)
             )
@@ -149,7 +149,7 @@ struct ModelProviderListView: View {
                 Text(group.displayName)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(TF.settingsTextTertiary)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, TF.spacingMD)
                     .padding(.bottom, 2)
 
                 ForEach(providers, id: \.rawValue) { provider in
@@ -189,7 +189,7 @@ struct ModelProviderListView: View {
                 // Default badge
                 if isDefault {
                     Text(L("默认", "Default"))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(TF.settingsAccentBlue)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -207,11 +207,11 @@ struct ModelProviderListView: View {
                         .settingsTooltip(L("已配置凭据", "Configured"))
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, TF.spacingMD)
             .frame(height: 34)
             .contentShape(Rectangle())
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(isSelected ? TF.settingsSidebarActive : TF.settingsSidebarHover)
                     .opacity(isSelected || isHovered ? 1 : 0)
             )

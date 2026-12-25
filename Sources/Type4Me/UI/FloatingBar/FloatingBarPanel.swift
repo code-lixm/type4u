@@ -293,7 +293,7 @@ final class FloatingBarController {
         if panel.isVisible {
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = max(0.1, 0.3 * Double(1.0 - panel.alphaValue))
+                ctx.duration = TF.Motion.panelDuration
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1
             }
@@ -305,7 +305,7 @@ final class FloatingBarController {
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.3
+            ctx.duration = TF.Motion.panelDuration
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
         }

@@ -152,6 +152,9 @@ public enum IntelliSensePromptBuilder {
         let requiresList = structureIntent != .none
             && ListStructureIntentAnalyzer.supportsStructuredOutput(input.context)
 
+        if !input.vocabularyHints.isEmpty {
+            additions.append(vocabularyInstructions(input.vocabularyHints))
+        }
         if input.settings.applicationAwarenessEnabled,
            allowsEnhancedAwareness {
             additions.append(sceneInstructions(
@@ -202,8 +205,18 @@ public enum IntelliSensePromptBuilder {
         build(input: IntelliSensePromptInput(
             context: request.context,
             settings: request.settings,
-            expressionProfile: request.expressionProfile
+            expressionProfile: request.expressionProfile,
+            vocabularyHints: request.vocabularyHints
         ), text: request.text).replacingOccurrences(of: "{text}", with: escapeData(request.text))
+    }
+
+    private static func vocabularyInstructions(_ hints: [String]) -> String {
+        let lines = hints.map { "- \($0)" }.joined(separator: "\n")
+        return """
+        # 用户词汇提示
+        以下词是用户常用的专有词或术语。只有当口述文本的读音与其中某个词吻合，且当前语境明确支持时，才把同音、近音错字改成该词；语境不符时保留原样，不要为了使用这些词而改写原意。
+        \(lines)
+        """
     }
 
     private static func structureInstructions(for intent: ListStructureIntent) -> String {

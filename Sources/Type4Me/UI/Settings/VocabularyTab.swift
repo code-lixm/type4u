@@ -106,14 +106,14 @@ private struct VocabularyToolbarButton: View {
                 .foregroundStyle(TF.settingsTextSecondary)
                 .frame(width: 34, height: 34)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(isHovered ? TF.settingsControlHover : TF.settingsControl)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .stroke(TF.settingsInk.opacity(0.06), lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous))
         }
         .buttonStyle(.plain)
         .settingsTooltip(title)
@@ -227,7 +227,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                     Spacer(minLength: 20)
                     vocabularySectionToolbar
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, TF.spacingSM)
 
                 Text(vocabularySectionDescription)
                     .font(.system(size: 11))
@@ -474,14 +474,14 @@ struct VocabularyTab: View, SettingsCardHelpers {
         .padding(.horizontal, isSearchExpanded ? 10 : 0)
         .frame(width: isSearchExpanded ? 190 : 34, height: 34)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                 .fill(TF.settingsControl)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                 .stroke(TF.settingsInk.opacity(0.06), lineWidth: 1)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous))
         .settingsTooltip(L("搜索", "Search"), isEnabled: !isSearchExpanded)
         .onTapGesture {
             guard !isSearchExpanded else { return }
@@ -501,11 +501,11 @@ struct VocabularyTab: View, SettingsCardHelpers {
                 .focused($focusedVocabularyInput, equals: .hotword)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(maxWidth: .infinity)
                 .frame(height: 38)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .fill(TF.settingsControl)
                 )
                 .onSubmit { addHotword() }
@@ -516,7 +516,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsOnStrong)
                     .frame(width: 38, height: 38)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .fill(newHotword.trimmingCharacters(in: .whitespaces).isEmpty
                               ? TF.settingsTextTertiary
                               : TF.settingsText)
@@ -528,11 +528,11 @@ struct VocabularyTab: View, SettingsCardHelpers {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -583,7 +583,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                                 .font(.system(size: 11, weight: .medium))
                         }
                         .buttonStyle(.tf(.ghost, size: .small))
-                        .padding(.top, 10)
+                        .padding(.top, TF.spacingMD)
                     }
 
                     if displayHotwords.isEmpty && isSearching {
@@ -646,7 +646,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, 4)
+                .padding(.bottom, TF.spacingXS)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -660,10 +660,10 @@ struct VocabularyTab: View, SettingsCardHelpers {
                     .focused($focusedVocabularyInput, equals: .snippetReplacement)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TF.spacingMD)
                     .frame(width: 240, height: 38)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                             .fill(TF.settingsControl)
                     )
 
@@ -690,12 +690,12 @@ struct VocabularyTab: View, SettingsCardHelpers {
                         .frame(minWidth: 130, idealWidth: 170)
                         .onSubmit { stageNewSnippetTrigger() }
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, TF.spacingMD)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 38)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .fill(TF.settingsControl)
                 )
 
@@ -705,7 +705,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                         .foregroundStyle(TF.settingsOnStrong)
                         .frame(width: 38, height: 38)
                         .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                                 .fill(canAddSnippet ? TF.settingsText : TF.settingsTextTertiary)
                         )
                 }
@@ -717,11 +717,11 @@ struct VocabularyTab: View, SettingsCardHelpers {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -773,7 +773,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
             .buttonStyle(.tfIcon(.chipRemove))
         }
         .padding(.leading, 9)
-        .padding(.trailing, 6)
+        .padding(.trailing, TF.spacingSM)
         .frame(height: 26)
         .background(Capsule().fill(TF.settingsCard.opacity(0.86)))
         .overlay(Capsule().stroke(TF.settingsInk.opacity(0.05), lineWidth: 1))
@@ -799,11 +799,11 @@ struct VocabularyTab: View, SettingsCardHelpers {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 34)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsInk.opacity(0.018))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -910,7 +910,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                             .lineLimit(1)
                     }
                     .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, TF.spacingLG)
                     .frame(height: 30)
                     .contextMenu {
                         if let bundleId {
@@ -1315,12 +1315,12 @@ struct VocabularyTab: View, SettingsCardHelpers {
                 .scrollContentBackground(.hidden)
                 .padding(10)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .fill(TF.settingsControl)
                 )
                 .frame(minHeight: 300, maxHeight: 400)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .stroke(TF.settingsBorder, lineWidth: 1)
                 )
 
@@ -1437,12 +1437,12 @@ struct VocabularyTab: View, SettingsCardHelpers {
                 .scrollContentBackground(.hidden)
                 .padding(10)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .fill(TF.settingsControl)
                 )
                 .frame(minHeight: 300, maxHeight: 400)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                         .stroke(TF.settingsBorder, lineWidth: 1)
                 )
 
@@ -1563,7 +1563,7 @@ private struct SnippetGroupRow: View, Equatable {
                         .padding(.horizontal, 9)
                         .frame(height: 28)
                         .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                                 .fill(TF.settingsBg)
                         )
                         .onSubmit { onCommitEdit(draft.text) }
@@ -1577,17 +1577,17 @@ private struct SnippetGroupRow: View, Equatable {
 
                         if isExample {
                             Text(L("示例", "Example"))
-                                .font(.system(size: 8, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(TF.settingsTextTertiary)
-                                .padding(.horizontal, 6)
+                                .padding(.horizontal, TF.spacingSM)
                                 .frame(height: 18)
                                 .background(Capsule().fill(TF.settingsCardAlt))
                         }
                         if let options = group.match.flatMap({ Pinyin.Options(spec: $0) }) {
                             Text(pinyinBadgeLabel(options))
-                                .font(.system(size: 8, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(TF.settingsAccentBlue)
-                                .padding(.horizontal, 6)
+                                .padding(.horizontal, TF.spacingSM)
                                 .frame(height: 18)
                                 .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.10)))
                                 .settingsTooltip(L("按拼音匹配触发词", "Matches the trigger by pinyin"))
@@ -1598,7 +1598,7 @@ private struct SnippetGroupRow: View, Equatable {
             .frame(width: 180, alignment: .leading)
 
             Image(systemName: "arrow.left")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TF.settingsTextTertiary)
 
             triggerStrip
@@ -1629,10 +1629,10 @@ private struct SnippetGroupRow: View, Equatable {
                 ) { onDeleteGroup() }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, TF.spacingMD)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(isHighlighted
                       ? TF.settingsAccentGreen.opacity(0.10)
                       : (isHovered || isEditing
@@ -1641,7 +1641,7 @@ private struct SnippetGroupRow: View, Equatable {
                 .animation(.easeOut(duration: 0.1), value: isHovered)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .stroke(
                     isHighlighted
                         ? TF.settingsAccentGreen.opacity(0.32)
@@ -1650,7 +1650,7 @@ private struct SnippetGroupRow: View, Equatable {
                 )
                 .animation(.easeOut(duration: 0.1), value: isHovered)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous))
         .onHover { hovering in
             isHovered = hovering
         }
@@ -1686,7 +1686,7 @@ private struct SnippetGroupRow: View, Equatable {
         if isAddingTrigger {
             HStack(spacing: 4) {
                 Image(systemName: "plus")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(TF.settingsTextTertiary)
 
                 TextField(L("添加触发词", "Add trigger"), text: $newTriggerText)
@@ -1727,7 +1727,7 @@ private struct SnippetGroupRow: View, Equatable {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "plus")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(TF.settingsTextTertiary)
                         .accessibilityHidden(true)
 
@@ -1783,7 +1783,7 @@ private struct SnippetGroupRow: View, Equatable {
                 .settingsTooltip(L("删除触发词", "Remove trigger"))
             }
         }
-        .padding(.leading, 10)
+        .padding(.leading, TF.spacingMD)
         .padding(.trailing, showsRemove ? 6 : 10)
         .frame(height: 26)
         .background(Capsule().fill(TF.settingsControl))
@@ -1835,7 +1835,7 @@ private struct HotwordTagView: View {
                 }
             }
         }
-        .padding(.leading, 14)
+        .padding(.leading, TF.spacingLG)
         .padding(.trailing, isHovered || isEditing ? 8 : 14)
         .frame(height: 38)
         .background(
@@ -1855,7 +1855,7 @@ private struct HotwordTagView: View {
     private func actionButton(icon: String, color: Color, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(color)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(TF.settingsCard.opacity(0.78)))

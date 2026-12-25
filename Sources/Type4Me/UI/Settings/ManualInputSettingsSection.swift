@@ -26,7 +26,7 @@ struct ManualInputSettingsSection: View, SettingsCardHelpers {
                 )
                 .padding(.vertical, 2)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, TF.spacingXS)
         }
         .sheet(item: $recordingTarget) { target in
             let modes = ModeStorage().load()

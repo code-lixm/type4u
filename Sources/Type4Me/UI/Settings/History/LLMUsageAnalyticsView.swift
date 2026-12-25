@@ -63,7 +63,7 @@ public struct LLMUsageAnalyticsView: View {
                             Text(L("含部分回溯/估算数据", "Includes estimated usage"))
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(TF.settingsTextTertiary)
-                                .padding(.horizontal, 6)
+                                .padding(.horizontal, TF.spacingSM)
                                 .padding(.vertical, 2)
                                 .background(
                                     Capsule().fill(TF.settingsControl)
@@ -96,7 +96,7 @@ public struct LLMUsageAnalyticsView: View {
 
                     Spacer()
                 }
-                .padding(.top, 4)
+                .padding(.top, TF.spacingXS)
 
                 // Main Content Area
                 if activeTab == .aggregated {
@@ -112,7 +112,7 @@ public struct LLMUsageAnalyticsView: View {
                 }
             }
             .padding(.horizontal, 2)
-            .padding(.bottom, 24)
+            .padding(.bottom, TF.spacingXL)
         }
         .task(id: selectedRange) {
             recentCurrentPage = 1
@@ -189,7 +189,7 @@ public struct LLMUsageAnalyticsView: View {
             Text(range.localizedDisplayName)
                 .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 24)
         }
         .fixedSize()
@@ -211,7 +211,7 @@ public struct LLMUsageAnalyticsView: View {
             Text(mode.title)
                 .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 24)
         }
         .fixedSize()
@@ -249,13 +249,13 @@ public struct LLMUsageAnalyticsView: View {
                                summary.successRate * 100)
             )
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, TF.spacingXS)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -272,7 +272,7 @@ public struct LLMUsageAnalyticsView: View {
                 .foregroundStyle(TF.settingsTextSecondary)
                 .frame(width: 30, height: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsControl)
                 )
 
@@ -281,7 +281,7 @@ public struct LLMUsageAnalyticsView: View {
                     Text(label)
                     if let detail {
                         Text("(\(detail))")
-                            .font(.system(size: 9))
+                            .font(.system(size: 10))
                             .foregroundStyle(TF.settingsTextTertiary)
                     }
                 }
@@ -300,8 +300,8 @@ public struct LLMUsageAnalyticsView: View {
             Spacer(minLength: 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, TF.spacingLG)
+        .padding(.vertical, TF.spacingMD)
     }
 
     private var historyMetricDivider: some View {
@@ -332,7 +332,7 @@ public struct LLMUsageAnalyticsView: View {
                     Text(metric.title)
                         .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, TF.spacingMD)
                         .frame(height: 24)
                 }
                 .fixedSize()
@@ -349,15 +349,15 @@ public struct LLMUsageAnalyticsView: View {
                         ForEach(matchingItems) { item in
                             HStack(spacing: 2) {
                                 Text(item.model)
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(TF.settingsNavActive)
                                 Text(trendMetric == .tokens ? formatTokens(item.totalTokens) : formatCostUSD(item.costUSD))
-                                    .font(.system(size: 9, design: .rounded))
+                                    .font(.system(size: 10, design: .rounded))
                                     .foregroundStyle(TF.settingsTextSecondary)
                             }
                         }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, TF.spacingSM)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(TF.settingsControl))
                 }
@@ -379,7 +379,7 @@ public struct LLMUsageAnalyticsView: View {
                     if let dVal = value.as(Double.self) {
                         AxisValueLabel {
                             Text(trendMetric == .tokens ? formatTokens(Int(dVal)) : formatCostUSD(dVal))
-                                .font(.system(size: 9))
+                                .font(.system(size: 10))
                                 .monospacedDigit()
                         }
                     }
@@ -402,11 +402,11 @@ public struct LLMUsageAnalyticsView: View {
                                 let m = Int(parts[1]) ?? 0
                                 let d = Int(parts[2]) ?? 0
                                 Text("\(m)/\(d)")
-                                    .font(.system(size: 9, design: .rounded))
+                                    .font(.system(size: 10, design: .rounded))
                                     .monospacedDigit()
                             } else {
                                 Text(String(str.suffix(5)))
-                                    .font(.system(size: 9, design: .rounded))
+                                    .font(.system(size: 10, design: .rounded))
                             }
                         }
                     }
@@ -433,11 +433,11 @@ public struct LLMUsageAnalyticsView: View {
             .frame(height: 120)
             .padding(12)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .fill(TF.settingsCard)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .stroke(TF.settingsBorder, lineWidth: 1)
             )
         }
@@ -465,8 +465,8 @@ public struct LLMUsageAnalyticsView: View {
                 }
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TF.settingsTextTertiary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .padding(.horizontal, TF.spacingLG)
+                .padding(.vertical, TF.spacingSM)
                 .background(TF.settingsControl)
 
                 Divider()
@@ -476,7 +476,7 @@ public struct LLMUsageAnalyticsView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(TF.settingsTextTertiary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
+                        .padding(.vertical, TF.spacingXL)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(report.modelBreakdowns) { row in
@@ -487,7 +487,7 @@ public struct LLMUsageAnalyticsView: View {
                                         .foregroundStyle(TF.settingsText)
                                         .lineLimit(1)
                                     Text(row.provider)
-                                        .font(.system(size: 9))
+                                        .font(.system(size: 10))
                                         .foregroundStyle(TF.settingsTextTertiary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -496,7 +496,7 @@ public struct LLMUsageAnalyticsView: View {
                                     Text("\(row.requestCount)")
                                     if row.failedCount > 0 {
                                         Text(String(format: L("%d 失败", "%d fail"), row.failedCount))
-                                            .font(.system(size: 9))
+                                            .font(.system(size: 10))
                                             .foregroundStyle(.red)
                                     }
                                 }
@@ -512,9 +512,9 @@ public struct LLMUsageAnalyticsView: View {
                                 HStack {
                                     if row.priceSource == .free {
                                         Text(L("免费", "Free"))
-                                            .font(.system(size: 9, weight: .semibold))
+                                            .font(.system(size: 10, weight: .semibold))
                                             .foregroundStyle(.green)
-                                            .padding(.horizontal, 6)
+                                            .padding(.horizontal, TF.spacingSM)
                                             .padding(.vertical, 2)
                                             .background(Capsule().fill(Color.green.opacity(0.12)))
                                     } else if row.priceSource == .unknown {
@@ -531,8 +531,8 @@ public struct LLMUsageAnalyticsView: View {
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(TF.settingsText)
                             .monospacedDigit()
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, TF.spacingLG)
+                            .padding(.vertical, TF.spacingSM)
                             .overlay(alignment: .bottom) {
                                 Divider()
                             }
@@ -541,9 +541,9 @@ public struct LLMUsageAnalyticsView: View {
                 }
             }
             .background(TF.settingsCard)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .stroke(TF.settingsBorder, lineWidth: 1)
             )
         }
@@ -569,7 +569,7 @@ public struct LLMUsageAnalyticsView: View {
                         }
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TF.radiusXS, style: .continuous))
             }
             .frame(height: 8)
 
@@ -584,7 +584,7 @@ public struct LLMUsageAnalyticsView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(TF.settingsTextSecondary)
                         Text(String(format: "(%d)", item.requestCount))
-                            .font(.system(size: 9))
+                            .font(.system(size: 10))
                             .foregroundStyle(TF.settingsTextTertiary)
                     }
                 }
@@ -593,11 +593,11 @@ public struct LLMUsageAnalyticsView: View {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(TF.settingsCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }
@@ -632,7 +632,7 @@ public struct LLMUsageAnalyticsView: View {
                             Text("\(size)")
                                 .font(.system(size: 10, weight: recentPageSize == size ? .bold : .regular))
                                 .foregroundStyle(recentPageSize == size ? TF.settingsText : TF.settingsTextTertiary)
-                                .padding(.horizontal, 6)
+                                .padding(.horizontal, TF.spacingSM)
                                 .padding(.vertical, 2)
                                 .background(recentPageSize == size ? Capsule().fill(TF.settingsControl) : nil)
                         }
@@ -682,8 +682,8 @@ public struct LLMUsageAnalyticsView: View {
                 }
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TF.settingsTextTertiary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .padding(.horizontal, TF.spacingLG)
+                .padding(.vertical, TF.spacingSM)
                 .background(TF.settingsControl)
                 Divider()
 
@@ -706,7 +706,7 @@ public struct LLMUsageAnalyticsView: View {
                                             .fill(featureColor(for: record.featureSource))
                                             .frame(width: 5, height: 5)
                                         Text(record.modeName ?? record.featureSource.localizedDisplayName)
-                                            .font(.system(size: 9))
+                                            .font(.system(size: 10))
                                             .foregroundStyle(TF.settingsTextTertiary)
                                     }
                                 }
@@ -724,7 +724,7 @@ public struct LLMUsageAnalyticsView: View {
                                                 .foregroundStyle(.orange)
                                         }
                                     }
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10))
                                     .foregroundStyle(TF.settingsTextTertiary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -740,7 +740,7 @@ public struct LLMUsageAnalyticsView: View {
                                     let rate = LLMPricingRegistry.rate(for: record.model, provider: record.provider)
                                     if rate.isFree {
                                         Text(L("免费", "Free"))
-                                            .font(.system(size: 9, weight: .semibold))
+                                            .font(.system(size: 10, weight: .semibold))
                                             .foregroundStyle(.green)
                                     } else if rate.isUnknown {
                                         Text("—")
@@ -756,7 +756,7 @@ public struct LLMUsageAnalyticsView: View {
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(TF.settingsText)
                             .monospacedDigit()
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, TF.spacingLG)
                             .padding(.vertical, 7)
                             .overlay(alignment: .bottom) {
                                 Divider()
@@ -766,9 +766,9 @@ public struct LLMUsageAnalyticsView: View {
                 }
             }
             .background(TF.settingsCard)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .stroke(TF.settingsBorder, lineWidth: 1)
             )
         }

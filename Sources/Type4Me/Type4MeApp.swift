@@ -519,6 +519,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.hotkeyManager.start() == true
         }
 
+        hotkeyManager.onPreRollStart = { [weak self] in
+            Task { [weak self] in
+                await self?.session.beginPreRoll()
+            }
+        }
+        hotkeyManager.onPreRollCancel = { [weak self] in
+            Task { [weak self] in
+                await self?.session.cancelPreRoll()
+            }
+        }
         hotkeyManager.onAccessibilityRevoked = { [weak self] in
             MainActor.assumeIsolated {
                 self?.handleAccessibilityRevoked()

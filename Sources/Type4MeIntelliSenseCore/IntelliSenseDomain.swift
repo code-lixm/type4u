@@ -195,17 +195,35 @@ public struct IntelliSenseRequest: Equatable, Codable, Sendable {
     public var context: IntelliSenseContextSnapshot
     public var settings: IntelliSenseSettings
     public var expressionProfile: EffectiveExpressionProfile?
+    /// Small, bounded list of user vocabulary words the prompt may use to fix
+    /// homophone mistakes when the context supports them.
+    public var vocabularyHints: [String]
 
     public init(
         text: String,
         context: IntelliSenseContextSnapshot,
         settings: IntelliSenseSettings,
-        expressionProfile: EffectiveExpressionProfile? = nil
+        expressionProfile: EffectiveExpressionProfile? = nil,
+        vocabularyHints: [String] = []
     ) {
         self.text = text
         self.context = context
         self.settings = settings
         self.expressionProfile = expressionProfile
+        self.vocabularyHints = vocabularyHints
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text, context, settings, expressionProfile, vocabularyHints
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        context = try container.decode(IntelliSenseContextSnapshot.self, forKey: .context)
+        settings = try container.decode(IntelliSenseSettings.self, forKey: .settings)
+        expressionProfile = try container.decodeIfPresent(EffectiveExpressionProfile.self, forKey: .expressionProfile)
+        vocabularyHints = try container.decodeIfPresent([String].self, forKey: .vocabularyHints) ?? []
     }
 }
 
@@ -213,14 +231,17 @@ public struct IntelliSensePromptInput: Equatable, Sendable {
     public let context: IntelliSenseContextSnapshot
     public let settings: IntelliSenseSettings
     public let expressionProfile: EffectiveExpressionProfile?
+    public let vocabularyHints: [String]
 
     public init(
         context: IntelliSenseContextSnapshot,
         settings: IntelliSenseSettings,
-        expressionProfile: EffectiveExpressionProfile?
+        expressionProfile: EffectiveExpressionProfile?,
+        vocabularyHints: [String] = []
     ) {
         self.context = context
         self.settings = settings
         self.expressionProfile = expressionProfile
+        self.vocabularyHints = vocabularyHints
     }
 }

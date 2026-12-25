@@ -236,7 +236,7 @@ struct HomeGrowthCard: View {
 
     private func axisLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 9.5, weight: .medium))
+            .font(.system(size: 10, weight: .medium))
             .foregroundStyle(TF.settingsTextTertiary)
             .fixedSize()
     }
@@ -317,7 +317,7 @@ struct HomeGrowthCard: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                 .fill(TF.settingsBg)
         )
         .accessibilityElement(children: .combine)

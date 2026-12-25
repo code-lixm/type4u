@@ -2189,9 +2189,15 @@ final class AppState {
 
     private func captureRecordingMetadata() {
         let provider = KeychainService.selectedASRProvider
-        let metadata = RecordingDisplayMetadata.current(for: provider)
         recordingProvider = provider
-        recordingModelName = metadata.modelName
+        // Reading the model name touches the Keychain; only pay that on the
+        // recording start path when the bar actually shows the model name.
+        let showsModelName = UserDefaults.standard.object(
+            forKey: RecordingMetadataDisplayPreference.showModelNameKey
+        ) as? Bool ?? RecordingMetadataDisplayPreference.showModelNameDefault
+        recordingModelName = showsModelName
+            ? RecordingDisplayMetadata.current(for: provider).modelName
+            : nil
     }
 
     func reconcileCurrentMode(for provider: ASRProvider) {

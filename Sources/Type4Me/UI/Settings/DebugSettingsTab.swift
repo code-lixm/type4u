@@ -88,7 +88,7 @@ struct DebugSettingsTab: View, SettingsCardHelpers {
                 Spacer()
             }
             .foregroundStyle(TF.settingsTextSecondary)
-            .padding(.vertical, 10)
+            .padding(.vertical, TF.spacingMD)
 
             SettingsDivider()
 
@@ -102,10 +102,10 @@ struct DebugSettingsTab: View, SettingsCardHelpers {
             }
             .frame(height: 220)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(TF.settingsCardAlt)
             )
-            .padding(.vertical, 10)
+            .padding(.vertical, TF.spacingMD)
 
             HStack {
                 Text(L("最近刷新：", "Last refreshed: ") + refreshedAt.formatted(date: .omitted, time: .standard))
@@ -116,7 +116,7 @@ struct DebugSettingsTab: View, SettingsCardHelpers {
                     .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, TF.spacingSM)
         }
         .onAppear(perform: refreshLog)
     }

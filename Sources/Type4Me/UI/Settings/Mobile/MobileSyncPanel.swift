@@ -90,7 +90,7 @@ struct MobileSyncPanel: View {
     private var qrPanel: some View {
         VStack(spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: TF.radiusLG)
                     .fill(Color.white)
                 if frames.isEmpty {
                     Text(L("至少选一项", "Select at least one item"))
@@ -115,7 +115,7 @@ struct MobileSyncPanel: View {
             }
             .frame(width: Self.qrSide, height: Self.qrSide)
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: TF.radiusLG)
                     .stroke(TF.settingsTextTertiary.opacity(0.25), lineWidth: 1)
             )
             if frames.count > 1 {

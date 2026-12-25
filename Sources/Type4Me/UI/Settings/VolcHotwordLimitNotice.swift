@@ -24,7 +24,7 @@ struct VolcHotwordLimitNotice: View {
             Text(message)
                 .font(.system(size: 11))
                 .foregroundStyle(TF.settingsTextSecondary)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
         }
     }
 

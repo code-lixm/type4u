@@ -4,7 +4,7 @@ import SwiftUI
 /// A SwiftUI bridge for native HUD / Popover frosted glass that samples behind its window.
 struct VisualEffectBlur: NSViewRepresentable {
     var cornerRadius: CGFloat = 0
-    var material: NSVisualEffectView.Material = .hudWindow
+    var material: NSVisualEffectView.Material = TF.Glass.fallbackMaterial
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
     var state: NSVisualEffectView.State = .active
     var isEmphasized: Bool = false

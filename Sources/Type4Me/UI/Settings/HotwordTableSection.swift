@@ -47,8 +47,8 @@ struct HotwordTableSection: View {
             resultView
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(TF.settingsCard))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(TF.settingsBorder, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous).fill(TF.settingsCard))
+        .overlay(RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous).stroke(TF.settingsBorder, lineWidth: 1))
         .task(id: provider.hasCredentials) { await loadTables() }
         .onAppear { syncState = HotwordTableAutoSync.state(for: provider.provider) }
         .onReceive(NotificationCenter.default.publisher(for: HotwordTableAutoSync.stateDidChange)) { _ in
@@ -155,9 +155,9 @@ struct HotwordTableSection: View {
             TextField(L("热词表 ID", "Table ID"), text: $tableID)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsControl))
+                .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsControl))
             if !tables.isEmpty {
                 Menu {
                     ForEach(tables) { table in
@@ -169,7 +169,7 @@ struct HotwordTableSection: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(TF.settingsTextSecondary)
                         .frame(width: 32, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsControl))
+                        .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsControl))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

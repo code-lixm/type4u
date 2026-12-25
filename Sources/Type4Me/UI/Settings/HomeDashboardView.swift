@@ -159,7 +159,7 @@ struct HomeDashboardView: View {
                     HStack(spacing: 4) {
                         Text(modesExpanded ? L("收起", "Collapse") : L("展开", "Expand"))
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .rotationEffect(.degrees(modesExpanded ? 180 : 0))
                     }
                 }
@@ -171,11 +171,11 @@ struct HomeDashboardView: View {
                 .buttonStyle(.tfIcon())
                 .settingsTooltip(L("管理模式", "Manage modes"))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, TF.spacingLG)
+            .padding(.vertical, TF.spacingMD)
 
             if modesExpanded {
-                Divider().padding(.horizontal, 16)
+                Divider().padding(.horizontal, TF.spacingLG)
                 expandedModes
                     .padding(16)
                     .transition(.opacity)
@@ -259,7 +259,7 @@ struct HomeDashboardView: View {
             }
         }
         .padding(.leading, 11)
-        .padding(.trailing, 4)
+        .padding(.trailing, TF.spacingXS)
         .frame(height: 30)
         .background(Capsule().fill(TF.settingsBg))
         .contentShape(Capsule())
@@ -284,7 +284,7 @@ struct HomeDashboardView: View {
                 .foregroundStyle(TF.settingsTextTertiary)
                 .frame(maxWidth: .infinity, minHeight: 104)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                         .strokeBorder(TF.settingsTextTertiary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 )
                 .contentShape(Rectangle())
@@ -346,7 +346,7 @@ struct HomeDashboardView: View {
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsBg)
         )
         .contentShape(Rectangle())
@@ -359,9 +359,9 @@ struct HomeDashboardView: View {
             Text(mode.localizedDisplayName)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(TF.settingsText)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 7).fill(TF.settingsCard))
+                .background(RoundedRectangle(cornerRadius: TF.radiusSM).fill(TF.settingsCard))
         }
         .onDrop(of: [.text], delegate: ModeDropDelegate(
             targetId: mode.id,
@@ -454,14 +454,14 @@ struct HomeHotkeyBadge: View {
         let accent = HotkeySectionView.styleColor(binding.style)
         HStack(spacing: 4) {
             Image(systemName: HotkeySectionView.styleIcon(binding.style))
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(accent)
             Text(HotkeyRecorderView.keyDisplayName(keyCode: binding.keyCode, modifiers: binding.modifiers))
                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(TF.settingsText)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, TF.spacingSM)
         .frame(height: 22)
         .background(Capsule().fill(accent.opacity(0.12)))
         .overlay(Capsule().stroke(accent.opacity(0.35), lineWidth: 1))
@@ -524,12 +524,12 @@ struct HomeActivitySummary: Equatable {
 extension View {
     func dashboardCard() -> some View {
         background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .fill(TF.settingsCard)
                 .shadow(color: Color.black.opacity(0.035), radius: 12, y: 4)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusXL, style: .continuous)
                 .stroke(TF.settingsBorder, lineWidth: 1)
         )
     }

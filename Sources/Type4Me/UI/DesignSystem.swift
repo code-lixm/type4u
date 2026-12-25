@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // MARK: - Appearance Helper
 
@@ -145,20 +146,69 @@ enum TF {
     static let settingsAccentRed = adaptiveColor(light: (0.80, 0.28, 0.22), dark: (1.0, 0.55, 0.49))
     static let settingsAccentBlue = adaptiveColor(light: (0.15, 0.36, 0.94), dark: (0.52, 0.72, 1.0))
 
-    // MARK: Spacing
+    // MARK: Spacing (design-spec.md §4)
 
     static let spacingXS: CGFloat = 4
     static let spacingSM: CGFloat = 8
     static let spacingMD: CGFloat = 12
     static let spacingLG: CGFloat = 16
     static let spacingXL: CGFloat = 24
+    static let spacing2XL: CGFloat = 32
 
-    // MARK: Corner Radius
+    // MARK: Corner Radius (design-spec.md §5)
 
-    static let cornerSM: CGFloat = 6
-    static let cornerMD: CGFloat = 10
-    static let cornerLG: CGFloat = 16
+    static let radiusXS: CGFloat = 4
+    static let radiusSM: CGFloat = 6
+    static let radiusMD: CGFloat = 8
+    static let radiusLG: CGFloat = 10
+    static let radiusXL: CGFloat = 14
+    static let radius2XL: CGFloat = 22
+    static let radiusCapsule: CGFloat = 999
 
+    /// Legacy aliases kept so older call sites keep compiling. New code uses
+    /// the `radius*` names above.
+    static let cornerSM: CGFloat = radiusSM
+    static let cornerMD: CGFloat = radiusLG
+    static let cornerLG: CGFloat = radiusXL
+
+    /// Continuous-corner shape for a token radius.
+    static func rounded(_ radius: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+    }
+
+    // MARK: Typography (design-spec.md §3)
+
+    static let fontTitle = Font.headline
+    static let fontBody = Font.body
+    static let fontCallout = Font.callout
+    static let fontFootnote = Font.footnote
+    static let fontCaption = Font.caption
+    static let fontCaption2 = Font.caption2
+
+    // MARK: Shadow (design-spec.md §8)
+
+    enum Shadow {
+        static let floatColor = Color.black.opacity(0.22)
+        static let floatRadius: CGFloat = 14
+        static let floatY: CGFloat = 6
+        static let panelColor = Color.black.opacity(0.18)
+        static let panelRadius: CGFloat = 20
+        static let panelY: CGFloat = 10
+        static let cardColor = Color.black.opacity(0.08)
+        static let cardRadius: CGFloat = 6
+        static let cardY: CGFloat = 2
+    }
+
+    // MARK: Glass (design-spec.md §7)
+
+    enum Glass {
+        /// Default regular glass over arbitrary host content.
+        static let regularBlurRadius: CGFloat = 24
+        /// Fallback material for macOS versions without native Liquid Glass.
+        static let fallbackMaterial: NSVisualEffectView.Material = .hudWindow
+        /// Clear glass dimming layer over bright media (Apple text: 35%).
+        static let clearDimmingOpacity: Double = 0.35
+    }
     // MARK: Floating Bar
 
     static let barWidth: CGFloat = 400
@@ -238,6 +288,18 @@ enum TF {
     static let springBouncy = Animation.spring(response: 0.4, dampingFraction: 0.65)
     static let easeQuick = Animation.easeOut(duration: 0.2)
     static let glassTint = Animation.easeInOut(duration: 0.5)
+
+    // MARK: Motion (design-spec.md §9)
+
+    enum Motion {
+        /// Hover, press, selection changes.
+        static let quick = Animation.easeOut(duration: 0.12)
+        /// Panels that must feel immediate, such as the recording bar.
+        static let panelDuration: TimeInterval = 0.08
+        static let panel = Animation.easeOut(duration: panelDuration)
+        /// Standard sheet / popover presentation.
+        static let sheet = Animation.easeOut(duration: 0.2)
+    }
 
     // MARK: - Floating Bar Placement
 

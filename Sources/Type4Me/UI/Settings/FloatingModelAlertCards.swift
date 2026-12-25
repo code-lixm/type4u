@@ -97,16 +97,16 @@ struct FloatingModelAlertCards: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.4))
-                    .padding(.leading, 4)
+                    .padding(.leading, TF.spacingXS)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, TF.spacingLG)
+            .padding(.vertical, TF.spacingMD)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .fill(Color(red: 0.12, green: 0.13, blue: 0.16).opacity(isHovered ? 0.96 : 0.88))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .stroke(color.opacity(isHovered ? 0.6 : 0.3), lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)

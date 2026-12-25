@@ -27,7 +27,7 @@ struct ModelSettingsTab: View, SettingsCardHelpers {
 
             // Top Liquid Glass Capsule Picker
             categoryPicker
-                .padding(.bottom, 16)
+                .padding(.bottom, TF.spacingLG)
 
             // Master-Detail Split Layout
             HStack(alignment: .top, spacing: 0) {
@@ -41,13 +41,13 @@ struct ModelSettingsTab: View, SettingsCardHelpers {
                     onSelectASR: attemptASRChange,
                     onSelectLLM: attemptLLMChange
                 )
-                .padding(.trailing, 14)
+                .padding(.trailing, TF.spacingLG)
 
                 // Divider
                 Rectangle()
                     .fill(TF.settingsTextTertiary.opacity(0.2))
                     .frame(width: 1)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, TF.spacingXS)
 
                 // Right: Provider Detail
                 ScrollView(.vertical, showsIndicators: true) {
@@ -73,8 +73,8 @@ struct ModelSettingsTab: View, SettingsCardHelpers {
                             .id(selectedLLMProvider)
                         }
                     }
-                    .padding(.leading, 16)
-                    .padding(.trailing, 4)
+                    .padding(.leading, TF.spacingLG)
+                    .padding(.trailing, TF.spacingXS)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -83,7 +83,7 @@ struct ModelSettingsTab: View, SettingsCardHelpers {
                     if let latencyToast {
                         SettingsLatencyToastView(toast: latencyToast)
                             .id(latencyToast.id)
-                            .padding(.bottom, 16)
+                            .padding(.bottom, TF.spacingLG)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                             .allowsHitTesting(false)
                     }
@@ -197,7 +197,7 @@ struct ModelSettingsTab: View, SettingsCardHelpers {
                     .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
             }
             .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, TF.spacingLG)
             .frame(height: 30)
         }
         .fixedSize()

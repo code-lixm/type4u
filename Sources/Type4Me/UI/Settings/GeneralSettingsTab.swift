@@ -886,8 +886,8 @@ private struct MicrophonePrioritySheet: View {
                     Label(L("末尾跟随系统", "System fallback"), systemImage: "gearshape")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(TF.settingsTextTertiary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, TF.spacingSM)
+                        .padding(.vertical, TF.spacingXS)
                         .background(Capsule().fill(TF.settingsCardAlt.opacity(0.75)))
                 }
 
@@ -914,7 +914,7 @@ private struct MicrophonePrioritySheet: View {
                 .padding(6)
             }
             .frame(height: listHeight)
-            .background(RoundedRectangle(cornerRadius: 10).fill(TF.settingsCardAlt.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: TF.radiusLG).fill(TF.settingsCardAlt.opacity(0.35)))
 
             HStack(spacing: 10) {
                 Text(selectionFooterText)
@@ -994,7 +994,7 @@ private struct MicrophonePrioritySheet: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(TF.settingsTextTertiary)
                     .lineLimit(1)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, TF.spacingSM)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(TF.settingsBg.opacity(0.72)))
             }
@@ -1021,15 +1021,15 @@ private struct MicrophonePrioritySheet: View {
                 }
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
+        .padding(.leading, TF.spacingSM)
+        .padding(.trailing, TF.spacingSM)
         .frame(height: 40)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: TF.radiusMD)
                 .fill(selectedIndex == nil ? TF.settingsCardAlt.opacity(0.72) : TF.settingsCardAlt)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: TF.radiusMD)
                 .stroke(selectedIndex == nil ? Color.clear : TF.settingsNavActive.opacity(0.22), lineWidth: 1)
         )
     }

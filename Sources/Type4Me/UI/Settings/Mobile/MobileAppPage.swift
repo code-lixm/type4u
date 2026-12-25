@@ -71,7 +71,7 @@ struct MobileAppPage: View, SettingsCardHelpers {
                     NSWorkspace.shared.open(Self.sourceURL)
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, TF.spacingMD)
         }
     }
 
@@ -86,7 +86,7 @@ struct MobileAppPage: View, SettingsCardHelpers {
                     .scaledToFit()
                     .frame(width: 104, height: 104)
                     .padding(6)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous))
                     .accessibilityLabel(L("\(title) 二维码", "\(title) QR code"))
             }
             Button(title) { NSWorkspace.shared.open(url) }
@@ -111,7 +111,7 @@ struct MobileAppPage: View, SettingsCardHelpers {
 
                 MobileSyncPanel()
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, TF.spacingMD)
         }
     }
 }

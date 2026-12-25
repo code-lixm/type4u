@@ -75,7 +75,7 @@ struct HomeTodayFeed: View {
                         }
                         .buttonStyle(.tf(.ghost, size: .small))
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 6)
+                        .padding(.top, TF.spacingSM)
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -112,11 +112,11 @@ struct HomeTodayFeed: View {
                     HistorySearchRequest.open(query: query)
                 }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, TF.spacingMD)
         .frame(maxWidth: .infinity)
         .frame(height: 30)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                 .fill(TF.settingsControl)
         )
         .settingsTooltip(L("回车后在历史中搜索", "Press Return to search all history"))
@@ -167,7 +167,7 @@ struct HomeTodayFeed: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(TF.settingsCardAlt))
+        .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(TF.settingsCardAlt))
         .fixedSize()
     }
 
@@ -177,10 +177,10 @@ struct HomeTodayFeed: View {
                 .font(.system(size: 12, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? TF.settingsText : TF.settingsTextSecondary)
                 .lineLimit(1)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 24)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
                         .fill(selected ? TF.settingsCard : Color.clear)
                         .shadow(color: .black.opacity(selected ? 0.06 : 0), radius: 1, y: 1)
                 )
@@ -313,8 +313,8 @@ private struct HomeFeedRow: View {
                     .blur(radius: hideContent ? 5 : 0)
             }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 4)
+        .padding(.vertical, TF.spacingMD)
+        .padding(.horizontal, TF.spacingXS)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
     }
@@ -335,7 +335,7 @@ private struct HomeFeedRow: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(TF.settingsTextSecondary)
                     .lineLimit(1)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, TF.spacingSM)
                     .frame(height: 19)
                     .background(Capsule().fill(TF.settingsCardAlt))
             }
@@ -379,10 +379,10 @@ private struct HomeFeedRow: View {
             .lineSpacing(3)
             .lineLimit(3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.vertical, TF.spacingSM)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(TF.settingsBg)
             )
         }

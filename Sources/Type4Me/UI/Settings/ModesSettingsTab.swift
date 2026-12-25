@@ -74,11 +74,11 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                             .buttonStyle(.tf(.primary))
                             Spacer()
                         }
-                        .padding(.top, 8)
+                        .padding(.top, TF.spacingSM)
                         .padding(.horizontal, 2)
                     }
-                    .padding(.vertical, 4)
-                    .padding(.trailing, 8)
+                    .padding(.vertical, TF.spacingXS)
+                    .padding(.trailing, TF.spacingSM)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(width: 230)
@@ -95,8 +95,8 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                 Rectangle()
                     .fill(TF.settingsTextTertiary.opacity(0.15))
                     .frame(width: 1)
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 4)
+                    .padding(.vertical, TF.spacingXS)
+                    .padding(.horizontal, TF.spacingXS)
 
                 // Right: detail for selected mode
                 ScrollView(.vertical, showsIndicators: true) {
@@ -111,7 +111,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, TF.spacingXS)
                     .padding(.vertical, 2)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -290,7 +290,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                    let code = mode.translationTargetLanguageCode,
                    let target = TranslationLanguage(rawValue: code) {
                     Text(L("目标：\(target.displayName)", "Target: \(target.displayName)"))
-                        .font(.system(size: 9))
+                        .font(.system(size: 10))
                         .foregroundStyle(TF.settingsTextTertiary)
                         .lineLimit(1)
                 }
@@ -300,7 +300,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
 
             if mode.isBuiltin {
                 Text(L("内置", "BUILT-IN"))
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(TF.settingsTextTertiary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
@@ -315,15 +315,15 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                 .settingsTooltip(L("删除模式", "Delete mode"))
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 8)
+        .padding(.leading, TF.spacingSM)
+        .padding(.trailing, TF.spacingSM)
         .frame(height: 34)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                 .fill(rowFill)
                 .opacity(isActive || isHovered ? 1 : 0)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous))
         .opacity(isDragging ? 0.45 : 1)
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.12)) {
@@ -340,9 +340,9 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
             Text(mode.localizedDisplayName)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(TF.settingsText)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TF.settingsCard))
+                .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(TF.settingsCard))
         }
         .onDrop(of: [.text], delegate: ModeDropDelegate(
             targetId: mode.id,
@@ -381,7 +381,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                 .foregroundStyle(TF.settingsText)
                 .frame(width: 32, height: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsCardAlt)
                 )
 
@@ -394,14 +394,14 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                     Text(L("内置", "Built-in"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(TF.settingsTextTertiary)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, TF.spacingSM)
                         .padding(.vertical, 1.5)
                         .background(Capsule().fill(TF.settingsCardAlt))
                 } else {
                     Text(L("自定义", "Custom"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(TF.settingsAccentBlue)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, TF.spacingSM)
                         .padding(.vertical, 1.5)
                         .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.1)))
                 }
@@ -411,7 +411,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
 
             trailing()
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, TF.spacingXS)
     }
 
     // MARK: - Mode Detail
@@ -448,7 +448,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                     onAdd: { addBinding(mode) }
                 )
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, TF.spacingSM)
         } else if mode.id == ProcessingMode.formalWritingId {
             formalWritingModeDetail(mode)
         } else {
@@ -521,7 +521,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                         .font(.system(size: 12))
                         .foregroundStyle(TF.settingsTextSecondary)
                         .lineSpacing(3)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, TF.spacingXS)
                 }
             }
         }
@@ -574,7 +574,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                     Label(translationStatusMessage, systemImage: "checkmark.circle.fill")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(TF.settingsAccentGreen)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, TF.spacingXS)
                         .transition(.opacity)
                 }
             }
@@ -597,7 +597,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
             .lineSpacing(2)
             .padding(.horizontal, 2)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, TF.spacingSM)
     }
 
     private func updateTranslationTarget(_ code: String) {
@@ -658,7 +658,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                         }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
 
             askAnythingHistorySettings
@@ -718,7 +718,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                 .font(.system(size: 12))
                 .foregroundStyle(TF.settingsTextSecondary)
                 .lineSpacing(3)
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
 
             settingsGroupCard(L("支持的操作", "Supported Actions"), icon: "command") {
@@ -740,7 +740,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                         }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
 
             Text(L(
@@ -931,7 +931,7 @@ struct HotkeySectionView: View, SettingsCardHelpers {
                     }
                     .padding(.vertical, 2)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
         } else {
             FlowLayout(spacing: 6, lineSpacing: 6) {
@@ -982,7 +982,7 @@ struct HotkeySectionView: View, SettingsCardHelpers {
                     onDelete(binding)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(TF.settingsAccentRed)
                         .frame(width: 16, height: 16)
                         .background(Circle().fill(TF.settingsCard))
@@ -1010,7 +1010,7 @@ struct HotkeySectionView: View, SettingsCardHelpers {
                     .font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(TF.settingsTextSecondary)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, TF.spacingMD)
             .frame(height: 28)
             .background(
                 Capsule().strokeBorder(
@@ -1240,13 +1240,13 @@ struct HotkeyRecordingSheet: View {
             }
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.vertical, TF.spacingMD)
             .background(
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: TF.radiusLG)
                     .fill(TF.settingsBg)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: TF.radiusLG)
                     .stroke(
                         isListening ? TF.settingsAccentRed.opacity(0.4) : TF.settingsTextTertiary.opacity(0.2),
                         lineWidth: isListening ? 2 : 1
@@ -1738,11 +1738,11 @@ private struct ModeDetailInner: View, SettingsCardHelpers {
                     }
 
                     AutoSizingTextEditor(text: $prompt)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+                        .padding(.horizontal, TF.spacingMD)
+                        .padding(.vertical, TF.spacingMD)
+                        .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
 
             Spacer()
@@ -1764,7 +1764,7 @@ private struct ModeDetailInner: View, SettingsCardHelpers {
                 .foregroundStyle(TF.settingsText)
                 .frame(width: 32, height: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsCardAlt)
                 )
 
@@ -1776,7 +1776,7 @@ private struct ModeDetailInner: View, SettingsCardHelpers {
                 Text(L("自定义", "Custom"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(TF.settingsAccentBlue)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, TF.spacingSM)
                     .padding(.vertical, 1.5)
                     .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.1)))
             }
@@ -1797,7 +1797,7 @@ private struct ModeDetailInner: View, SettingsCardHelpers {
 
             saveButton
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, TF.spacingXS)
     }
 
     private var saveButton: some View {
@@ -1955,11 +1955,11 @@ private struct FormalWritingDetailInner: View, SettingsCardHelpers {
                     }
 
                     AutoSizingTextEditor(text: $prompt)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+                        .padding(.horizontal, TF.spacingMD)
+                        .padding(.vertical, TF.spacingMD)
+                        .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
 
             Spacer()
@@ -1981,7 +1981,7 @@ private struct FormalWritingDetailInner: View, SettingsCardHelpers {
                 .foregroundStyle(TF.settingsAccentAmber)
                 .frame(width: 32, height: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsCardAlt)
                 )
 
@@ -1993,7 +1993,7 @@ private struct FormalWritingDetailInner: View, SettingsCardHelpers {
                 Text(L("内置", "Built-in"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(TF.settingsTextTertiary)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, TF.spacingSM)
                     .padding(.vertical, 1.5)
                     .background(Capsule().fill(TF.settingsCardAlt))
             }
@@ -2034,7 +2034,7 @@ private struct FormalWritingDetailInner: View, SettingsCardHelpers {
 
             saveButton
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, TF.spacingXS)
     }
 
     private var saveButton: some View {

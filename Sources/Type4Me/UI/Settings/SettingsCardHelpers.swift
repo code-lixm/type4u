@@ -134,14 +134,14 @@ struct SettingsTooltipBubble: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: 260, alignment: .center)
             .fixedSize(horizontal: true, vertical: true)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.vertical, TF.spacingSM)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .fill(TF.settingsCard)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                     .stroke(TF.settingsInk.opacity(0.06), lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.03), radius: 2, x: 0, y: 1)
@@ -349,8 +349,8 @@ struct SettingsLatencyToastView: View {
                 .monospacedDigit()
         }
         .font(.system(size: 12, weight: .medium))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, TF.spacingLG)
+        .padding(.vertical, TF.spacingSM)
         .background(Capsule().fill(TF.settingsCard))
         .overlay(Capsule().strokeBorder(TF.settingsTextTertiary.opacity(0.2)))
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
@@ -576,14 +576,14 @@ extension SettingsCardHelpers {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .padding(.horizontal, TF.spacingLG)
+            .padding(.vertical, TF.spacingSM)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                     .fill(Color.clear)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
                             .stroke(TF.settingsBorder, lineWidth: 1)
                     )
             )
@@ -594,9 +594,9 @@ extension SettingsCardHelpers {
     func settingsField(_ label: String, subtitle: String? = nil, text: Binding<String>, prompt: String) -> some View {
         settingsOptionRow(label, subtitle: subtitle, controlWidth: SettingsControlWidth.input) {
             FixedWidthTextField(text: text, placeholder: prompt)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TF.spacingMD)
                 .frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+                .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
         }
     }
 
@@ -608,15 +608,15 @@ extension SettingsCardHelpers {
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(TF.settingsTextTertiary)
                         .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, TF.spacingSM)
                         .allowsHitTesting(false)
                 }
                 SettingsCodeTextEditor(text: text)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, TF.spacingSM)
                     .padding(.vertical, 2)
             }
             .frame(height: 88)
-            .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+            .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
         }
     }
 
@@ -648,10 +648,10 @@ extension SettingsCardHelpers {
                             .truncationMode(.middle)
                         Spacer()
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TF.spacingMD)
                     .frame(height: 36)
                     .background(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: TF.radiusMD)
                             .fill(TF.settingsCardAlt)
                     )
                 }
@@ -702,10 +702,10 @@ extension SettingsCardHelpers {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(TF.settingsTextTertiary)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, TF.spacingMD)
         .frame(minWidth: 88, minHeight: 36)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: TF.radiusMD)
                 .fill(TF.settingsCardAlt)
         )
         .fixedSize(horizontal: true, vertical: false)
@@ -725,9 +725,9 @@ extension SettingsCardHelpers {
                         .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                         .foregroundStyle(isSelected ? TF.settingsOnStrong : TF.settingsText)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, TF.spacingSM)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
+                            RoundedRectangle(cornerRadius: TF.radiusMD)
                                 .fill(isSelected ? TF.settingsNavActive : .clear)
                         )
                         .contentShape(Rectangle())
@@ -737,7 +737,7 @@ extension SettingsCardHelpers {
         }
         .padding(3)
         .background(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: TF.radiusLG)
                 .fill(TF.settingsCardAlt)
         )
     }
@@ -943,10 +943,10 @@ struct SettingsSecureInputField: View {
             .buttonStyle(.plain)
             .settingsTooltip(isRevealed ? L("隐藏密码", "Hide password") : L("查看明文", "Show password"))
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
+        .padding(.leading, TF.spacingMD)
+        .padding(.trailing, TF.spacingSM)
         .frame(height: 36)
-        .background(RoundedRectangle(cornerRadius: 8).fill(TF.settingsCardAlt))
+        .background(RoundedRectangle(cornerRadius: TF.radiusMD).fill(TF.settingsCardAlt))
     }
 }
 
@@ -1088,16 +1088,16 @@ struct SettingsInlineSegmentedPicker: View {
                 .background {
                     ZStack {
                         if isSelected {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
                                 .fill(TF.settingsCard)
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
                                         .strokeBorder(TF.settingsInk.opacity(0.04), lineWidth: 0.5)
                                 }
                                 .shadow(color: Color.black.opacity(0.08), radius: 2, x: 0, y: 1)
                                 .matchedGeometryEffect(id: "selected_segment_pill", in: selectionNamespace)
                         } else if isHovered {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
                                 .fill(TF.settingsInk.opacity(0.04))
                         }
                     }
@@ -1109,7 +1109,7 @@ struct SettingsInlineSegmentedPicker: View {
         }
         .padding(2)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                 .fill(TF.settingsCardAlt)
         )
         .animation(

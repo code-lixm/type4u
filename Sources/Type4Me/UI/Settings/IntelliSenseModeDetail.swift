@@ -80,7 +80,7 @@ struct IntelliSenseModeDetail: View, SettingsCardHelpers {
                     .foregroundStyle(TF.settingsTextSecondary)
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, TF.spacingSM)
         .opacity(isLoaded ? 1 : 0.65)
         .task { await loadSettings() }
         .onDisappear {
@@ -97,7 +97,7 @@ struct IntelliSenseModeDetail: View, SettingsCardHelpers {
                 .foregroundStyle(TF.settingsAccentAmber)
                 .frame(width: 32, height: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(TF.settingsCardAlt)
                 )
 
@@ -110,7 +110,7 @@ struct IntelliSenseModeDetail: View, SettingsCardHelpers {
                     Text(L("内置", "Built-in"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(TF.settingsTextTertiary)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, TF.spacingSM)
                         .padding(.vertical, 1.5)
                         .background(Capsule().fill(TF.settingsCardAlt))
                 }
@@ -123,7 +123,7 @@ struct IntelliSenseModeDetail: View, SettingsCardHelpers {
 
             Spacer()
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, TF.spacingXS)
     }
 
     private func awarenessToggle(
@@ -164,7 +164,7 @@ struct IntelliSenseModeDetail: View, SettingsCardHelpers {
                     .font(.system(size: 11))
                     .foregroundStyle(TF.settingsTextSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, TF.spacingSM)
             } else {
                 ForEach(Array(settings.blacklistedApps.enumerated()), id: \.element.id) { index, app in
                     HStack(spacing: 10) {

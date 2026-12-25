@@ -217,7 +217,7 @@ private struct ManualInputView: View {
             }
             .padding(.horizontal, 8)
             .frame(width: width, height: 44)
-            .background(glass(cornerRadius: 22))
+            .background(glass(cornerRadius: TF.radius2XL))
             .shadow(color: .black.opacity(theme == .light ? 0.10 : 0.22), radius: 5, y: 3)
 
             HStack(alignment: .top, spacing: 10) {
@@ -238,7 +238,7 @@ private struct ManualInputView: View {
             .padding(.leading, 22)
             .padding(.trailing, 14)
             .frame(width: width)
-            .background(glass(cornerRadius: 26))
+            .background(glass(cornerRadius: TF.radius2XL))
             .shadow(color: .black.opacity(theme == .light ? 0.10 : 0.22), radius: 6, y: 3)
         }
         .foregroundStyle(textColor)
@@ -266,7 +266,7 @@ private struct ManualInputView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(textColor.opacity(0.56))
                         .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(textColor.opacity(0.055)))
+                        .background(RoundedRectangle(cornerRadius: TF.radiusXS).fill(textColor.opacity(0.055)))
                         .fixedSize()
                 }
             }
