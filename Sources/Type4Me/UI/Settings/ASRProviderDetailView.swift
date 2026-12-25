@@ -15,6 +15,8 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
     @State private var asrTestStatus: SettingsTestStatus = .idle
     @State private var testTask: Task<Void, Never>?
     @State private var didTestVolcanoModel1 = false
+    /// Transcription models listed by the local Magpie gateway.
+    @State private var magpieModels: [String] = []
     @State private var draftRegistration: SettingsDraftCoordinator.Registration?
 
     private var isDirty: Bool {
@@ -58,6 +60,9 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
     }
 
     private var displayedASRFields: [CredentialField] {
+        if provider == .magpie {
+            return magpieModelFieldOverrides(requiredScopeFields)
+        }
         guard provider == .volcano else { return requiredScopeFields }
         let authMode = VolcanoASRConfig.inferredAuthMode(in: effectiveASRValues)
         return currentASRFields.filter { field in
@@ -69,6 +74,30 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
             default:
                 return true
             }
+        }
+    }
+
+    /// Magpie's transcription models come from the gateway's `/v1/models` feed,
+    /// so its model field gets a picker built from what Magpie currently serves.
+    private func magpieModelFieldOverrides(_ fields: [CredentialField]) -> [CredentialField] {
+        guard !magpieModels.isEmpty else { return fields }
+        let options = magpieModels.map { FieldOption(value: $0, label: $0) }
+        return fields.map { field in
+            guard field.key == MagpieASRConfig.modelKey else { return field }
+            return CredentialField(
+                key: field.key,
+                label: field.label,
+                placeholder: field.placeholder,
+                isSecure: field.isSecure,
+                isOptional: field.isOptional,
+                defaultValue: field.defaultValue,
+                options: options,
+                allowCustomInput: true,
+                visibleModes: field.visibleModes,
+                isMultiline: field.isMultiline,
+                isSegmented: field.isSegmented,
+                hint: field.hint
+            )
         }
     }
 
@@ -315,6 +344,11 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
                 "结束录音后提交完整录音，不支持边说边出字。Voxtral Mini Transcribe 2 是专用转写模型，价格低、结果稳定，热词原生生效；Voxtral Small 是多模态理解模型，适合口音重或术语多的内容，极少数情况下可能改写措辞。热词中的空格会被拆分成单独的词。",
                 "The complete recording is submitted when you stop recording; live transcription is not supported. Voxtral Mini Transcribe 2 is a dedicated transcription model: low cost, consistent output, with native hotword support. Voxtral Small is a multimodal understanding model suited to heavy accents or dense terminology, and may occasionally rephrase. Hotwords containing spaces are split into separate words."
             )
+        case .magpie:
+            return L(
+                "使用本机 Magpie 网关里的语音识别模型（/v1/audio/transcriptions）。松手后整段录音上传，不支持边说边出字；需要 Magpie 正在运行。",
+                "Uses a transcription model on your local Magpie gateway (/v1/audio/transcriptions). The recording uploads when you release the hotkey; live transcription is not supported. Magpie must be running."
+            )
         case .tencent:
             if draftRecognitionMode == .batch {
                 return L(
@@ -345,6 +379,9 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
         }
         .padding(.horizontal, TF.spacingXS)
         .padding(.vertical, 2)
+        .task(id: provider) {
+            await refreshMagpieModels()
+        }
         .onAppear {
             loadCredentials()
             refreshModelStatus()
@@ -986,7 +1023,7 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
 
     private func syncCustomASRModeFields() {
         var custom: Set<String> = []
-        let fields = ASRProviderRegistry.configType(for: provider)?.credentialFields ?? []
+        let fields = displayedASRFields
         for field in fields where field.allowCustomInput && !field.options.isEmpty {
             let val = asrCredentialValues[field.key] ?? field.defaultValue
             if !val.isEmpty && !field.options.contains(where: { $0.value == val }) {
@@ -994,6 +1031,27 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
             }
         }
         customASRModeFields = custom
+    }
+
+    /// Fetches the transcription models the local Magpie gateway serves; the
+    /// default model stays available even when Magpie is offline.
+    private func refreshMagpieModels() async {
+        guard provider == .magpie else {
+            magpieModels = []
+            return
+        }
+        guard let config = KeychainService.loadASRConfig(for: .magpie) as? MagpieASRConfig,
+              let baseURL = URL(string: config.baseURL)
+        else {
+            magpieModels = []
+            return
+        }
+        var models = await MagpieASRModelCatalog.fetchModels(baseURL: baseURL)
+        if !models.contains(MagpieASRConfig.defaultModel) {
+            models.insert(MagpieASRConfig.defaultModel, at: 0)
+        }
+        magpieModels = models
+        syncCustomASRModeFields()
     }
 
     @discardableResult

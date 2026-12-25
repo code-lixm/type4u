@@ -253,6 +253,14 @@ enum ASRProviderRegistry {
                 createClient: { OpenAIASRClient() },
                 capabilities: .batch()
             ),
+            .magpie: ProviderEntry(
+                configType: MagpieASRConfig.self,
+                createClient: { BufferedBatchASRClient(transcriber: MagpieASRBatchTranscriber()) },
+                capabilities: .batch(),
+                validateCredentials: { config, options in
+                    try await BatchASRHTTP.validate(with: MagpieASRBatchTranscriber(), config: config, options: options)
+                }
+            ),
             .google:  ProviderEntry(configType: GoogleASRConfig.self,  createClient: nil),
             .aws:     ProviderEntry(configType: AWSASRConfig.self,     createClient: nil),
             .aliyun:  ProviderEntry(configType: AliyunASRConfig.self,  createClient: nil),

@@ -34,6 +34,8 @@ enum ASRProvider: String, CaseIterable, Codable, Sendable {
     // Cloud proxy (Type4Me Cloud subscription)
     case cloud
     #endif
+    // Local gateway
+    case magpie
     // Fallback
     case custom
     // Deprecated
@@ -69,6 +71,7 @@ enum ASRProvider: String, CaseIterable, Codable, Sendable {
         #if HAS_CLOUD_SUBSCRIPTION
         case .cloud:    return L("Type4Me Cloud", "Type4Me Cloud")
         #endif
+        case .magpie:   return "Magpie"
         case .custom:   return L("自定义", "Custom")
         }
     }

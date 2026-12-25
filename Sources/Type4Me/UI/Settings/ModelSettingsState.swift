@@ -212,6 +212,7 @@ enum ModelSettingsHelpers {
         case .baidu:       return "pawprint.fill"
         case .openai:      return "circle.grid.cross.fill"
         case .azure:       return "square.grid.2x2.fill"
+        case .magpie:      return "terminal.fill"
         default:           return "mic.fill"
         }
     }

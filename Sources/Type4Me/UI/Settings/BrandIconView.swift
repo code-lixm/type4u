@@ -100,6 +100,7 @@ struct BrandIconView: View {
             case .baidu:       return "baidu"
             case .openai:      return "openai"
             case .azure:       return "microsoft"
+            case .magpie:      return "magpie"
             default:           return "custom"
             }
         case .llm(let provider):
