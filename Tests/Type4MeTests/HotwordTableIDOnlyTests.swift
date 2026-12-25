@@ -27,3 +27,12 @@ final class HotwordTableIDOnlyTests: XCTestCase {
                        "field=corpus.boosting_table_id inline=0 configured=2")
     }
 }
+
+final class VolcTableWeightTests: XCTestCase {
+    /// A Latin word goes up with the maximum weight; a Chinese one keeps the
+    /// server's default. Tested on the string the upload actually sends.
+    func testLatinWordsAreWeightedForUpload() {
+        let content = VolcBoostingTableManager.fileContent(for: ["issue", "Type4Me", "一宿", "贝斯URL"])
+        XCTAssertEqual(content, "issue|10\nType4Me|10\n一宿\n贝斯URL|10")
+    }
+}

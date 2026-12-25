@@ -76,12 +76,24 @@ actor VolcBoostingTableManager {
     }
 
     /// Create a new boosting table. Returns the table ID.
+    /// Words as the table file expects them: one per line, with an optional
+    /// `|weight` (1-10, default 4). A word that contains Latin letters is raised
+    /// to the maximum weight: the Chinese model otherwise writes a Chinese
+    /// homophone (issue → 一宿) even though the word is in the table.
+    static func fileContent(for words: [String]) -> String {
+        words.map { word in
+            let hasLatin = word.unicodeScalars.contains { scalar in
+                scalar.properties.isAlphabetic && scalar.value < 0x0250
+            }
+            return hasLatin ? "\(word)|10" : word
+        }.joined(separator: "\n")
+    }
     func createTable(
         credentials: IAMCredentials,
         name: String,
         words: [String]
     ) async throws -> String {
-        let fileContent = words.joined(separator: "\n")
+        let fileContent = Self.fileContent(for: words)
         let data = try await multipartRequest(
             action: "CreateBoostingTable",
             credentials: credentials,
@@ -107,7 +119,7 @@ actor VolcBoostingTableManager {
         tableID: String,
         words: [String]
     ) async throws {
-        let fileContent = words.joined(separator: "\n")
+        let fileContent = Self.fileContent(for: words)
         _ = try await multipartRequest(
             action: "UpdateBoostingTable",
             credentials: credentials,
