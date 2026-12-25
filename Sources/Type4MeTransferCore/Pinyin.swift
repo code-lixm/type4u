@@ -285,6 +285,9 @@ public enum Pinyin {
             var out = ""
             var didReplace = false
             var index = 0
+            /// Where the previous match ended, so a rule that fires on the same
+            /// sound twice in a row writes its replacement once.
+            var previousMatchEnd: Int?
             while index < syllables.count {
                 let end = index + rule.count
                 let fits = end <= syllables.count
@@ -296,10 +299,12 @@ public enum Pinyin {
                     }
                 if fits {
                     didReplace = true
-                    if !probeOnly { out += replacement }
+                    if !probeOnly, previousMatchEnd != index { out += replacement }
+                    previousMatchEnd = end
                     index = end
                 } else {
                     out.append(chars[index])
+                    previousMatchEnd = nil
                     index += 1
                 }
             }

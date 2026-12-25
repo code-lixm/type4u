@@ -34,11 +34,24 @@ public enum SnippetPattern {
         guard let regex = try? NSRegularExpression(pattern: flexPattern(for: snippet.trigger), options: [.caseInsensitive])
         else { return nil }
         let range = NSRange(text.startIndex..., in: text)
-        guard regex.firstMatch(in: text, range: range) != nil else { return nil }
-        return regex.stringByReplacingMatches(
-            in: text,
-            range: range,
-            withTemplate: NSRegularExpression.escapedTemplate(for: snippet.replacement)
-        )
+        let matches = regex.matches(in: text, range: range)
+        guard !matches.isEmpty else { return nil }
+        return replacingMatches(matches, in: text, with: snippet.replacement)
+    }
+    /// Rewrites every match, except two that touch: a trigger said twice in a
+    /// row ("一宿一宿") is the same word, and "issueissue" is not.
+    public static func replacingMatches(_ matches: [NSTextCheckingResult], in text: String, with replacement: String) -> String {
+        var result = ""
+        var cursor = text.startIndex
+        var previousEnd: String.Index?
+        for match in matches {
+            guard let matched = Range(match.range, in: text) else { continue }
+            result += text[cursor..<matched.lowerBound]
+            if previousEnd != matched.lowerBound { result += replacement }
+            previousEnd = matched.upperBound
+            cursor = matched.upperBound
+        }
+        result += text[cursor...]
+        return result
     }
 }

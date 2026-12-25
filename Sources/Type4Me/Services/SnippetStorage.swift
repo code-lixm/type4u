@@ -574,8 +574,9 @@ enum SnippetStorage {
             }
             guard let regex = rule.regex else { return }
             let range = NSRange(result.startIndex..., in: result)
-            guard regex.firstMatch(in: result, range: range) != nil else { return }
-            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: rule.template)
+            let matches = regex.matches(in: result, range: range)
+            guard !matches.isEmpty else { return }
+            result = SnippetPattern.replacingMatches(matches, in: result, with: rule.value)
             applied.append(AppliedSnippetRule(trigger: rule.trigger, value: rule.value, bundleId: scope))
         }
 

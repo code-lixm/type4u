@@ -79,7 +79,8 @@ final class PinyinSnippetTests: XCTestCase {
     /// common reading alone left the rule silent exactly when it was needed.
     func testRuleMatchesAnotherReadingOfTheSameCharacter() {
         let rules = [rule("一休", "pinyin:sound")]
-        XCTAssertEqual(apply(rules, to: "一宿一宿一宿"), "issueissueissue")
+        XCTAssertEqual(apply(rules, to: "一宿一宿一宿"), "issue", "the same word said back to back is written once")
+        XCTAssertEqual(apply(rules, to: "一宿和一宿"), "issue和issue", "two separate words stay two")
         XCTAssertEqual(apply(rules, to: "这个一修还没关"), "这个issue还没关")
     }
     /// A character with several readings matches either of them, and still does
