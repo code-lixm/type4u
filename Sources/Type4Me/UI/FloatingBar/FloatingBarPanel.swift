@@ -177,6 +177,7 @@ final class FloatingBarController {
     private var currentLayout = FloatingBarPanelLayout.hidden
     private var anchorDisplayID: CGDirectDisplayID?
     private(set) var panelGeneration = 0
+    private let fader = WindowFader()
     private var panelShrinkTask: Task<Void, Never>?
     private var isSuppressedForManualInput = false
     private var isHiding = false
@@ -331,11 +332,7 @@ final class FloatingBarController {
         // Smoothly restore full opacity rather than zero-resetting.
         if panel.isVisible {
             panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = TF.Motion.panelDuration
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1
-            }
+            fader.fade(panel, to: 1, duration: TF.Motion.panelDuration, timing: .easeOut)
             return
         }
 
@@ -343,11 +340,7 @@ final class FloatingBarController {
         // Must orderFrontRegardless so the window is on screen before fading in!
         panel.alphaValue = 0
         panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = TF.Motion.panelDuration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().alphaValue = 1
-        }
+        fader.fade(panel, to: 1, duration: TF.Motion.panelDuration, timing: .easeOut)
     }
 
     func hide(style: FloatingBarHideStyle = .standard) {
@@ -398,12 +391,10 @@ final class FloatingBarController {
         if runExitCollapse(style: style, completion: finish) {
             return
         }
-        let panelRef = panel
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = style == .output ? 0.15 : 0.25
-            ctx.timingFunction = CAMediaTimingFunction(name: style == .output ? .easeOut : .easeIn)
-            panelRef.animator().alphaValue = 0
-        }, completionHandler: finish)
+        fader.fade(
+            panel, to: 0, duration: style == .output ? 0.15 : 0.25, timing: style == .output ? .easeOut : .easeIn,
+            completion: finish
+        )
     }
 
     /// Internal so tests can complete the exit without waiting for AppKit.
