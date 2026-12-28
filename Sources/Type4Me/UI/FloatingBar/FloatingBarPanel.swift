@@ -313,13 +313,6 @@ final class FloatingBarController {
         resizePanel(from: currentLayout, to: layout, display: panel.isVisible)
         panel.ignoresMouseEvents = false
 
-        // Headless test runs never reach the window server; settle visibility
-        // synchronously instead of waiting on a window animation.
-        if AppDataLocation.isRunningTests {
-            panel.orderFrontRegardless()
-            panel.alphaValue = 1
-            return
-        }
 
         // 1. Panel is already stably visible and was not fading out:
         // Keep existing animations intact and maintain current opacity.
@@ -359,18 +352,6 @@ final class FloatingBarController {
         isHiding = true
 
         let expectedGeneration = panelGeneration
-        if AppDataLocation.isRunningTests {
-            // Headless: keep the production exit-collapse layer animation so
-            // tests can inspect it, but never depend on its completion. Finish
-            // after a short delay so tests still exercise superseded hides.
-            _ = runExitCollapse(style: style, completion: {})
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.finishHide(generation: expectedGeneration)
-                }
-            }
-            return
-        }
         let finish: () -> Void = { [weak self] in
             MainActor.assumeIsolated {
                 self?.finishHide(generation: expectedGeneration)

@@ -277,7 +277,7 @@ final class WindowFaderTests: XCTestCase {
             item.hide?()
         }
         XCTAssertEqual(fades, [
-            "0.0 to 1.0 in 0.3 easeOut", "1.0 to 0.0 in 0.25 easeIn",
+            "0.0 to 1.0 in 0.08 easeOut", "1.0 to 0.0 in 0.25 easeIn",
             "0.0 to 1.0 in 0.2 easeOut", "1.0 to 0.0 in 0.16 easeIn",
         ] + (reduceMotion ? [] : ["0.0 to 1.0 in 0.12 easeOut", "1.0 to 0.0 in 0.2 easeIn"]) + [
             "0.0 to 1.0 in 0.18 easeOut",
@@ -296,7 +296,7 @@ final class WindowFaderTests: XCTestCase {
         bar.show()
         bar.hide(style: .output)
         XCTAssertEqual(fades, [
-            "0.0 to 1.0 in 0.3 easeOut", "0.5 to 1.0 in 0.15 easeOut", "0.9 to 1.0 in 0.1 easeOut",
+            "0.0 to 1.0 in 0.08 easeOut", "0.5 to 1.0 in 0.08 easeOut", "0.9 to 1.0 in 0.08 easeOut",
             "1.0 to 0.0 in 0.15 easeOut",
         ])
     }
