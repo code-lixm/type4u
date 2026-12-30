@@ -29,10 +29,10 @@ enum TF {
 
     // MARK: Colors
 
-    /// Warm amber accent: the signature "indicator light" color
+    /// Blue accent: the signature "indicator light" color
     static let amber = adaptiveColor(
-        light: (0.76, 0.49, 0.16),
-        dark:  (0.83, 0.57, 0.24)
+        light: (0.14, 0.36, 0.94),
+        dark:  (0.42, 0.66, 1.0)
     )
 
     /// Recording active: warm red-orange, urgent but not alarming
@@ -145,7 +145,6 @@ enum TF {
     static let settingsAccentAmber = adaptiveColor(light: (0.78, 0.55, 0.15), dark: (0.94, 0.72, 0.32))
     static let settingsAccentRed = adaptiveColor(light: (0.80, 0.28, 0.22), dark: (1.0, 0.55, 0.49))
     static let settingsAccentBlue = adaptiveColor(light: (0.15, 0.36, 0.94), dark: (0.52, 0.72, 1.0))
-
     // MARK: Spacing (design-spec.md §4)
 
     static let spacingXS: CGFloat = 4
@@ -296,6 +295,9 @@ enum TF {
         static let quick = Animation.easeOut(duration: 0.12)
         /// Panels that must feel immediate, such as the recording bar.
         static let panelDuration: TimeInterval = 0.08
+        /// Recording bar grows out of its own center point, and collapses back into it.
+        static let panelExpandDuration: TimeInterval = 0.24
+        static let panelCollapseDuration: TimeInterval = 0.26
         static let panel = Animation.easeOut(duration: panelDuration)
         /// Standard sheet / popover presentation.
         static let sheet = Animation.easeOut(duration: 0.2)

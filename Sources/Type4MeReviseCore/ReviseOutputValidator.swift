@@ -39,6 +39,144 @@ public enum ReviseOutputValidator {
         )
     }
 
+    /// Validates an already-unwrapped plain-text revision candidate produced by
+    /// the single-call semantic revision envelope (`{"action":"revise","text":...}`).
+    /// Keeps every safety guardrail (empty, single-line, sensitive leak, extreme
+    /// expansion, answer/explanation, execution claims, script drift, diff budget)
+    /// without requiring the legacy JSON wrapper or rejecting multi-occurrence
+    /// homophone fixes.
+    public static func validateSemanticCandidate(
+        request: ReviseRequest,
+        candidate rawCandidate: String,
+        candidateTransform: ((String) -> String)? = nil
+    ) -> ReviseProcessingResult {
+        let instructionAnalysis = ReviseInstructionAnalyzer.analyze(
+            request.instruction,
+            targetText: request.targetText
+        )
+        let syntheticResponse = ReviseModelResponse(
+            intent: instructionAnalysis.likelyIntent ?? .replace,
+            scope: ReviseScopeDescriptor(kind: .whole),
+            ambiguous: false,
+            externalActionRequested: false,
+            result: rawCandidate
+        )
+        var candidate = rawCandidate
+        if let candidateTransform {
+            candidate = candidateTransform(candidate)
+        }
+        let trimmedCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        let warnings: [ReviseValidationWarning] = []
+
+        if trimmedCandidate.isEmpty && !instructionAnalysis.allowsEmptyResult {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .disallowedEmptyOutput,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        if request.controlKind == .singleLine,
+           candidate.contains("\n") || candidate.contains("\r") {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .singleLineViolation,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        if ReviseSensitiveTextScanner.containsSensitiveContent(candidate)
+            && !ReviseSensitiveTextScanner.containsSensitiveContent(request.targetText) {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .sensitiveContentLeak,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        let maxAllowedLength = max(request.targetText.count * 3, request.targetText.count + 400)
+        if candidate.count > maxAllowedLength {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .extremeExpansion,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        if looksLikeAnswerOrExplanation(target: request.targetText, candidate: candidate) {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .answerOrExplanation,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        if claimsExecution(candidate) {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .claimedExecution,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        if !instructionAnalysis.allowsLanguageChange
+            && didChangePrimaryScript(target: request.targetText, candidate: candidate) {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .languageChangedWithoutAuthorization,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        if candidate == request.targetText {
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: .noCandidate,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        let diffResult = ReviseDiffCalculator.computeDiff(target: request.targetText, result: candidate)
+        guard case .success(let diff) = diffResult else {
+            let rejection: ReviseRejection
+            if case .failure(let err) = diffResult { rejection = err } else { rejection = .diffBudgetExceeded }
+            return rejectResult(
+                request: request,
+                response: syntheticResponse,
+                rejection: rejection,
+                scopeKind: .whole,
+                warnings: warnings
+            )
+        }
+        let trace = ReviseValidationTrace(
+            intent: syntheticResponse.intent,
+            scopeKind: .whole,
+            targetResolution: "resolved",
+            decision: "accept",
+            rejection: nil,
+            warnings: warnings,
+            diffHunkCount: diff.hunks.count,
+            changeRatioBucket: ReviseValidationTrace.ratioBucket(diff.changeRatio),
+            externalActionIgnored: false
+        )
+        return ReviseProcessingResult(
+            request: request,
+            response: syntheticResponse,
+            candidateText: candidate,
+            diff: diff,
+            decision: .accept(warnings: warnings),
+            trace: trace
+        )
+    }
+
     public static func validate(
         request: ReviseRequest,
         response: ReviseModelResponse,

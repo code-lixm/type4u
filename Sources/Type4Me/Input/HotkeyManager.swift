@@ -552,6 +552,9 @@ final class HotkeyManager: NSObject {
     private var eventTapRunLoop: CFRunLoop?
     private var hasEmittedAccessibilityRevoked = false
     var onAccessibilityRevoked: (() -> Void)?
+    private(set) var lastTriggerKeyDownInstant: ContinuousClock.Instant?
+    private var currentEventInstant: ContinuousClock.Instant?
+    private var candidateArmedInstant: ContinuousClock.Instant?
 
     internal var eventTapLifecycleStateDescription: String {
         switch eventTapLifecycleState {
@@ -814,6 +817,8 @@ final class HotkeyManager: NSObject {
 
     fileprivate func handleEvent(type: CGEventType, event: CGEvent, proxy: CGEventTapProxy) -> Unmanaged<CGEvent>? {
         lastEventTime = Date()
+        currentEventInstant = ContinuousClock.now
+        defer { currentEventInstant = nil }
         didDispatchBindingCallback = false
 
         // Immediate fail-open guard: if Accessibility permission was revoked at runtime,
@@ -1262,6 +1267,8 @@ final class HotkeyManager: NSObject {
     }
 
     private func startRecording(with binding: ModeBinding) {
+        lastTriggerKeyDownInstant = candidateArmedInstant ?? currentEventInstant ?? ContinuousClock.now
+        candidateArmedInstant = nil
         activeRecordingBindingId = binding.bindingId
         activeRecordingModeId = binding.modeId
         activeRecordingOwner = binding.owner
@@ -1646,6 +1653,7 @@ final class HotkeyManager: NSObject {
             pendingDoubleTap = nil
         }
         doubleTapPressedAt = binding.style == .doubleTap ? now() : nil
+        candidateArmedInstant = currentEventInstant ?? ContinuousClock.now
         if binding.style == .hold {
             let token = UUID()
             gestureState = .candidate(bindingId: binding.bindingId, expected: expected, token: token)
@@ -1676,8 +1684,10 @@ final class HotkeyManager: NSObject {
         guard heldModifierKeyCodes.contains(Int(binding.keyCode)) else { return }
 
         // The pre-roll buffer is handed to the recording that starts now.
+        let armedInstant = candidateArmedInstant
         preRollActive = false
         cancelCandidateTimer()
+        candidateArmedInstant = armedInstant
         gestureState = .activeHold(bindingId: bindingId, expected: expected)
         startHoldRecording(with: binding, heldModifiers: heldModifierKeyCodes)
     }
@@ -1699,6 +1709,7 @@ final class HotkeyManager: NSObject {
 
     private func cancelCandidateTimer() {
         candidateToken = nil
+        candidateArmedInstant = nil
         candidateTimer?.invalidate()
         candidateTimer = nil
         if preRollActive {

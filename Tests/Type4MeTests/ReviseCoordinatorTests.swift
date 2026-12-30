@@ -226,6 +226,107 @@ final class ReviseCoordinatorTests: XCTestCase {
         let result = await coordinator.prepareForRecording()
         XCTAssertEqual(result.failure, .noTarget)
     }
+
+    func testUntrackedTargetMatchesBundleAndClears() async throws {
+        let fakeAX = FakeReviseAccessibilityClient(element: dummyElement, initialValue: "原文")
+        let settingsFile = tempDirectory.appendingPathComponent("revise-settings.json")
+        let settingsStore = ReviseSettingsStore(fileURL: settingsFile, userDefaultsSuiteName: UUID().uuidString)
+        let coordinator = ReviseCoordinator(accessibilityClient: fakeAX, settingsStore: settingsStore)
+
+        await coordinator.registerUntrackedTarget(
+            bundleIdentifier: "com.google.Chrome",
+            injectedText: "你好世界",
+            sourceRecordID: "rec_untracked"
+        )
+
+        let matching = await coordinator.untrackedTargetForFrontmostApp(bundleIdentifier: "com.google.Chrome")
+        XCTAssertEqual(matching?.injectedText, "你好世界")
+        XCTAssertEqual(matching?.sourceRecordID, "rec_untracked")
+        let other = await coordinator.untrackedTargetForFrontmostApp(bundleIdentifier: "com.apple.TextEdit")
+        XCTAssertNil(other)
+        let missingBundle = await coordinator.untrackedTargetForFrontmostApp(bundleIdentifier: nil)
+        XCTAssertNil(missingBundle)
+
+        await coordinator.clearTarget()
+        let cleared = await coordinator.untrackedTargetForFrontmostApp(bundleIdentifier: "com.google.Chrome")
+        XCTAssertNil(cleared)
+    }
+
+    func testTrackedTargetRegistrationReplacesUntrackedTarget() async throws {
+        let initial = "明天开会"
+        let fakeAX = FakeReviseAccessibilityClient(element: dummyElement, initialValue: initial)
+        let settingsFile = tempDirectory.appendingPathComponent("revise-settings.json")
+        let settingsStore = ReviseSettingsStore(fileURL: settingsFile, userDefaultsSuiteName: UUID().uuidString)
+        let coordinator = ReviseCoordinator(accessibilityClient: fakeAX, settingsStore: settingsStore)
+
+        await coordinator.registerUntrackedTarget(
+            bundleIdentifier: "com.google.Chrome",
+            injectedText: "旧文本",
+            sourceRecordID: "rec_old"
+        )
+        let context = TrackedInjectionContext(
+            element: dummyElement,
+            processIdentifier: 1234,
+            bundleIdentifier: "com.apple.TextEdit",
+            baselineValue: initial,
+            injectedRange: NSRange(location: 0, length: (initial as NSString).length),
+            beforeSelectedRange: nil,
+            afterSelectedRange: nil,
+            placeholderCandidates: [],
+            sourceText: initial,
+            injectedText: initial,
+            sourceRecordID: "rec_new",
+            modeID: UUID()
+        )
+        await coordinator.registerTarget(context: context, sourceModeKind: .direct)
+
+        let untracked = await coordinator.untrackedTargetForFrontmostApp(bundleIdentifier: "com.google.Chrome")
+        XCTAssertNil(untracked)
+        let tracked = await coordinator.lastInjectedText()
+        XCTAssertEqual(tracked, initial)
+    }
+
+    func testFallbackUntrackedTargetAndDisabledGuard() async throws {
+        let initial = "雅雅相关的架构与路线"
+        let fakeAX = FakeReviseAccessibilityClient(element: dummyElement, initialValue: initial)
+        let settingsFile = tempDirectory.appendingPathComponent("revise-settings.json")
+        let settingsStore = ReviseSettingsStore(fileURL: settingsFile, userDefaultsSuiteName: UUID().uuidString)
+        let coordinator = ReviseCoordinator(accessibilityClient: fakeAX, settingsStore: settingsStore)
+
+        let context = TrackedInjectionContext(
+            element: dummyElement,
+            processIdentifier: 1234,
+            bundleIdentifier: "com.superlogical.rex",
+            baselineValue: initial,
+            injectedRange: NSRange(location: 0, length: (initial as NSString).length),
+            beforeSelectedRange: nil,
+            afterSelectedRange: nil,
+            placeholderCandidates: [],
+            sourceText: initial,
+            injectedText: initial,
+            sourceRecordID: "rec_rex",
+            modeID: UUID()
+        )
+        await coordinator.registerTarget(context: context, sourceModeKind: .intelliSense)
+        let fallback = await coordinator.fallbackUntrackedTarget(forBundleIdentifier: "com.superlogical.rex")
+        XCTAssertEqual(fallback?.injectedText, initial)
+        XCTAssertEqual(fallback?.sourceRecordID, "rec_rex")
+        let wrongApp = await coordinator.fallbackUntrackedTarget(forBundleIdentifier: "com.apple.Notes")
+        XCTAssertNil(wrongApp)
+
+        // When Revise is disabled, untracked registration returns false and stores nothing.
+        var disabled = settingsStore.load()
+        disabled.enabled = false
+        _ = try settingsStore.save(disabled)
+        let registered = await coordinator.registerUntrackedTarget(
+            bundleIdentifier: "com.superlogical.rex",
+            injectedText: "不应被记录",
+            sourceRecordID: "rec_disabled"
+        )
+        XCTAssertFalse(registered)
+        let disabledFallback = await coordinator.fallbackUntrackedTarget(forBundleIdentifier: "com.superlogical.rex")
+        XCTAssertNil(disabledFallback)
+    }
 }
 
 private extension Result {

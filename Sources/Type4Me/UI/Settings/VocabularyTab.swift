@@ -566,6 +566,8 @@ struct VocabularyTab: View, SettingsCardHelpers {
 
             VolcHotwordLimitNotice(hotwords: hotwords)
 
+            HotwordMemorySettingsCard()
+
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 0) {
                     WrappingHStack(spacing: 6) {

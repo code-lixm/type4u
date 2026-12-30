@@ -12,6 +12,8 @@ enum SyncedPreferences {
         "tf_modifierPrefixTriggerDelay", "tf_manualInputHotkeyV2", "tf_pasteLastResultHotkey",
         "tf_quickModeAutoReturn", "tf_reviseRuntimeEnabled", "tf_askAnythingHistoryEnabled",
         "tf_autoCorrectionLearningEnabled", "tf_cppJiebaExperimentEnabled", "tf_saveASRSamples",
+        "tf_hotwordMemoryEnabled", "tf_hotwordMemoryHalfLifeDays", "tf_hotwordMemoryIntervalMinutes",
+        "tf_hotwordMemorySceneScoped", "tf_hotwordMemoryLLMProvider", "tf_hotwordMemoryLLMModel",
         // Text output
         "tf_clipboardOutputPolicy", "tf_cjkSpacingMode", "tf_stripTrailingPunctuation", "tf_useCornerQuotes",
         // Models
@@ -63,6 +65,9 @@ enum SyncedPreferences {
         "tf_cloud_region", "tf_cloud_region_override", "tf_cloud_user_id", "tf_cloud_username",
         // Sync itself
         "tf_syncEnabled", "tf_syncCredentials", "tf_syncVaultID",
+        // Voiceprint stays on this Mac (biometric data and its cloud key)
+        "tf_voiceprintEnabled", "tf_voiceprintMode", "tf_voiceprintThreshold",
+        "tf_voiceprintCloudEndpoint", "tf_voiceprintCloudAPIKey", "tf_voiceprintCloudModel",
     ]
 }
 

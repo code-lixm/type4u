@@ -741,4 +741,77 @@ final class ReviseCoreTests: XCTestCase {
         XCTAssertEqual(res.candidateText, "明天下午 2 点开会，讨论这个项目的进度")
         XCTAssertTrue(warnings.contains(.modelOutputIgnoredForLocalReplacement))
     }
+
+    func testReverseIsNotProducesDeterministicLocalReplacement() {
+        let req = ReviseRequest(
+            targetText: "雅雅相关的架构与路线，质检与设备。",
+            instruction: "是牙牙不是雅雅。",
+            controlKind: .multiLine,
+            sourceLanguage: .init(primaryScript: "han", mixed: false),
+            sourceModeKind: .intelliSense
+        )
+        let modelResponse = ReviseModelResponse(
+            intent: .replace,
+            scope: .init(kind: .literal, selector: "雅雅"),
+            ambiguous: false,
+            externalActionRequested: false,
+            result: "牙牙相关的架构与路线，质检与设备。"
+        )
+        let res = ReviseOutputValidator.validate(request: req, response: modelResponse)
+        guard case .accept = res.decision else {
+            XCTFail("Expected accept for 是牙牙不是雅雅, got \(res.decision)")
+            return
+        }
+        XCTAssertEqual(res.candidateText, "牙牙相关的架构与路线，质检与设备。")
+    }
+
+    func testReverseIsNotWithDigitSpellingDifference() {
+        let req = ReviseRequest(
+            targetText: "现在有 8 个。出现了深文提取失败的问题。",
+            instruction: "是 bug 不是八个。",
+            controlKind: .multiLine,
+            sourceLanguage: .init(primaryScript: "han", mixed: false),
+            sourceModeKind: .intelliSense
+        )
+        let analysis = ReviseInstructionAnalyzer.analyze(req.instruction, targetText: req.targetText)
+        XCTAssertEqual(analysis.replacementAuthorization, .explicit(oldValue: "8 个", newValue: "bug"))
+        let modelResponse = ReviseModelResponse(
+            intent: .replace,
+            scope: .init(kind: .literal, selector: "8 个"),
+            ambiguous: false,
+            externalActionRequested: false,
+            result: "现在有 bug。出现了深文提取失败的问题。"
+        )
+        let res = ReviseOutputValidator.validate(request: req, response: modelResponse)
+        guard case .accept = res.decision else {
+            XCTFail("Expected accept for 8 个 → bug, got \(res.decision)")
+            return
+        }
+        XCTAssertEqual(res.candidateText, "现在有 bug。出现了深文提取失败的问题。")
+    }
+
+    func testReverseIsNotWithHomophoneOldWordFallsThroughToLLM() {
+        let req = ReviseRequest(
+            targetText: "雅雅相关的架构与路线，质检与设备。",
+            instruction: "是牙牙不是亚亚。",
+            controlKind: .multiLine,
+            sourceLanguage: .init(primaryScript: "han", mixed: false),
+            sourceModeKind: .intelliSense
+        )
+        let analysis = ReviseInstructionAnalyzer.analyze(req.instruction, targetText: req.targetText)
+        XCTAssertNil(analysis.replacementAuthorization)
+        let modelResponse = ReviseModelResponse(
+            intent: .replace,
+            scope: .init(kind: .literal, selector: "雅雅"),
+            ambiguous: false,
+            externalActionRequested: false,
+            result: "牙牙相关的架构与路线，质检与设备。"
+        )
+        let res = ReviseOutputValidator.validate(request: req, response: modelResponse)
+        guard case .accept = res.decision else {
+            XCTFail("Expected homophone fallback accept, got \(res.decision)")
+            return
+        }
+        XCTAssertEqual(res.candidateText, "牙牙相关的架构与路线，质检与设备。")
+    }
 }

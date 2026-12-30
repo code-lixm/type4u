@@ -257,6 +257,20 @@ enum AudioInputDevicePreferenceStore {
     }
 }
 
+/// Decides where capture should move when the selected input delivers no
+/// signal (an idle remote, a Continuity microphone). The built-in microphone
+/// is the only automatic fallback: it is the one device that is always present
+/// on a Mac and never depends on a paired remote or another device.
+enum SilentInputFallbackPolicy {
+    static func fallbackUID(active: AudioInputDevice?, devices: [AudioInputDevice]) -> String? {
+        guard let active, active.category != .builtIn else { return nil }
+        guard let builtIn = devices.first(where: { $0.category == .builtIn }),
+              builtIn.uid != active.uid
+        else { return nil }
+        return builtIn.uid
+    }
+}
+
 enum AudioInputDeviceDiscovery {
     static func availableInputDevices() -> [AudioInputDevice] {
         let discoverySession = AVCaptureDevice.DiscoverySession(
@@ -417,6 +431,10 @@ enum AudioInputDeviceDiscovery {
         return transport
     }
 
+    static func isAggregateDevice(uid: String) -> Bool {
+        guard let deviceID = coreAudioDeviceID(forUID: uid) else { return false }
+        return transportType(device: deviceID) == kAudioDeviceTransportTypeAggregate
+    }
     static func aggregateContainsBluetooth(uid: String) -> Bool {
         guard let aggregateID = coreAudioDeviceID(forUID: uid) else {
             return true // Fallback: conservative assumption

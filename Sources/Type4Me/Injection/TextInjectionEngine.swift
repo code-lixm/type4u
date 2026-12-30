@@ -253,10 +253,13 @@ final class TextInjectionEngine: @unchecked Sendable {
         }
 
         let stillFocused = pressReturn ? returnFocusCheck(app.processIdentifier) : nil
+        let preAXStart = ContinuousClock.now
         let before = trackingMetadata != nil
             ? captureFocusedElementSnapshot(isPrePaste: true, authorize: authorizeCapture)
             : nil
+        let preAXElapsed = ContinuousClock.now - preAXStart
 
+        let clipStart = ContinuousClock.now
         guard copyToClipboard(text, transient: shouldRestoreClipboard, restoreOnFailure: savedClipboard) else {
             pendingClipboardRestore = nil
             DebugFileLogger.log("injection: clipboard write failed; paste skipped")
@@ -270,7 +273,9 @@ final class TextInjectionEngine: @unchecked Sendable {
             DebugFileLogger.log("injection: clipboard changed before paste; paste skipped")
             return TrackedInjectionResult(outcome: .discarded, observationContext: nil)
         }
+        let clipElapsed = ContinuousClock.now - clipStart
 
+        let cmdVStart = ContinuousClock.now
         guard simulateKey(9, flags: .maskCommand) else { // Cmd+V
             // Delivery fallback: paste event creation failed. Always preserve text in the clipboard.
             let copied = copyToClipboard(text, transient: false)
@@ -278,6 +283,9 @@ final class TextInjectionEngine: @unchecked Sendable {
             DebugFileLogger.log("injection fallback: paste event creation failed; copied=\(copied)")
             return TrackedInjectionResult(outcome: copied ? .copiedToClipboard : .discarded, observationContext: nil)
         }
+        let cmdVElapsed = ContinuousClock.now - cmdVStart
+
+        let postAXStart = ContinuousClock.now
         usleep(100_000)
 
         let after = trackingMetadata != nil
@@ -286,6 +294,13 @@ final class TextInjectionEngine: @unchecked Sendable {
         if stillFocused?() == true {
             _ = simulateKey(36, flags: []) // Return
         }
+        let postAXElapsed = ContinuousClock.now - postAXStart
+        func toMs(_ d: Duration) -> Int {
+            Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000)
+        }
+        DebugFileLogger.log(
+            "latency injection: tracked=\(trackingMetadata != nil) preAX=\(toMs(preAXElapsed))ms clipWait=\(toMs(clipElapsed))ms cmdV=\(toMs(cmdVElapsed))ms postWaitAndAX=\(toMs(postAXElapsed))ms"
+        )
         let outcome: InjectionOutcome = .inserted
 
         if let savedClipboard {

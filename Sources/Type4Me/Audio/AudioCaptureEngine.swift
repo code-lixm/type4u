@@ -93,6 +93,12 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
     var onAudioLevel: ((Float) -> Void)?
     var onFirstSample: (@Sendable (ContinuousClock.Instant) -> Void)?
 
+    /// False while every sample since `start()` has been digital silence, or
+    /// while no sample has arrived at all.
+    var hasReceivedSignal: Bool {
+        signalLock.withLock { hasSeenNonZeroSample }
+    }
+
     private(set) var lastStartInfo = AudioCaptureStartInfo()
 
     // MARK: - Private
@@ -116,6 +122,8 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
     private var notificationObservers: [NSObjectProtocol] = []
     private let firstSampleLock = NSLock()
     private var hasEmittedFirstSample = false
+    private let signalLock = NSLock()
+    private var hasSeenNonZeroSample = false
 
     private var captureSession: AVCaptureSession?
     private let stateLock = NSLock()
@@ -336,6 +344,9 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         firstSampleLock.withLock {
             hasEmittedFirstSample = false
         }
+        signalLock.withLock {
+            hasSeenNonZeroSample = false
+        }
 
         try configurationQueue.sync {
             try startSynchronously()
@@ -439,6 +450,24 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         }
         flushRemaining()
         clearCaptureState()
+    }
+
+    /// Re-points the running capture at another input device. Used when the
+    /// selected device keeps delivering digital silence (an idle remote or a
+    /// Continuity microphone): the recording session and its callbacks stay.
+    func switchInputDevice(to uid: String) {
+        configurationQueue.async { [weak self] in
+            guard let self else { return }
+            guard self.captureSession != nil else { return }
+            self.selectedDeviceUID = uid
+            self.stopSynchronously()
+            do {
+                try self.startSynchronously()
+                DebugFileLogger.log("audio input switched to uid=\(uid)")
+            } catch {
+                DebugFileLogger.log("audio input switch failed uid=\(uid) error=\(String(describing: error))")
+            }
+        }
     }
 
     private func stopSynchronously() {
@@ -612,6 +641,9 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         let audioBuffer = convertedBuffer.audioBufferList.pointee.mBuffers
         guard let mData = audioBuffer.mData else { return }
         let chunk = Data(bytes: mData, count: byteCount)
+        if !signalLock.withLock({ hasSeenNonZeroSample }), chunk.contains(where: { $0 != 0 }) {
+            signalLock.withLock { hasSeenNonZeroSample = true }
+        }
 
         bufferLock.lock()
         accumulatedAudio.append(chunk)

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Type4MeTransferCore
 
 /// Picks the small set of user vocabulary words the IntelliSense prompt may
@@ -9,6 +10,41 @@ enum VocabularyHintBuilder {
     static let maxHints = 30
     /// Snippet replacement targets always take the lead budget.
     static let maxSnippetHints = 15
+
+    private struct PreparedHotword: Sendable {
+        let word: String
+        let syllables: [Pinyin.Syllable]
+        let firstNearKey: String
+    }
+
+    private struct HotwordIndexCache: Sendable {
+        let source: [String]
+        let entries: [PreparedHotword]
+    }
+
+    private static let cacheLock = OSAllocatedUnfairLock<HotwordIndexCache?>(initialState: nil)
+
+    static func invalidateCache() {
+        cacheLock.withLock { $0 = nil }
+    }
+
+    private static func preparedHotwords(for hotwords: [String]) -> [PreparedHotword] {
+        if let cached = cacheLock.withLock({ $0 }), cached.source == hotwords {
+            return cached.entries
+        }
+        var entries: [PreparedHotword] = []
+        entries.reserveCapacity(hotwords.count)
+        for word in hotwords {
+            guard let syllables = Pinyin.triggerSyllables(word), syllables.count >= 2 else { continue }
+            entries.append(PreparedHotword(
+                word: word,
+                syllables: syllables,
+                firstNearKey: Pinyin.nearHomophoneKey(for: syllables[0])
+            ))
+        }
+        cacheLock.withLock { $0 = HotwordIndexCache(source: hotwords, entries: entries) }
+        return entries
+    }
 
     static func hints(for text: String) -> [String] {
         hints(for: text, snippets: SnippetStorage.load(), hotwords: HotwordStorage.loadEffective())
@@ -34,12 +70,32 @@ enum VocabularyHintBuilder {
         //    the words a homophone mistake could have produced.
         guard !text.isEmpty, result.count < maxHints else { return result }
         let transcription = Pinyin.Transcription.of(text)
+        var presentNearKeys = Set<String>()
+        for segment in transcription.segments {
+            guard case .syllables(let chars, let syllables) = segment else { continue }
+            if chars.count == syllables.count {
+                for (char, primary) in zip(chars, syllables) {
+                    for candidate in Pinyin.candidates(of: char, primary: primary) {
+                        presentNearKeys.insert(Pinyin.nearHomophoneKey(for: candidate))
+                    }
+                }
+            } else {
+                for char in chars {
+                    for candidate in Pinyin.candidates(of: char) {
+                        presentNearKeys.insert(Pinyin.nearHomophoneKey(for: candidate))
+                    }
+                }
+            }
+        }
+        guard !presentNearKeys.isEmpty else { return result }
+
+        let prepared = preparedHotwords(for: hotwords)
         let options = Pinyin.Options(precision: .near, wholeWord: false)
-        for word in hotwords {
+        for entry in prepared {
             guard result.count < maxHints else { break }
-            guard let syllables = Pinyin.triggerSyllables(word), syllables.count >= 2 else { continue }
-            guard transcription.matches(syllables, options: options) else { continue }
-            add(word)
+            guard presentNearKeys.contains(entry.firstNearKey) else { continue }
+            guard transcription.matches(entry.syllables, options: options) else { continue }
+            add(entry.word)
         }
         return result
     }

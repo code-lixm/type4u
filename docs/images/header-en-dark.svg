@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="Type4Me — Voice Input for macOS" lang="en">
-<title>Type4Me — Voice Input for macOS</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="Type4U — Voice Input for macOS" lang="en">
+<title>Type4U — Voice Input for macOS</title>
 <defs>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
@@ -151,6 +151,6 @@
 <g transform="translate(1058.2,479.0)" fill="none" stroke="#6BC47A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M 4.6 -2.2 A 5 5 0 0 0 -4.4 -2"/><path d="M -4.6 2.2 A 5 5 0 0 0 4.4 2"/><path d="M -4.6 -4.6 L -4.4 -2 L -1.8 -2.2"/><path d="M 4.6 4.6 L 4.4 2 L 1.8 2.2"/></g>
 <text x="1071.2" y="484.0" class="chip">⌥ 4</text>
 <line x1="64" y1="538" x2="640" y2="538" stroke="0.0" stroke-opacity="0.09"/>
-<text x="64" y="566" class="foot">github.com/joewongjc/type4me</text>
+<text x="64" y="566" class="foot">github.com/code-lixm/type4u</text>
 <text x="640" y="566" text-anchor="end" class="foot">Free · Open source · Your data stays local</text>
 </svg>

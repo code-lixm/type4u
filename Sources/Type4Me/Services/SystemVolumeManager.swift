@@ -20,7 +20,10 @@ enum SystemVolumeManager {
         defaults: .standard, audio: CoreAudioVolumeAdapter(),
         enqueue: { work in queue.async(execute: work) },
         schedule: { delay, work in queue.asyncAfter(deadline: .now() + delay, execute: work) },
-        log: { message in logger.info("\(message, privacy: .public)") }
+        log: { message in
+            logger.info("\(message, privacy: .public)")
+            DebugFileLogger.log("volume: \(message)")
+        }
     )
 
     static func configuredReductionPercent(defaults: UserDefaults = .standard) -> Int {

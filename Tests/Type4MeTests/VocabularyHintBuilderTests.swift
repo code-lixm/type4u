@@ -27,4 +27,26 @@ final class VocabularyHintBuilderTests: XCTestCase {
         XCTAssertLessThanOrEqual(hints.count, VocabularyHintBuilder.maxHints)
         XCTAssertEqual(hints.count, VocabularyHintBuilder.maxSnippetHints)
     }
+
+    func testHotwordIndexCacheSurvivesRepeatedCallsAndInvalidates() {
+        let hotwords = ["一秀", "完全无关的词"]
+        XCTAssertEqual(
+            VocabularyHintBuilder.hints(for: "一宿", snippets: [], hotwords: hotwords),
+            ["一秀"]
+        )
+        XCTAssertEqual(
+            VocabularyHintBuilder.hints(for: "一宿", snippets: [], hotwords: hotwords),
+            ["一秀"]
+        )
+        VocabularyHintBuilder.invalidateCache()
+        XCTAssertEqual(
+            VocabularyHintBuilder.hints(for: "一宿", snippets: [], hotwords: hotwords),
+            ["一秀"]
+        )
+        // A different hotword list must not reuse the previous index.
+        XCTAssertEqual(
+            VocabularyHintBuilder.hints(for: "一宿", snippets: [], hotwords: ["一修"]),
+            ["一修"]
+        )
+    }
 }

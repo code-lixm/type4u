@@ -1,17 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Menu bar status icon drawn from the Type4Me "4!" mark (`Assets/type4me-mark-mono.svg`).
-/// Idle is a template image tinted by the system; while recording the dot lights up red.
+/// Menu bar status icon drawn from the Type4U waveform mark (`Assets/type4me-mark-mono.svg`).
+/// Idle is a template image tinted by the system; while recording the mark turns red.
 @MainActor
 enum MenuBarIcon {
 
-    /// Status item image size in points; the mark is cropped horizontally to its ink.
-    private static let size = NSSize(width: 12, height: 18)
-    /// Side of the square SVG canvas, and the dot's geometry inside it.
-    private static let canvas: CGFloat = 256
-    private static let dotCenter = CGPoint(x: 128.9, y: 221.1)
-    private static let dotRadius: CGFloat = 25
+    /// Status item image size in points; the waveform mark is square.
+    private static let size = NSSize(width: 17, height: 17)
 
     private static let recordingRed = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -32,24 +28,12 @@ enum MenuBarIcon {
         return image
     }
 
-    /// Not a template, so the dot keeps its color; the glyph is tinted black or white at
-    /// draw time from the menu bar's own appearance, matching neighbouring template icons.
+    /// Not a template, so the mark keeps the recording color.
     private static let recordingImage: NSImage? = mark.map { mark in
         NSImage(size: size, flipped: true) { rect in
             drawMark(mark, in: rect)
-            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            (isDark ? NSColor.white : NSColor.black).set()
+            recordingRed.set()
             rect.fill(using: .sourceAtop)
-
-            let scale = rect.height / canvas
-            let originX = (rect.width - canvas * scale) / 2
-            let radius = (dotRadius + 2) * scale
-            let center = CGPoint(x: originX + dotCenter.x * scale, y: dotCenter.y * scale)
-            recordingRed.setFill()
-            NSBezierPath(ovalIn: NSRect(
-                x: center.x - radius, y: center.y - radius,
-                width: radius * 2, height: radius * 2
-            )).fill()
             return true
         }
     }
@@ -71,11 +55,11 @@ enum MenuBarIcon {
     static func label(isRecording: Bool) -> some View {
         if let image = isRecording ? recordingImage : idleImage {
             Image(nsImage: image)
-                .accessibilityLabel("Type4Me")
+                .accessibilityLabel("Type4U")
         } else {
             // Unbundled builds (plain `swift build`) have no Assets directory.
             Image(systemName: isRecording ? "mic.fill" : "mic")
-                .accessibilityLabel("Type4Me")
+                .accessibilityLabel("Type4U")
         }
     }
 }

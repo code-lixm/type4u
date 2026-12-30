@@ -1244,6 +1244,11 @@ final class PostInjectionLearningCoordinator: NSObject {
     }
 
     private func learn(_ candidate: CorrectionCandidate) {
+        HotwordMemoryStore.shared.recordCorrection(
+            wrong: candidate.wrongText,
+            correct: candidate.correctedText,
+            bundleIdentifier: candidate.bundleIdentifier
+        )
         do {
             try learningStore.learn(candidate)
             Task { await UserEditObservationMetrics.shared.record(.candidateAccepted) }

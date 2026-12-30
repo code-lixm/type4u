@@ -8,6 +8,8 @@ protocol AudioCapturing: AnyObject, Sendable {
     var onFirstSample: (@Sendable (ContinuousClock.Instant) -> Void)? { get set }
 
     var lastStartInfo: AudioCaptureStartInfo { get }
+    /// True once any non-zero sample has arrived since the last `start()`.
+    var hasReceivedSignal: Bool { get }
 
     func start() throws
     func stop()
@@ -15,12 +17,18 @@ protocol AudioCapturing: AnyObject, Sendable {
     func warmUp()
     func prepareIfEligible()
     func invalidatePrepared(reason: String)
+    /// Re-points a running capture at another input device without dropping
+    /// the recording session.
+    func switchInputDevice(to uid: String)
 }
 
 extension AudioCapturing {
     func warmUp() {}
     func prepareIfEligible() {}
     func invalidatePrepared(reason: String) {}
+    func switchInputDevice(to uid: String) {}
+    /// Test doubles deliver audio immediately, so they never look silent.
+    var hasReceivedSignal: Bool { true }
 }
 
 struct AudioCaptureStartInfo: Sendable {

@@ -449,16 +449,22 @@ actor RecognitionSession {
         #if DEBUG
         if recordedAudioForTesting != nil { return }
         #endif
-        let endpoint: String
+        if AppDataLocation.isRunningTests { return }
         #if HAS_CLOUD_SUBSCRIPTION
         if KeychainService.selectedASRProvider == .cloud {
-            endpoint = CloudConfig.apiEndpoint + "/health"
-        } else {
-            endpoint = currentASREndpoint()
+            guard let url = URL(string: CloudConfig.apiEndpoint + "/health") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "HEAD"
+            req.timeoutInterval = 5
+            _ = try? await URLSession.shared.data(for: req)
+            return
         }
-        #else
-        endpoint = currentASREndpoint()
         #endif
+        if KeychainService.selectedASRProvider == .volcano {
+            await VolcSessionPrewarmer.warmUp(bypassProxy: ProxyBypassMode.current.bypassASR)
+            return
+        }
+        let endpoint = currentASREndpoint()
         guard let url = URL(string: endpoint) else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "HEAD"
@@ -630,7 +636,9 @@ actor RecognitionSession {
         },
         currentTarget: @escaping @Sendable () -> TargetApplicationContext,
         capture: @escaping @Sendable (TargetApplicationContext, IntelliSenseSettings) async -> IntelliSenseContextSnapshot,
-        correctionDetectionEnabled: Bool? = nil
+        correctionDetectionEnabled: Bool? = nil,
+        startSpeculativeCaptureAtStop: Bool = false,
+        duringFinalWait: (@Sendable () async -> Void)? = nil
     ) async -> IntelliSenseOutputForTesting? {
         freezeIntelliSenseForTesting(snapshot: startingSnapshot, settings: settings)
         correctionDetectionEnabledForTesting = correctionDetectionEnabled ?? settings.correctionDetectionEnabled
@@ -660,7 +668,17 @@ actor RecognitionSession {
             capturesTextOutputForTesting = false
             correctionDetectionEnabledForTesting = nil
         }
-        await finishTextOutput(text, generation: sessionGeneration, stopStartedAt: .now, needsLLM: true)
+        let stopT0 = ContinuousClock.now
+        let speculativeTask = startSpeculativeCaptureAtStop ? startSpeculativeIntelliSenseCaptureIfNeeded() : nil
+        defer { speculativeTask?.cancel() }
+        if let duringFinalWait { await duringFinalWait() }
+        await finishTextOutput(
+            text,
+            generation: sessionGeneration,
+            stopStartedAt: stopT0,
+            needsLLM: true,
+            speculativeIntelliSenseTask: speculativeTask
+        )
         return capturedTextOutputForTesting
     }
 
@@ -787,6 +805,8 @@ actor RecognitionSession {
     /// Keep evidence of speech even if a provider later clears its partial text.
     /// Audio levels alone cannot distinguish speech from background noise.
     private var hasReceivedASRText = false
+    private var currentSessionRequestedAt: ContinuousClock.Instant?
+    private var currentSessionReadyAt: ContinuousClock.Instant?
     private var eventConsumptionTask: Task<Void, Never>?
     private var maxDurationTask: Task<Void, Never>?
     private var asrCleanupTask: Task<Void, Never>?
@@ -795,6 +815,7 @@ actor RecognitionSession {
     private var firstStreamingTextTimeoutTask: Task<Void, Never>?
     private var hasEmittedReadyForCurrentSession = false
     private var audioChunkContinuation: AsyncStream<Data>.Continuation?
+    private var activeVoiceprintGate: VoiceprintAudioGate?
     private var audioChunkSenderTask: Task<Void, Never>?
     /// Nil until the connection is up and audio starts going out.
     private var uploadFailureFlag: UploadFailureFlag?
@@ -1290,6 +1311,8 @@ actor RecognitionSession {
         let myGeneration = sessionGeneration
         state = .starting
         hasReceivedASRText = false
+        currentSessionRequestedAt = recordingRequestStartedAt
+        currentSessionReadyAt = nil
         asrStreamCompleted = false
 
         let frontmostApplication = NSWorkspace.shared.frontmostApplication
@@ -1429,6 +1452,7 @@ actor RecognitionSession {
                 }
             }
         }
+        scheduleSilentInputFallback(generation: myGeneration)
 
         await MainActor.run {
             CorrectionLearningCoordinator.shared.finalizeBeforeNextRecording()
@@ -1571,7 +1595,7 @@ actor RecognitionSession {
         // recording ask for the same.
         currentRequestOptions = ASRRequestOptions(
             enablePunc: true,
-            hotwords: HotwordStorage.loadEffective(),
+            hotwords: HotwordMemoryStore.shared.effectiveHotwords(for: targetBundleId),
             boostingTableID: ASRBiasSettingsStorage.boostingTableID(for: provider)
                 ?? (provider == .volcano ? nil : (HotwordTableRegistry.current(for: provider) == nil ? nil : HotwordTableStore.optionalTableID(for: provider))),
             bypassProxy: ProxyBypassMode.current.bypassASR
@@ -2130,6 +2154,8 @@ actor RecognitionSession {
         // Stop capture first so flushRemaining() can emit the tail audio chunk.
         audioEngine.stop()
         audioEngine.onAudioChunk = nil
+        let voiceprintGateForStop = activeVoiceprintGate
+        activeVoiceprintGate = nil
         let audioUploadDrained = await finishAudioChunkPipeline()
         DebugFileLogger.log("stop: audio stopped +\(ContinuousClock.now - stopT0)")
         guard sessionGeneration == myGeneration else {
@@ -2167,6 +2193,14 @@ actor RecognitionSession {
             return
         }
 
+        let speculativeIntelliSenseTask = startSpeculativeIntelliSenseCaptureIfNeeded()
+        defer { speculativeIntelliSenseTask?.cancel() }
+        let voiceprintVerifyTask: Task<VoiceprintVerificationOutcome, Never>? = voiceprintGateForStop.map { gate in
+            Task.detached(priority: .userInitiated) {
+                await gate.verifyRecordedSpeech()
+            }
+        }
+        defer { voiceprintVerifyTask?.cancel() }
         // Released before the connection was up: no audio has been sent, and the
         // clients return from endAudio without an error. The batch fallback below
         // recognizes the recording instead.
@@ -2476,6 +2510,33 @@ actor RecognitionSession {
         )
         currentConfig = nil
 
+        if let voiceprintVerifyTask {
+            let outcome = await voiceprintVerifyTask.value
+            if case .rejected(let similarity, let speechMs, let threshold) = outcome {
+                DebugFileLogger.log(
+                    String(
+                        format: "voiceprint: rejected utterance speechMs=%d similarity=%.3f threshold=%.2f, skipping output",
+                        speechMs, similarity, threshold
+                    )
+                )
+                if case .revise(let prepared) = recordingPurpose {
+                    await ReviseCoordinator.shared.cancel(transactionID: prepared.transactionID)
+                    cleanupSessionAfterRevise(myGeneration: myGeneration)
+                    return
+                }
+                onASREvent?(.processingResult(text: ""))
+                onASREvent?(.completed)
+                if sessionGeneration == myGeneration, state != .idle {
+                    state = .idle
+                    hasEmittedReadyForCurrentSession = false
+                    currentTranscript = .empty
+                    warmUpASRConnection()
+                }
+                resetSessionLLMState()
+                SystemVolumeManager.restore()
+                return
+            }
+        }
         // The final transcript is available after teardown and any batch fallback.
         let canFireLLMAtStop = providerIsStreaming && !refreshesIntelliSenseAtProcessing
         var finalLLMTask: Task<TimedLLMResult, Never>?
@@ -2536,7 +2597,8 @@ actor RecognitionSession {
 
         await finishTextOutput(effectiveText, generation: myGeneration, stopStartedAt: stopT0,
                                needsLLM: needsLLM, finalLLMTask: finalLLMTask, needsBatchFallback: needsBatchFallback,
-                               eventWithoutText: eventWithoutText)
+                               eventWithoutText: eventWithoutText,
+                               speculativeIntelliSenseTask: speculativeIntelliSenseTask)
     }
 
     /// Shared by finalized speech and typed input: prompt expansion, LLM, guarded output and history.
@@ -2547,11 +2609,17 @@ actor RecognitionSession {
         needsLLM initialNeedsLLM: Bool,
         finalLLMTask initialFinalLLMTask: Task<TimedLLMResult, Never>? = nil,
         needsBatchFallback: Bool = false,
-        eventWithoutText: RecognitionEvent? = .processingResult(text: "")
+        eventWithoutText: RecognitionEvent? = .processingResult(text: ""),
+        speculativeIntelliSenseTask: Task<SpeculativeIntelliSenseCapture, Never>? = nil
     ) async {
         var needsLLM = initialNeedsLLM
         var finalLLMTask = initialFinalLLMTask
         if !effectiveText.isEmpty {
+            let asrPhaseMs = Self.durationMs(ContinuousClock.now - stopT0)
+            var ctxWaitMs = 0
+            var snippetMs = 0
+            var promptBuildMs = 0
+            var llmWaitMs = 0
             let rawText = effectiveText
             var finalText = effectiveText
             var processedText: String? = nil
@@ -2565,6 +2633,20 @@ actor RecognitionSession {
                     asrDuration: asrDuration,
                     myGeneration: myGeneration
                 )
+                return
+            }
+
+            // A correction spoken through the dictation hotkey: when the
+            // utterance reads as an instruction for the text that was just
+            // injected, rewrite that text instead of inserting the instruction.
+            if case .input = recordingPurpose,
+               currentMode.executionKind == .recording,
+               !isManualInput,
+               !isAutomationTarget,
+               await routeDictationCorrectionIfNeeded(
+                   rawText: rawText,
+                   myGeneration: myGeneration
+               ) {
                 return
             }
 
@@ -2587,6 +2669,7 @@ actor RecognitionSession {
             // rewritten nothing downstream can tell a replacement from a misrecognition,
             // and re-running rules later would describe whatever rules exist by then.
             // Typed input skips the rules, which is itself a known fact: none fired.
+            let snippetT0 = ContinuousClock.now
             let snippetApplication = isManualInput
                 ? SnippetApplication(text: finalText, appliedRules: [])
                 : applyOutputSnippets(
@@ -2594,6 +2677,7 @@ actor RecognitionSession {
                     bundleId: refreshesIntelliSenseAtProcessing
                         ? intelliSenseTarget?.bundleIdentifier : targetBundleId
                 )
+            snippetMs += Self.durationMs(ContinuousClock.now - snippetT0)
             finalText = snippetApplication.text
             historySnippetApplication = snippetApplication
             var intelliSenseGuardInput = finalText
@@ -2629,17 +2713,39 @@ actor RecognitionSession {
                 DebugFileLogger.log("stop: awaiting final LLM result +\(ContinuousClock.now - stopT0)")
 
                 // Timeout: don't wait longer than the configured post-processing budget.
+                let finalLLMWaitT0 = ContinuousClock.now
                 let finalOutcome: TimedLLMResult = await awaitLLMResult(
                     from: finalTask,
                     timeout: llmPostProcessTimeoutDuration(),
                     label: "stop: final LLM"
                 )
+                llmWaitMs = Self.durationMs(ContinuousClock.now - finalLLMWaitT0)
                 historyLLMDurationSeconds = finalOutcome.durationSeconds
                 let finalResult = finalOutcome.text
 
                 if let result = finalResult, !result.isEmpty {
                     DebugFileLogger.log("stop: final LLM result received \(result.count) chars +\(ContinuousClock.now - stopT0)")
-                    let cleaned = result
+                    var cleaned = result
+                    if let envelope = SemanticRevisionEnvelope.parse(result) {
+                        DebugFileLogger.log("semantic revision: envelope action=\(envelope.action.rawValue) textLen=\(envelope.text.count)")
+                        let revisionEnabled = ReviseSettingsStore.shared.load().enabled && ReviseSettingsStore.isRuntimeEnabled
+                        switch revisionEnabled ? envelope.action : .dictate {
+                        case .dictate:
+                            cleaned = envelope.text
+                        case .revise:
+                            if await completeSemanticRevision(
+                                candidate: envelope.text,
+                                rawInstruction: rawText,
+                                myGeneration: myGeneration
+                            ) {
+                                return
+                            }
+                            cleaned = rawText
+                        case .undo:
+                            await performSemanticUndo(myGeneration: myGeneration)
+                            return
+                        }
+                    }
                     if currentMode.id == ProcessingMode.macActionId {
                         let action = await dispatchMacAction(llmReply: cleaned)
                         await completeMacAction(
@@ -2706,13 +2812,20 @@ actor RecognitionSession {
                 onASREvent?(.enterProcessing)
                 if let runtime = await resolveLLMRuntime() {
                     if refreshesIntelliSenseAtProcessing, !cancellationSkipsLLM {
-                        await refreshIntelliSenseProcessingContext(generation: myGeneration)
+                        let ctxWaitT0 = ContinuousClock.now
+                        await applyOrRefreshIntelliSenseProcessingContext(
+                            generation: myGeneration,
+                            speculativeTask: speculativeIntelliSenseTask
+                        )
+                        ctxWaitMs = Self.durationMs(ContinuousClock.now - ctxWaitT0)
                         guard sessionGeneration == myGeneration else { return }
                         // Recompute from the raw transcript for the final processing target.
                         // Replace the text and its provenance together, even when no rule fires.
+                        let resnippetT0 = ContinuousClock.now
                         let snippetApplication = applyOutputSnippets(
                             to: effectiveText, bundleId: intelliSenseTarget?.bundleIdentifier
                         )
+                        snippetMs += Self.durationMs(ContinuousClock.now - resnippetT0)
                         finalText = snippetApplication.text
                         historySnippetApplication = snippetApplication
                         intelliSenseGuardInput = finalText
@@ -2721,7 +2834,9 @@ actor RecognitionSession {
                     let llmConfig = runtime.config
                     DebugFileLogger.log("stop: sync LLM firing mode=\(currentMode.name) model=\(llmConfig.model) with \(finalText.count) chars")
                     let client = runtime.client
+                    let promptBuildT0 = ContinuousClock.now
                     let prompt = await promptForCurrentMode(text: finalText)
+                    promptBuildMs = Self.durationMs(ContinuousClock.now - promptBuildT0)
                     let inputBoundary = llmInputBoundaryForCurrentMode()
                     guard sessionGeneration == myGeneration else { return }
                     let textForLLM = finalText
@@ -2753,16 +2868,38 @@ actor RecognitionSession {
                             )
                         }
                     }
+                    let syncLLMWaitT0 = ContinuousClock.now
                     let llmOutcome: TimedLLMResult = await awaitLLMResult(
                         from: llmTask,
                         timeout: llmPostProcessTimeoutDuration(),
                         label: "stop: sync LLM"
                     )
+                    llmWaitMs = Self.durationMs(ContinuousClock.now - syncLLMWaitT0)
                     historyLLMDurationSeconds = llmOutcome.durationSeconds
                     let llmResult = llmOutcome.text
 
                     if let result = llmResult {
-                        let cleaned = result
+                        var cleaned = result
+                        if let envelope = SemanticRevisionEnvelope.parse(result) {
+                            DebugFileLogger.log("semantic revision: envelope action=\(envelope.action.rawValue) textLen=\(envelope.text.count)")
+                            let revisionEnabled = ReviseSettingsStore.shared.load().enabled && ReviseSettingsStore.isRuntimeEnabled
+                            switch revisionEnabled ? envelope.action : .dictate {
+                            case .dictate:
+                                cleaned = envelope.text
+                            case .revise:
+                                if await completeSemanticRevision(
+                                    candidate: envelope.text,
+                                    rawInstruction: rawText,
+                                    myGeneration: myGeneration
+                                ) {
+                                    return
+                                }
+                                cleaned = rawText
+                            case .undo:
+                                await performSemanticUndo(myGeneration: myGeneration)
+                                return
+                            }
+                        }
                         if currentMode.id == ProcessingMode.macActionId {
                             let action = await dispatchMacAction(llmReply: cleaned)
                             await completeMacAction(
@@ -2963,6 +3100,11 @@ actor RecognitionSession {
                 manualInput: isManualInput,
                 isAutomation: isAutomation
             )
+            let totalBeforeInjectMs = Self.durationMs(ContinuousClock.now - stopT0)
+            let preInjectSetupMs = max(0, totalBeforeInjectMs - asrPhaseMs - ctxWaitMs - snippetMs - promptBuildMs - llmWaitMs)
+            DebugFileLogger.log(
+                "latency stop-pipeline: asrFinal=\(asrPhaseMs)ms ctxWait=\(ctxWaitMs)ms snippet=\(snippetMs)ms promptBuild=\(promptBuildMs)ms llm=\(llmWaitMs)ms preInjectSetup=\(preInjectSetupMs)ms totalBeforeInject=\(totalBeforeInjectMs)ms"
+            )
             let injectLog = "stop: injecting method=clipboard len=\(finalText.count) +\(ContinuousClock.now - stopT0)"
             let injectionResult: TrackedInjectionResult = await withCheckedContinuation { continuation in
                 Task.detached {
@@ -3044,6 +3186,11 @@ actor RecognitionSession {
                 Task { await CloudQuotaManager.shared.refresh(force: true) }
             }
             #endif
+
+            // Strengthen remembered hotwords that showed up in this transcript.
+            if !wasCancelled {
+                HotwordMemoryStore.shared.recordUsage(in: finalText, bundleIdentifier: targetBundleId)
+            }
 
             // Save to history
             let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
@@ -3160,7 +3307,24 @@ actor RecognitionSession {
                 // app's target. Otherwise Revise reports a misleading focus error
                 // and risks carrying stale target identity across applications.
                 await ReviseCoordinator.shared.clearTarget()
-                DebugFileLogger.log("revise_target: cleared reason=untracked_injection")
+                if injectionResult.outcome == .inserted,
+                   let untrackedBundle = targetBundleId ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier {
+                    // The app inserted the text but exposes no AX value: keep
+                    // the text so a spoken correction can still reach it through
+                    // the clipboard path.
+                    let registered = await ReviseCoordinator.shared.registerUntrackedTarget(
+                        bundleIdentifier: untrackedBundle,
+                        injectedText: finalText,
+                        sourceRecordID: recordId
+                    )
+                    if registered {
+                        DebugFileLogger.log("revise_target: untracked injection registered bundle=\(untrackedBundle)")
+                    } else {
+                        DebugFileLogger.log("revise_target: untracked injection skipped reason=revise_disabled_or_excluded bundle=\(untrackedBundle)")
+                    }
+                } else {
+                    DebugFileLogger.log("revise_target: cleared reason=untracked_injection")
+                }
             }
             if !isManualInput { KeychainService.addASRUsage(seconds: duration) }
 
@@ -3483,7 +3647,15 @@ actor RecognitionSession {
                 || ASRRecognitionMode.isBatchRecordingPlaceholder(trimmedComposed)
             if !isPlaceholder {
                 if !trimmedDisplay.isEmpty || !trimmedComposed.isEmpty {
-                    hasReceivedASRText = true
+                    if !hasReceivedASRText {
+                        hasReceivedASRText = true
+                        let now = ContinuousClock.now
+                        let fromReq = currentSessionRequestedAt.map { Self.durationMs(now - $0) }
+                        let fromReady = currentSessionReadyAt.map { Self.durationMs(now - $0) }
+                        DebugFileLogger.log(
+                            "latency first-transcript: provider=\(activeProvider.rawValue) fromRequest=\(fromReq.map { "\($0)ms" } ?? "n/a") fromReady=\(fromReady.map { "\($0)ms" } ?? "n/a") chars=\(max(trimmedDisplay.count, trimmedComposed.count))"
+                        )
+                    }
                 }
                 if !trimmedDisplay.isEmpty {
                     speechDetected = true
@@ -3648,26 +3820,36 @@ actor RecognitionSession {
         let failureFlag = UploadFailureFlag()
         self.uploadFailureFlag = failureFlag
 
+        // Voiceprint filter: when enabled with an enrolled profile, speech
+        // segments from other speakers are dropped before reaching the ASR.
+        let voiceprintGate: VoiceprintAudioGate? = {
+            guard VoiceprintSettings.isEnabled(),
+                  let profile = VoiceprintStore.shared.currentProfile,
+                  !profile.isEmpty else { return nil }
+            DebugFileLogger.log("voiceprint: gate active samples=\(profile.embeddings.count)")
+            return VoiceprintAudioGate(profile: profile)
+        }()
+        activeVoiceprintGate = voiceprintGate
+
         audioChunkSenderTask = Task.detached {
             var chunkCount = 0
             var lastLogTime: ContinuousClock.Instant?
-            for await data in stream {
-                guard let client else { break }
+            @Sendable func send(_ chunk: Data) async -> Bool {
+                guard let client else { return false }
                 let t0 = ContinuousClock.now
                 do {
                     switch audioInput {
                     case .pcmData:
-                        try await client.sendAudio(data)
+                        try await client.sendAudio(chunk)
                     case .pcmBuffer:
-                        guard let buffer = AudioCaptureEngine.makePCMBuffer(from: data) else { continue }
+                        guard let buffer = AudioCaptureEngine.makePCMBuffer(from: chunk) else { return true }
                         try await client.sendAudioBuffer(buffer)
                     }
                 } catch {
                     DebugFileLogger.log("audio chunk send failed: \(error)")
                     failureFlag.failed = true
                     Task { await self.beginStreamRecovery(trigger: "audio chunk send failed: \(error)") }
-                    // If send fails, stop pumping — connection is dead.
-                    break
+                    return false
                 }
                 let elapsed = ContinuousClock.now - t0
                 chunkCount += 1
@@ -3675,9 +3857,18 @@ actor RecognitionSession {
                     || elapsed > .milliseconds(200)
                     || lastLogTime == nil
                 if shouldLog {
-                    DebugFileLogger.log("audio chunk #\(chunkCount) sent \(data.count)B in \(elapsed)")
+                    DebugFileLogger.log("audio chunk #\(chunkCount) sent \(chunk.count)B in \(elapsed)")
                     lastLogTime = ContinuousClock.now
                 }
+                return true
+            }
+            for await data in stream {
+                guard let client else { break }
+                // Voiceprint runs in zero-latency bypass mode: tap PCM for
+                // whole-utterance verification at stop, stream immediately to ASR.
+                voiceprintGate?.capture(data)
+                if !(await send(data)) { break }
+                if failureFlag.failed { break }
             }
         }
         return continuation
@@ -3703,13 +3894,19 @@ actor RecognitionSession {
         return drained
     }
 
+    private static func durationMs(_ duration: Duration) -> Int {
+        Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
+    }
+
     private func markReadyIfNeeded() {
         guard !hasEmittedReadyForCurrentSession else { return }
         hasEmittedReadyForCurrentSession = true
         recordingStartTime = Date()
+        let readyNow = ContinuousClock.now
+        currentSessionReadyAt = readyNow
         let gen = sessionGeneration
         DebugFileLogger.log("session emitting ready gen=\(gen)")
-        audioStartTimingTracker?.recordReady(at: .now)
+        audioStartTimingTracker?.recordReady(at: readyNow)
         onASREvent?(.sessionReady(generation: gen))
         logger.info("Recording started")
     }
@@ -3819,7 +4016,7 @@ actor RecognitionSession {
                 vocabularyHints: hints
             ))
             logIntelliSensePrompt(prompt, context: context.snapshot, hints: hints)
-            return prompt
+            return await promptWithSemanticRevisionSection(prompt)
         }
 
         let settings: IntelliSenseSettings
@@ -3873,7 +4070,23 @@ actor RecognitionSession {
             vocabularyHints: hints
         ))
         logIntelliSensePrompt(prompt, context: snapshot, hints: hints)
-        return prompt
+        return await promptWithSemanticRevisionSection(prompt)
+    }
+
+    /// Appends the single-call revision section when a just-injected text in
+    /// the same app can still be edited, so the model can answer "dictate" or
+    /// "revise" in this same request instead of a second classifier call.
+    private func promptWithSemanticRevisionSection(_ prompt: String) async -> String {
+        guard ReviseSettingsStore.shared.load().enabled,
+              ReviseSettingsStore.isRuntimeEnabled,
+              currentMode.id == ProcessingMode.intelliSenseId,
+              !isManualInput,
+              !isAutomationTarget,
+              !intelliSenseCrossModeFallback else { return prompt }
+        let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard let previous = await ReviseCoordinator.shared.lastInjectedText(forBundleIdentifier: bundle),
+              !previous.isEmpty, previous.count <= 400 else { return prompt }
+        return prompt + "\n\n" + SemanticRevisionEnvelope.promptSection(previousText: previous)
     }
 
     private func logIntelliSensePrompt(_ prompt: String, context: IntelliSenseContextSnapshot, hints: [String]) {
@@ -3908,6 +4121,71 @@ actor RecognitionSession {
         )
     }
 
+    private struct SpeculativeIntelliSenseCapture: Sendable {
+        let target: TargetApplicationContext
+        let snapshot: IntelliSenseContextSnapshot
+        let elapsed: Duration
+    }
+
+    private func startSpeculativeIntelliSenseCaptureIfNeeded() -> Task<SpeculativeIntelliSenseCapture, Never>? {
+        guard refreshesIntelliSenseAtProcessing,
+              !cancellationSkipsLLM,
+              let settings = intelliSenseSettings
+        else { return nil }
+        let target = currentIntelliSenseTarget()
+        let captureHook: (@Sendable (TargetApplicationContext, IntelliSenseSettings) async -> IntelliSenseContextSnapshot)?
+        #if DEBUG
+        captureHook = captureContextForTesting
+        #else
+        captureHook = nil
+        #endif
+        return Task {
+            let t0 = ContinuousClock.now
+            let snapshot: IntelliSenseContextSnapshot
+            if let captureHook {
+                snapshot = await captureHook(target, settings)
+            } else {
+                snapshot = await IntelliSenseContextCapturer.capture(target: target, settings: settings)
+            }
+            return SpeculativeIntelliSenseCapture(
+                target: target,
+                snapshot: snapshot,
+                elapsed: ContinuousClock.now - t0
+            )
+        }
+    }
+
+    private func applyOrRefreshIntelliSenseProcessingContext(
+        generation: UInt64,
+        speculativeTask: Task<SpeculativeIntelliSenseCapture, Never>?
+    ) async {
+        if let speculativeTask {
+            let waitT0 = ContinuousClock.now
+            let captured = await speculativeTask.value
+            let waitElapsed = ContinuousClock.now - waitT0
+            guard sessionGeneration == generation else { return }
+            let currentTarget = currentIntelliSenseTarget()
+            if currentTarget.processIdentifier == captured.target.processIdentifier
+                && currentTarget.bundleIdentifier == captured.target.bundleIdentifier {
+                intelliSenseContextTask?.cancel()
+                intelliSenseTarget = currentTarget
+                intelliSenseContextTask = Task { captured.snapshot }
+                intelliSenseRequestContext = nil
+                intelliSenseLastProcessingResult = nil
+                intelliSenseGuardRejected = false
+                let captureMs = Int(captured.elapsed.components.seconds * 1000 + captured.elapsed.components.attoseconds / 1_000_000_000_000_000)
+                let waitMs = Int(waitElapsed.components.seconds * 1000 + waitElapsed.components.attoseconds / 1_000_000_000_000_000)
+                DebugFileLogger.log(
+                    "intelli sense processing context reused speculative capture bundle=\(currentTarget.bundleIdentifier ?? "none") capture=\(captureMs)ms postFinalWait=\(waitMs)ms"
+                )
+                return
+            }
+            DebugFileLogger.log(
+                "intelli sense speculative capture target changed (\(captured.target.bundleIdentifier ?? "none") -> \(currentTarget.bundleIdentifier ?? "none")), refreshing"
+            )
+        }
+        await refreshIntelliSenseProcessingContext(generation: generation)
+    }
     private func refreshIntelliSenseProcessingContext(generation: UInt64) async {
         guard let settings = intelliSenseSettings else { return }
         var target = currentIntelliSenseTarget()
@@ -4729,6 +5007,608 @@ actor RecognitionSession {
 
     // MARK: - Revise Implementation
 
+
+    /// An input that is connected but not delivering sound (an idle remote, a
+    /// Continuity microphone) keeps being selected and records digital silence.
+    /// When the chosen device sends no signal shortly after capture starts, the
+    /// capture moves to the built-in microphone without dropping the recording.
+    private func scheduleSilentInputFallback(generation: UInt64) {
+        let active = AudioInputDevicePreferenceStore.activeCachedInputDevice()
+        guard let fallbackUID = SilentInputFallbackPolicy.fallbackUID(
+            active: active,
+            devices: AudioInputDeviceDiscovery.availableInputDevices()
+        ) else { return }
+        let deviceName = active?.name ?? "unknown"
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            await self?.handleSilentInputFallback(
+                generation: generation,
+                deviceName: deviceName,
+                fallbackUID: fallbackUID
+            )
+        }
+    }
+
+    private func handleSilentInputFallback(
+        generation: UInt64,
+        deviceName: String,
+        fallbackUID: String
+    ) {
+        guard sessionGeneration == generation,
+              state == .starting || state == .recording,
+              !audioEngine.hasReceivedSignal
+        else { return }
+        DebugFileLogger.log(
+            "audio input silent: device=\(deviceName) no signal in 600ms, switching to built-in mic"
+        )
+        audioEngine.switchInputDevice(to: fallbackUID)
+    }
+
+    /// Routes an utterance that reads as a correction instruction for the last
+    /// injected text into the revise pipeline. Returns true when the utterance
+    /// was consumed as a correction (applied, undone, or reported as a failure).
+    private func routeDictationCorrectionIfNeeded(
+        rawText: String,
+        myGeneration: UInt64
+    ) async -> Bool {
+        // Correction belongs to the revise feature: when the user turns it off,
+        // never rewrite or undo previously injected text.
+        guard ReviseSettingsStore.shared.load().enabled, ReviseSettingsStore.isRuntimeEnabled else {
+            return false
+        }
+        if ReviseUndoClassifier.isUndoInstruction(rawText),
+           await ReviseCoordinator.shared.hasUndoTicket() {
+            DebugFileLogger.log("dictation correction: undo instruction")
+            let undoResult = await ReviseCoordinator.shared.undo()
+            switch undoResult {
+            case .success(let restoredText):
+                if let sourceRecordID = await ReviseCoordinator.shared.lastTargetSourceRecordID(),
+                   let latestRevs = await historyStore.fetchRevisions(sourceRecordID: sourceRecordID).last {
+                    await historyStore.markRevisionUndone(id: latestRevs.id)
+                }
+                onASREvent?(.reviseUndone(text: restoredText))
+            case .failure(let failure):
+                onASREvent?(.reviseFailed(failure))
+            }
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return true
+        }
+
+        // IntelliSense handles spoken revision in its single semantic LLM call;
+        // avoid running a second competing regex router on the same utterance.
+        if currentMode.id == ProcessingMode.intelliSenseId {
+            return false
+        }
+        let frontmostBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let targetText = await ReviseCoordinator.shared.lastInjectedText(forBundleIdentifier: frontmostBundle)
+        guard let match = DictationCorrectionIntent.match(rawText, targetText: targetText) else {
+            if targetText == nil,
+               !(await ReviseCoordinator.shared.isReviseActive()),
+               let skipped = DictationCorrectionIntent.match(rawText, targetText: nil) {
+                DebugFileLogger.log(
+                    "dictation correction: skipped reason=revise_disabled pattern=\(skipped.patternID)"
+                )
+            }
+            return false
+        }
+        guard await ReviseCoordinator.shared.hasAvailableTarget() else {
+            if let untracked = await ReviseCoordinator.shared.untrackedTargetForFrontmostApp(
+                bundleIdentifier: frontmostBundle
+            ), !ClipboardDictationCorrection.isUnsafeForClipboardSelectAll(bundleIdentifier: untracked.bundleIdentifier) {
+                DebugFileLogger.log(
+                    "dictation correction: clipboard path pattern=\(match.patternID) category=\(match.category.rawValue)"
+                )
+                await completeClipboardCorrection(
+                    untracked: untracked,
+                    instruction: rawText,
+                    asrDuration: recordingStartTime.map { Date().timeIntervalSince($0) },
+                    myGeneration: myGeneration
+                )
+                return true
+            }
+            // Nothing tracked to correct: the utterance stays ordinary dictation.
+            return false
+        }
+
+        let asrDuration = recordingStartTime.map { Date().timeIntervalSince($0) }
+        switch await ReviseCoordinator.shared.prepareForRecording() {
+        case .success(let prepared):
+            DebugFileLogger.log(
+                "dictation correction: pattern=\(match.patternID) category=\(match.category.rawValue) targetLen=\(prepared.currentText.count) instructionLen=\(rawText.count)"
+            )
+            await completeRevise(
+                prepared: prepared,
+                rawInstruction: rawText,
+                asrDuration: asrDuration,
+                myGeneration: myGeneration
+            )
+            return true
+        case .failure(let failure):
+            switch failure {
+            case .controlChanged, .targetMissing, .targetAmbiguous, .targetChangedDuringProcessing:
+                if let fallback = await ReviseCoordinator.shared.fallbackUntrackedTarget(
+                    forBundleIdentifier: frontmostBundle
+                ), !ClipboardDictationCorrection.isUnsafeForClipboardSelectAll(bundleIdentifier: fallback.bundleIdentifier) {
+                    DebugFileLogger.log(
+                        "dictation correction: ax prepare failed=\(failure.rawValue), falling back to clipboard pattern=\(match.patternID)"
+                    )
+                    await completeClipboardCorrection(
+                        untracked: fallback,
+                        instruction: rawText,
+                        asrDuration: asrDuration,
+                        myGeneration: myGeneration
+                    )
+                    return true
+                }
+            default:
+                break
+            }
+            DebugFileLogger.log(
+                "dictation correction: pattern=\(match.patternID) prepare failed=\(failure.rawValue)"
+            )
+            onASREvent?(.reviseFailed(failure))
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return true
+        }
+    }
+    /// Correction for an injection Accessibility could not describe: the
+    /// focused control is read and rewritten through the clipboard, with the
+    /// same prompt and validation as the AX path.
+    private func completeClipboardCorrection(
+        untracked: UntrackedReviseTarget,
+        instruction: String,
+        asrDuration: Double?,
+        myGeneration: UInt64
+    ) async {
+        let trimmedInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedInstruction.isEmpty else {
+            onASREvent?(.reviseFailed(.instructionEmpty))
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return
+        }
+        if ReviseSensitiveTextScanner.containsSensitiveContent(untracked.injectedText)
+            || ReviseSensitiveTextScanner.containsSensitiveContent(trimmedInstruction) {
+            onASREvent?(.reviseFailed(.sensitive))
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return
+        }
+        guard let runtime = await resolveLLMRuntime() else {
+            onASREvent?(.reviseFailed(.llmUnavailable))
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return
+        }
+
+        onASREvent?(.reviseProcessing)
+        guard let selection = ClipboardDictationCorrection.readSelection() else {
+            DebugFileLogger.log("dictation correction: clipboard read failed")
+            onASREvent?(.reviseFailed(.targetMissing))
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return
+        }
+        guard let range = ClipboardDictationCorrection.locate(
+            injectedText: untracked.injectedText,
+            in: selection.text
+        ) else {
+            selection.snapshot.restore(to: .general, expectedChangeCount: selection.copiedChangeCount)
+            DebugFileLogger.log("dictation correction: dictated text not found in clipboard selection")
+            onASREvent?(.reviseFailed(.targetMissing))
+            cleanupSessionAfterRevise(myGeneration: myGeneration)
+            return
+        }
+
+        let request = ReviseRequest(
+            targetText: untracked.injectedText,
+            instruction: trimmedInstruction,
+            controlKind: .multiLine,
+            sourceLanguage: ReviseLanguageProfile.detect(in: untracked.injectedText),
+            sourceModeKind: .direct
+        )
+        let userPrompt = RevisePromptBuilder.buildUserPrompt(request: request)
+        let systemPrompt = RevisePromptBuilder.systemPrompt
+        let llmStart = Date()
+        do {
+            let rawModelResponse = try await runtime.client.process(
+                text: userPrompt,
+                prompt: systemPrompt,
+                config: runtime.config,
+                inputBoundary: .inline,
+                invocationContext: LLMInvocationContext(featureSource: .voiceRevise)
+            )
+            let llmDuration = max(0, Date().timeIntervalSince(llmStart))
+            guard sessionGeneration == myGeneration else {
+                selection.snapshot.restore(to: .general, expectedChangeCount: selection.copiedChangeCount)
+                return
+            }
+            let validation = ReviseOutputValidator.validate(
+                request: request,
+                rawModelResponse: rawModelResponse,
+                candidateTransform: { TextOutputFormatter.format($0) }
+            )
+            guard case .accept = validation.decision, let candidate = validation.candidateText else {
+                selection.snapshot.restore(to: .general, expectedChangeCount: selection.copiedChangeCount)
+                DebugFileLogger.log("dictation correction: clipboard validation rejected")
+                onASREvent?(.reviseFailed(.validationRejected))
+                cleanupSessionAfterRevise(myGeneration: myGeneration)
+                return
+            }
+            let newFullText = (selection.text as NSString).replacingCharacters(in: range, with: candidate)
+            guard ClipboardDictationCorrection.replaceAll(with: newFullText, selection: selection) else {
+                onASREvent?(.reviseFailed(.replacementFailed))
+                cleanupSessionAfterRevise(myGeneration: myGeneration)
+                return
+            }
+            let revisionID = UUID().uuidString
+            let traceJSON = (try? JSONEncoder().encode(validation.trace)).flatMap { String(data: $0, encoding: .utf8) }
+            await historyStore.insertRevision(RecognitionRevisionRecord(
+                id: revisionID,
+                sourceRecordID: untracked.sourceRecordID,
+                instructionText: trimmedInstruction,
+                beforeText: untracked.injectedText,
+                afterText: candidate,
+                intent: validation.trace.intent ?? .rewrite,
+                scopeKind: validation.trace.scopeKind ?? .whole,
+                status: "applied",
+                asrProvider: activeProvider.displayName,
+                asrModel: currentASRModelLabel(for: activeProvider),
+                llmProvider: runtime.providerID,
+                llmModel: runtime.config.model,
+                asrDurationSeconds: asrDuration,
+                llmDurationSeconds: llmDuration,
+                validationTraceJSON: traceJSON
+            ))
+            recordCorrectionInHotwordMemory(
+                before: untracked.injectedText,
+                after: candidate,
+                bundleIdentifier: untracked.bundleIdentifier
+            )
+            await ReviseCoordinator.shared.registerUntrackedTarget(
+                bundleIdentifier: untracked.bundleIdentifier,
+                injectedText: candidate,
+                sourceRecordID: untracked.sourceRecordID
+            )
+            DebugFileLogger.log("dictation correction: clipboard applied chars=\(candidate.count)")
+            onASREvent?(.reviseCompleted(
+                text: candidate,
+                message: L("已改好", "Revised"),
+                undoTicketID: nil
+            ))
+        } catch {
+            selection.snapshot.restore(to: .general, expectedChangeCount: selection.copiedChangeCount)
+            DebugFileLogger.log("dictation correction: clipboard LLM failed")
+            onASREvent?(.reviseFailed(.providerFailure))
+        }
+        cleanupSessionAfterRevise(myGeneration: myGeneration)
+    }
+
+    /// Feeds word-level replacements from spoken corrections into the decaying
+    /// hotword memory, scoped to the app where the correction happened.
+    private func recordCorrectionInHotwordMemory(
+        before: String,
+        after: String,
+        bundleIdentifier: String?
+    ) {
+        guard case .success(let diff) = ReviseDiffCalculator.computeDiff(target: before, result: after) else {
+            return
+        }
+        for hunk in diff.hunks {
+            let wrong = hunk.removedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let correct = hunk.insertedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !wrong.isEmpty, !correct.isEmpty,
+                  wrong.caseInsensitiveCompare(correct) != .orderedSame,
+                  correct.count <= 24 else { continue }
+            HotwordMemoryStore.shared.recordCorrection(
+                wrong: wrong,
+                correct: correct,
+                bundleIdentifier: bundleIdentifier
+            )
+        }
+    }
+
+    /// Applies a revision that arrived inside the single IntelliSense LLM call
+    /// (`{"action":"revise","text":...}`), validated by `ReviseOutputValidator`.
+    /// Returns true when the revision was committed; returns false so the caller
+    /// can safely fall back to injecting the user's utterance as normal dictation.
+    private func completeSemanticRevision(
+        candidate: String,
+        rawInstruction: String,
+        myGeneration: UInt64
+    ) async -> Bool {
+        let trimmedCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedCandidate.isEmpty else {
+            DebugFileLogger.log("semantic revision: empty candidate, falling back to dictation")
+            return false
+        }
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let isTerminalApp = ClipboardDictationCorrection.isUnsafeForClipboardSelectAll(bundleIdentifier: frontmost)
+        let asrDuration = recordingStartTime.map { Date().timeIntervalSince($0) }
+        DebugFileLogger.log(
+            "semantic revision: candidateLen=\(trimmedCandidate.count) instructionLen=\(rawInstruction.count) terminal=\(isTerminalApp)"
+        )
+
+        func validateCandidate(targetText: String, controlKind: ReviseControlKind, sourceModeKind: ReviseSourceModeKind) -> String? {
+            let request = ReviseRequest(
+                targetText: targetText,
+                instruction: rawInstruction.trimmingCharacters(in: .whitespacesAndNewlines),
+                controlKind: controlKind,
+                sourceLanguage: ReviseLanguageProfile.detect(in: targetText),
+                sourceModeKind: sourceModeKind
+            )
+            let validation = ReviseOutputValidator.validateSemanticCandidate(
+                request: request,
+                candidate: trimmedCandidate,
+                candidateTransform: { TextOutputFormatter.format($0) }
+            )
+            switch validation.decision {
+            case .accept:
+                return validation.candidateText
+            case .reject(let rejection):
+                DebugFileLogger.log("semantic revision: ReviseOutputValidator rejected reason=\(rejection.rawValue), falling back to dictation")
+                return nil
+            }
+        }
+
+        if await ReviseCoordinator.shared.hasAvailableTarget() {
+            switch await ReviseCoordinator.shared.prepareForRecording() {
+            case .success(let prepared):
+                guard let validated = validateCandidate(
+                    targetText: prepared.currentText,
+                    controlKind: prepared.controlKind,
+                    sourceModeKind: prepared.sourceModeKind
+                ) else {
+                    await ReviseCoordinator.shared.cancel(transactionID: prepared.transactionID)
+                    return false
+                }
+                // PTY terminals reject AX value writes with verificationMismatch
+                // and must never receive Cmd+A. Replace only the changed suffix
+                // via Backspace + Cmd+V directly.
+                if isTerminalApp, let bundle = frontmost {
+                    await ReviseCoordinator.shared.cancel(transactionID: prepared.transactionID)
+                    await ReviseCoordinator.shared.clearTarget()
+                    return await completeTerminalBackspaceRevision(
+                        bundleIdentifier: bundle,
+                        sourceRecordID: prepared.sourceRecordID,
+                        beforeText: prepared.currentText,
+                        candidate: validated,
+                        instruction: rawInstruction,
+                        myGeneration: myGeneration,
+                        asrDuration: asrDuration
+                    )
+                }
+                let revisionID = UUID().uuidString
+                let commitResult = await ReviseCoordinator.shared.commit(
+                    transactionID: prepared.transactionID,
+                    candidate: validated,
+                    revisionID: revisionID
+                )
+                switch commitResult {
+                case .success(let success):
+                    await historyStore.insertRevision(RecognitionRevisionRecord(
+                        id: revisionID,
+                        sourceRecordID: prepared.sourceRecordID,
+                        instructionText: rawInstruction,
+                        beforeText: prepared.currentText,
+                        afterText: validated,
+                        intent: .replace,
+                        scopeKind: .whole,
+                        status: "applied",
+                        asrProvider: activeProvider.displayName,
+                        asrModel: currentASRModelLabel(for: activeProvider),
+                        llmProvider: "semantic",
+                        llmModel: "in-line",
+                        asrDurationSeconds: asrDuration
+                    ))
+                    recordCorrectionInHotwordMemory(
+                        before: prepared.currentText,
+                        after: validated,
+                        bundleIdentifier: success.trackingContext?.bundleIdentifier ?? targetBundleId
+                    )
+                    let undoTicketID = await ReviseCoordinator.shared.getLatestUndoTicketID()
+                    onASREvent?(.reviseCompleted(
+                        text: validated,
+                        message: L("已改好", "Revised"),
+                        undoTicketID: undoTicketID
+                    ))
+                    cleanupSessionAfterRevise(myGeneration: myGeneration)
+                    return true
+                case .failure(let err):
+                    DebugFileLogger.log("semantic revision: commit failed=\(err), falling back to dictation")
+                    return false
+                }
+            case .failure(let failure):
+                if let untracked = await ReviseCoordinator.shared.fallbackUntrackedTarget(
+                    forBundleIdentifier: frontmost
+                ),
+                   let validated = validateCandidate(
+                    targetText: untracked.injectedText,
+                    controlKind: .multiLine,
+                    sourceModeKind: .direct
+                   ) {
+                    if ClipboardDictationCorrection.isUnsafeForClipboardSelectAll(bundleIdentifier: untracked.bundleIdentifier) {
+                        return await completeTerminalBackspaceRevision(
+                            bundleIdentifier: untracked.bundleIdentifier,
+                            sourceRecordID: untracked.sourceRecordID,
+                            beforeText: untracked.injectedText,
+                            candidate: validated,
+                            instruction: rawInstruction,
+                            myGeneration: myGeneration,
+                            asrDuration: asrDuration
+                        )
+                    }
+                    return await completeClipboardRevisionCandidate(
+                        untracked: untracked,
+                        candidate: validated,
+                        instruction: rawInstruction,
+                        myGeneration: myGeneration,
+                        asrDuration: asrDuration
+                    )
+                }
+                DebugFileLogger.log("semantic revision: prepare failed=\(failure.rawValue), falling back to dictation")
+                return false
+            }
+        } else if let untracked = await ReviseCoordinator.shared.untrackedTargetForFrontmostApp(
+            bundleIdentifier: frontmost
+        ) {
+            guard let validated = validateCandidate(
+                targetText: untracked.injectedText,
+                controlKind: .multiLine,
+                sourceModeKind: .direct
+            ) else {
+                return false
+            }
+            if ClipboardDictationCorrection.isUnsafeForClipboardSelectAll(bundleIdentifier: untracked.bundleIdentifier) {
+                return await completeTerminalBackspaceRevision(
+                    bundleIdentifier: untracked.bundleIdentifier,
+                    sourceRecordID: untracked.sourceRecordID,
+                    beforeText: untracked.injectedText,
+                    candidate: validated,
+                    instruction: rawInstruction,
+                    myGeneration: myGeneration,
+                    asrDuration: asrDuration
+                )
+            }
+            return await completeClipboardRevisionCandidate(
+                untracked: untracked,
+                candidate: validated,
+                instruction: rawInstruction,
+                myGeneration: myGeneration,
+                asrDuration: asrDuration
+            )
+        } else {
+            DebugFileLogger.log("semantic revision: no target available, falling back to dictation")
+            return false
+        }
+    }
+
+    /// Rewrites just-injected single-line text in terminal emulators via
+    /// minimal Backspace + Cmd+V suffix replacement (never sends Cmd+A).
+    private func completeTerminalBackspaceRevision(
+        bundleIdentifier: String,
+        sourceRecordID: String,
+        beforeText: String,
+        candidate: String,
+        instruction: String,
+        myGeneration: UInt64,
+        asrDuration: Double?
+    ) async -> Bool {
+        guard ClipboardDictationCorrection.replaceViaBackspace(
+            previousText: beforeText,
+            newText: candidate
+        ) else {
+            DebugFileLogger.log("semantic revision: terminal backspace replace skipped/failed, falling back to dictation")
+            return false
+        }
+        let revisionID = UUID().uuidString
+        await historyStore.insertRevision(RecognitionRevisionRecord(
+            id: revisionID,
+            sourceRecordID: sourceRecordID,
+            instructionText: instruction,
+            beforeText: beforeText,
+            afterText: candidate,
+            intent: .replace,
+            scopeKind: .whole,
+            status: "applied",
+            asrProvider: activeProvider.displayName,
+            asrModel: currentASRModelLabel(for: activeProvider),
+            llmProvider: "semantic",
+            llmModel: "in-line",
+            asrDurationSeconds: asrDuration
+        ))
+        recordCorrectionInHotwordMemory(
+            before: beforeText,
+            after: candidate,
+            bundleIdentifier: bundleIdentifier
+        )
+        await ReviseCoordinator.shared.registerUntrackedTarget(
+            bundleIdentifier: bundleIdentifier,
+            injectedText: candidate,
+            sourceRecordID: sourceRecordID
+        )
+        DebugFileLogger.log("semantic revision: terminal backspace applied chars=\(candidate.count) bundle=\(bundleIdentifier)")
+        onASREvent?(.reviseCompleted(
+            text: candidate,
+            message: L("已改好", "Revised"),
+            undoTicketID: nil
+        ))
+        cleanupSessionAfterRevise(myGeneration: myGeneration)
+        return true
+    }
+
+    private func completeClipboardRevisionCandidate(
+        untracked: UntrackedReviseTarget,
+        candidate: String,
+        instruction: String,
+        myGeneration: UInt64,
+        asrDuration: Double?
+    ) async -> Bool {
+        guard !ClipboardDictationCorrection.isUnsafeForClipboardSelectAll(bundleIdentifier: untracked.bundleIdentifier) else {
+            DebugFileLogger.log("semantic revision: blocked clipboard select-all for unsafe app=\(untracked.bundleIdentifier)")
+            return false
+        }
+        guard let selection = ClipboardDictationCorrection.readSelection(),
+              let range = ClipboardDictationCorrection.locate(
+                  injectedText: untracked.injectedText,
+                  in: selection.text
+              ) else {
+            DebugFileLogger.log("semantic revision: clipboard read/locate failed, falling back to dictation")
+            return false
+        }
+        let newFullText = (selection.text as NSString).replacingCharacters(in: range, with: candidate)
+        guard ClipboardDictationCorrection.replaceAll(with: newFullText, selection: selection) else {
+            DebugFileLogger.log("semantic revision: clipboard replace failed, falling back to dictation")
+            return false
+        }
+        let revisionID = UUID().uuidString
+        await historyStore.insertRevision(RecognitionRevisionRecord(
+            id: revisionID,
+            sourceRecordID: untracked.sourceRecordID,
+            instructionText: instruction,
+            beforeText: untracked.injectedText,
+            afterText: candidate,
+            intent: .replace,
+            scopeKind: .whole,
+            status: "applied",
+            asrProvider: activeProvider.displayName,
+            asrModel: currentASRModelLabel(for: activeProvider),
+            llmProvider: "semantic",
+            llmModel: "in-line",
+            asrDurationSeconds: asrDuration
+        ))
+        recordCorrectionInHotwordMemory(
+            before: untracked.injectedText,
+            after: candidate,
+            bundleIdentifier: untracked.bundleIdentifier
+        )
+        await ReviseCoordinator.shared.registerUntrackedTarget(
+            bundleIdentifier: untracked.bundleIdentifier,
+            injectedText: candidate,
+            sourceRecordID: untracked.sourceRecordID
+        )
+        DebugFileLogger.log("semantic revision: clipboard applied chars=\(candidate.count)")
+        onASREvent?(.reviseCompleted(
+            text: candidate,
+            message: L("已改好", "Revised"),
+            undoTicketID: nil
+        ))
+        cleanupSessionAfterRevise(myGeneration: myGeneration)
+        return true
+    }
+
+    private func performSemanticUndo(myGeneration: UInt64) async {
+        let undoResult = await ReviseCoordinator.shared.undo()
+        switch undoResult {
+        case .success(let restoredText):
+            if let sourceRecordID = await ReviseCoordinator.shared.lastTargetSourceRecordID(),
+               let latest = await historyStore.fetchRevisions(sourceRecordID: sourceRecordID).last {
+                await historyStore.markRevisionUndone(id: latest.id)
+            }
+            onASREvent?(.reviseUndone(text: restoredText))
+        case .failure(let failure):
+            DebugFileLogger.log("semantic revision: undo failed=\(failure.rawValue)")
+            onASREvent?(.reviseFailed(failure))
+        }
+        cleanupSessionAfterRevise(myGeneration: myGeneration)
+    }
+
     private func completeRevise(
         prepared: RevisePreparedTarget,
         rawInstruction: String,
@@ -4868,6 +5748,11 @@ actor RecognitionSession {
                         validationTraceJSON: traceJSON
                     )
                     await historyStore.insertRevision(revRecord)
+                    recordCorrectionInHotwordMemory(
+                        before: prepared.currentText,
+                        after: candidate,
+                        bundleIdentifier: success.trackingContext?.bundleIdentifier ?? targetBundleId
+                    )
 
                     if let resumePlan = prepared.learningResumePlan,
                        resumePlan.shouldResume,
@@ -4993,6 +5878,7 @@ actor RecognitionSession {
         do {
             try audioEngine.start()
             DebugFileLogger.log("pre-roll capture started gen=\(sessionGeneration)")
+            warmUpASRConnection()
         } catch {
             _ = preRoll.cancel()
             audioEngine.onAudioChunk = nil
@@ -5016,6 +5902,17 @@ actor RecognitionSession {
 
     /// Bluetooth routes switch profile on capture start, so pre-roll stays off
     /// for them; built-in and wired devices buffer freely.
+    static func isPreRollEligible(
+        category: AudioInputDeviceCategory,
+        isAggregate: Bool,
+        aggregateContainsBluetooth: () -> Bool
+    ) -> Bool {
+        AudioCapturePreparationPolicy.allowsPreparedSession(
+            for: category,
+            isAggregateWithBluetooth: isAggregate && aggregateContainsBluetooth()
+        )
+    }
+
     static func isPreRollEligible() -> Bool {
         let resolution = AudioInputDevicePreferenceStore.cachedCaptureResolution()
         let device: AVCaptureDevice?
@@ -5026,9 +5923,12 @@ actor RecognitionSession {
             device = AVCaptureDevice.default(for: .audio)
         }
         guard let device else { return false }
-        if AudioInputDeviceDiscovery.category(for: device) == .bluetooth { return false }
-        if AudioInputDeviceDiscovery.aggregateContainsBluetooth(uid: device.uniqueID) { return false }
-        return true
+        let uid = device.uniqueID
+        return isPreRollEligible(
+            category: AudioInputDeviceDiscovery.category(for: device),
+            isAggregate: AudioInputDeviceDiscovery.isAggregateDevice(uid: uid),
+            aggregateContainsBluetooth: { AudioInputDeviceDiscovery.aggregateContainsBluetooth(uid: uid) }
+        )
     }
 
     func handleInputDeviceChange() {

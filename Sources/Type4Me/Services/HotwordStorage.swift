@@ -120,6 +120,7 @@ enum HotwordStorage {
         cachedBuiltin = nil
         cachedUser = nil
         cacheLock.unlock()
+        VocabularyHintBuilder.invalidateCache()
     }
 
     static func save(_ words: [String]) {
@@ -133,6 +134,7 @@ enum HotwordStorage {
         cacheLock.lock()
         cachedUser = nil
         cacheLock.unlock()
+        VocabularyHintBuilder.invalidateCache()
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
         SenseVoiceServerManager.syncHotwordsAndRestart()
         // Sync to Volcengine cloud table if configured
@@ -155,6 +157,7 @@ enum HotwordStorage {
         cacheLock.lock()
         cachedBuiltin = nil
         cacheLock.unlock()
+        VocabularyHintBuilder.invalidateCache()
         SenseVoiceServerManager.syncHotwordsAndRestart()
     }
 

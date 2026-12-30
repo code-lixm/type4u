@@ -158,6 +158,88 @@ struct VolcTranscriptAccumulator {
     }
 }
 
+/// Holds at most one pre-warmed `URLSession` for the next Volcano dictation.
+/// Each session is handed off at most once so `VolcASRClient.disconnect()` can
+/// still `invalidateAndCancel()` it and release CFNetwork WebSocket state.
+enum VolcSessionPrewarmer {
+    private struct Entry: Sendable {
+        let session: URLSession
+        let bypassProxy: Bool
+        let warmedAt: ContinuousClock.Instant
+    }
+
+    static let maxIdleAge: Duration = .seconds(45)
+    private static let lock = OSAllocatedUnfairLock<Entry?>(initialState: nil)
+
+    static func acquireSession(
+        options: ASRRequestOptions,
+        now: ContinuousClock.Instant = .now,
+        allowCustomPrewarmed: Bool = false
+    ) -> (session: URLSession, prewarmed: Bool) {
+        if options.customURLSessionConfiguration != nil, !allowCustomPrewarmed {
+            return (URLSession(configuration: options.urlSessionConfiguration), false)
+        }
+        var staleSession: URLSession?
+        let reusable: URLSession? = lock.withLock { entry in
+            guard let existing = entry else { return nil }
+            entry = nil
+            if existing.bypassProxy == options.bypassProxy,
+               now - existing.warmedAt <= maxIdleAge {
+                return existing.session
+            }
+            staleSession = existing.session
+            return nil
+        }
+        staleSession?.invalidateAndCancel()
+        if let reusable {
+            return (reusable, true)
+        }
+        return (URLSession(configuration: options.urlSessionConfiguration), false)
+    }
+
+    static func warmUp(
+        bypassProxy: Bool = ProxyBypassMode.current.bypassASR,
+        endpoint: URL = URL(string: "https://openspeech.bytedance.com")!,
+        customConfiguration: URLSessionConfiguration? = nil,
+        now: ContinuousClock.Instant = .now
+    ) async {
+        let hasFreshSession = customConfiguration == nil && lock.withLock { entry in
+            guard let existing = entry else { return false }
+            return existing.bypassProxy == bypassProxy && (now - existing.warmedAt <= maxIdleAge)
+        }
+        guard !hasFreshSession else { return }
+
+        var options = ASRRequestOptions(bypassProxy: bypassProxy)
+        options.customURLSessionConfiguration = customConfiguration
+        let session = URLSession(configuration: options.urlSessionConfiguration)
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "HEAD"
+        req.timeoutInterval = 5
+        do {
+            _ = try await session.data(for: req)
+        } catch {
+            session.invalidateAndCancel()
+            return
+        }
+
+        let warmTimestamp = customConfiguration == nil ? ContinuousClock.now : now
+        let displaced: URLSession? = lock.withLock { entry in
+            let old = entry?.session
+            entry = Entry(session: session, bypassProxy: bypassProxy, warmedAt: warmTimestamp)
+            return old
+        }
+        displaced?.invalidateAndCancel()
+    }
+
+    static func invalidateAll() {
+        let old = lock.withLock { entry -> URLSession? in
+            let s = entry?.session
+            entry = nil
+            return s
+        }
+        old?.invalidateAndCancel()
+    }
+}
 actor VolcASRClient: SpeechRecognizer {
 
     private static let endpoint =
@@ -255,7 +337,8 @@ actor VolcASRClient: SpeechRecognizer {
         let message = VolcProtocol.encodeFullClientRequest(payload: payload)
         DebugFileLogger.log("volc first request json=\(payload.count) sent=\(message.count) bytes")
 
-        let session = URLSession(configuration: options.urlSessionConfiguration)
+        let connectStart = ContinuousClock.now
+        let (session, prewarmed) = VolcSessionPrewarmer.acquireSession(options: options)
         let task = session.webSocketTask(with: request)
         task.resume()
 
@@ -290,6 +373,9 @@ actor VolcASRClient: SpeechRecognizer {
         self.session = session
         self.webSocketTask = task
 
+        let handshakeElapsed = ContinuousClock.now - connectStart
+        let handshakeMs = Int(handshakeElapsed.components.seconds * 1000 + handshakeElapsed.components.attoseconds / 1_000_000_000_000_000)
+        DebugFileLogger.log("volc connect handshake=\(handshakeMs)ms prewarmed=\(prewarmed)")
         NSLog("[ASR] full_client_request sent OK")
 
         // Start receive loop

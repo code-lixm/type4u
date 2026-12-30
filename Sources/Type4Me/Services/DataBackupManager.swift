@@ -23,6 +23,7 @@ enum DataBackupManager {
         "builtin-snippets.json",
         "hotwords.json",
         "builtin-hotwords.json",
+        "hotword-memory.json",
         "hotwords.txt",
         "credentials.json",
         "intelli-sense-settings.json",

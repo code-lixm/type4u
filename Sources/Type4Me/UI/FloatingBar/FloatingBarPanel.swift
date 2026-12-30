@@ -329,11 +329,16 @@ final class FloatingBarController {
             return
         }
 
-        // 3. Fresh reveal from completely hidden:
-        // Must orderFrontRegardless so the window is on screen before fading in!
-        panel.alphaValue = 0
+        // 3. Fresh reveal from completely hidden: the bar grows out of the
+        // point it occupies (its own center) while fading in, mirroring the
+        // exit collapse. The window itself stays opaque; the content layer
+        // carries both scale and opacity.
+        panel.alphaValue = 1
         panel.orderFrontRegardless()
-        fader.fade(panel, to: 1, duration: TF.Motion.panelDuration, timing: .easeOut)
+        if !runEnterExpand() {
+            panel.alphaValue = 0
+            fader.fade(panel, to: 1, duration: TF.Motion.panelDuration, timing: .easeOut)
+        }
     }
 
     func hide(style: FloatingBarHideStyle = .standard) {
@@ -386,6 +391,7 @@ final class FloatingBarController {
         // Clear the collapse only once the window is off screen, so the
         // content never flashes back at full size before disappearing.
         panel.contentView?.layer?.removeAnimation(forKey: Self.exitCollapseKey)
+        panel.contentView?.layer?.removeAnimation(forKey: Self.enterExpandKey)
         anchorDisplayID = nil
         chrome.setExitSnapshot(nil)
     }
@@ -394,6 +400,41 @@ final class FloatingBarController {
 
     private static let exitCollapseKey = "type4me.exitCollapse"
     private static let exitRestoreKey = "type4me.exitRestore"
+    private static let enterExpandKey = "type4me.enterExpand"
+
+    /// Grows the bar out of its own center while fading in. Mirrors the exit
+    /// collapse; the layer animation keeps running while the main thread is
+    /// busy starting the session.
+    private func runEnterExpand() -> Bool {
+        guard let view = panel.contentView else { return false }
+        view.wantsLayer = true
+        guard let layer = view.layer else { return false }
+        if layer.animation(forKey: Self.enterExpandKey) != nil { return true }
+        layer.removeAnimation(forKey: Self.exitCollapseKey)
+        layer.removeAnimation(forKey: Self.exitRestoreKey)
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let startScale: CGFloat = reduceMotion ? 0.94 : 0.04
+        let scale = CABasicAnimation(keyPath: "transform")
+        scale.fromValue = NSValue(caTransform3D: Self.centeredScale(startScale, in: layer))
+        scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.18, 0.86, 0.28, 1.0)
+
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0.0, 0.55, 1.0]
+        fade.keyTimes = [0, 0.45, 1]
+        fade.timingFunctions = [
+            CAMediaTimingFunction(name: .easeOut),
+            CAMediaTimingFunction(name: .easeOut),
+        ]
+
+        let group = CAAnimationGroup()
+        group.animations = [scale, fade]
+        group.duration = TF.Motion.panelExpandDuration
+        group.isRemovedOnCompletion = true
+        layer.add(group, forKey: Self.enterExpandKey)
+        return true
+    }
 
     /// Shrinks and fades the bar as one Core Animation group on the content
     /// layer. The render server drives it, so the exit stays smooth while the
@@ -413,9 +454,10 @@ final class FloatingBarController {
 
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let duration: CFTimeInterval = style == .output ? 0.30 : 0.32
-        let endScale: CGFloat = reduceMotion ? 1 : (style == .output ? 0.78 : 0.84)
+        let endScale: CGFloat = reduceMotion ? 1 : 0.04
 
         layer.removeAnimation(forKey: Self.exitRestoreKey)
+        layer.removeAnimation(forKey: Self.enterExpandKey)
         let scale = CABasicAnimation(keyPath: "transform")
         scale.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
         scale.toValue = NSValue(caTransform3D: Self.centeredScale(endScale, in: layer))
@@ -425,8 +467,8 @@ final class FloatingBarController {
         // Stay mostly opaque for the first half so the shrink is actually
         // seen, then fade out as it gets small.
         let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [1.0, 0.9, 0.0]
-        fade.keyTimes = [0, 0.45, 1]
+        fade.values = [1.0, 0.85, 0.0]
+        fade.keyTimes = [0, 0.4, 1]
         fade.timingFunctions = [
             CAMediaTimingFunction(name: .easeOut),
             CAMediaTimingFunction(name: .easeIn),

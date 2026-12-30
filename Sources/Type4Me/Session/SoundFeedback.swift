@@ -70,6 +70,12 @@ enum SoundFeedback {
         commonFormat: .pcmFormatFloat32, sampleRate: 44100, channels: 1, interleaved: true
     )!
 
+    /// Percussive start cues (pluck, water drop, keyboard) carry 90% of their
+    /// energy in the first 35–65 ms, so start playback must not fade in from 0
+    /// or the audible attack disappears.
+    static let startSoundFadeIn: TimeInterval = 0
+    static let stopSoundFadeOut: TimeInterval = 0.12
+
     private static let startSpec = ToneSpec(
         tones: [(frequency: 587, duration: 0.06), (frequency: 880, duration: 0.09)],
         volume: 1.0, label: "start"
@@ -116,6 +122,25 @@ enum SoundFeedback {
         return soundQueue.sync {
             guard let buffer = cachedBuffers[label] else { return 500 }
             return Int(Double(buffer.frameLength) / sampleRate * 1000)
+        }
+    }
+
+    /// Audible attack window (ms) before system volume ducking may engage.
+    /// Waiting for the entire file tail (e.g. pluck.wav is 758 ms total, with
+    /// 90% energy in the first 54 ms) would needlessly delay ducking by ~800 ms.
+    static func startSoundDuckDelayMs(
+        style: StartSoundStyle? = nil
+    ) -> Int {
+        let resolved = style ?? StartSoundStyle(
+            rawValue: UserDefaults.standard.string(forKey: "tf_startSound") ?? StartSoundStyle.chime.rawValue
+        ) ?? .chime
+        switch resolved {
+        case .off: return 0
+        case .pluck, .waterDrop1: return 120
+        case .waterDrop2, .keyboard: return 100
+        case .pong: return 130
+        case .submerge: return 260
+        case .chime: return 220
         }
     }
     static func playStart(_ request: StartSoundRequest) async -> StartSoundPlayback {
@@ -182,9 +207,7 @@ enum SoundFeedback {
                 request.willPlay?(startedAt)
 
                 // ⑤ Play and retry if failed
-                activePlayer.volume = volume
-                activePlayer.currentTime = 0
-                var ok = activePlayer.play()
+                var ok = playWithFade(activePlayer, volume: volume, fadeIn: startSoundFadeIn, fadeOut: 0)
                 if !ok {
                     // Retry once with rebuilt player
                     if let retried = rebuildPlayer(for: label) {
@@ -197,9 +220,7 @@ enum SoundFeedback {
                         }
                         let retryTime = ContinuousClock.now
                         request.willPlay?(retryTime)
-                        retried.volume = volume
-                        retried.currentTime = 0
-                        ok = retried.play()
+                        ok = playWithFade(retried, volume: volume, fadeIn: startSoundFadeIn, fadeOut: 0)
                     }
                 }
 
@@ -223,7 +244,7 @@ enum SoundFeedback {
         DebugFileLogger.log("sound playStart style=\(style.rawValue)")
         let (label, volume) = resolveStartSoundSpec(for: style)
         if style != .off {
-            playSound(label, volume: volume)
+            playSound(label, volume: volume, fadeIn: startSoundFadeIn)
         }
     }
 
@@ -251,13 +272,13 @@ enum SoundFeedback {
         DebugFileLogger.log("sound playStop style=\(style.rawValue)")
         switch style {
         case .off: return
-        case .chime: playSound(stopSpec.label, volume: stopSpec.volume)
-        case .pluck: playSound("pluck", volume: 1.0, fallback: stopSpec)
-        case .submerge: playSound("submerge", volume: 1.0, fallback: stopSpec)
-        case .pong: playSound("pong", volume: 1.0, fallback: stopSpec)
-        case .waterDrop1: playSound(StartSoundStyle.waterDrop1.rawValue, volume: 1.0, fallback: stopSpec)
-        case .waterDrop2: playSound(StartSoundStyle.waterDrop2.rawValue, volume: 1.0, fallback: stopSpec)
-        case .keyboard: playSound("keyboard-end", volume: 1.0, fallback: stopSpec)
+        case .chime: playSound(stopSpec.label, volume: stopSpec.volume, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
+        case .pluck: playSound("pluck", volume: 1.0, fallback: stopSpec, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
+        case .submerge: playSound("submerge", volume: 1.0, fallback: stopSpec, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
+        case .pong: playSound("pong", volume: 1.0, fallback: stopSpec, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
+        case .waterDrop1: playSound(StartSoundStyle.waterDrop1.rawValue, volume: 1.0, fallback: stopSpec, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
+        case .waterDrop2: playSound(StartSoundStyle.waterDrop2.rawValue, volume: 1.0, fallback: stopSpec, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
+        case .keyboard: playSound("keyboard-end", volume: 1.0, fallback: stopSpec, fadeIn: 0.02, fadeOut: stopSoundFadeOut)
         }
     }
 
@@ -419,7 +440,41 @@ enum SoundFeedback {
 
     // MARK: - Playback via AVAudioPlayer
 
-    private static func playSound(_ label: String, volume: Float, fallback: ToneSpec? = nil) {
+    /// Starts a player with a linear volume ramp: `fadeIn` from silence, and
+    /// `fadeOut` back to silence over the tail of the sound. AVAudioPlayer
+    /// drives the ramp itself, so it stays linear regardless of main-thread load.
+    @discardableResult
+    private static func playWithFade(
+        _ player: any SoundPlaying,
+        volume: Float,
+        fadeIn: TimeInterval,
+        fadeOut: TimeInterval
+    ) -> Bool {
+        player.volume = fadeIn > 0 ? 0 : volume
+        player.currentTime = 0
+        let started = player.play()
+        guard started, let avPlayer = player as? AVAudioPlayer else { return started }
+        let duration = avPlayer.duration
+        if fadeIn > 0 {
+            avPlayer.setVolume(volume, fadeDuration: min(fadeIn, duration))
+        }
+        if fadeOut > 0 {
+            let out = min(fadeOut, duration)
+            let delay = max(0, duration - out)
+            effectiveSoundQueue.asyncAfter(deadline: .now() + delay) { [weak avPlayer] in
+                avPlayer?.setVolume(0, fadeDuration: out)
+            }
+        }
+        return started
+    }
+
+    private static func playSound(
+        _ label: String,
+        volume: Float,
+        fallback: ToneSpec? = nil,
+        fadeIn: TimeInterval = 0,
+        fadeOut: TimeInterval = 0
+    ) {
         effectiveSoundQueue.async {
             var player = cachedPlayers[label] ?? (fallback.flatMap { cachedPlayers[$0.label] })
             if player == nil {
@@ -444,16 +499,12 @@ enum SoundFeedback {
             }
             applyOutputDevice(to: activePlayer)
             activePlayer.prepareToPlay()
-            activePlayer.volume = volume
-            activePlayer.currentTime = 0
-            let ok = activePlayer.play()
+            let ok = playWithFade(activePlayer, volume: volume, fadeIn: fadeIn, fadeOut: fadeOut)
             if !ok {
                 // Rebuild and retry once
                 if let rebuilt = rebuildPlayer(for: label) as? AVAudioPlayer {
                     applyOutputDevice(to: rebuilt)
-                    rebuilt.volume = volume
-                    rebuilt.currentTime = 0
-                    _ = rebuilt.play()
+                    _ = playWithFade(rebuilt, volume: volume, fadeIn: fadeIn, fadeOut: fadeOut)
                 }
             }
             NSLog("[SoundFeedback] %@ playing via AVAudioPlayer (vol=%.2f)", label, activePlayer.volume)

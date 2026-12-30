@@ -197,6 +197,34 @@ public enum Pinyin {
         "只": ["zhi1"], "中": ["zhong4"], "种": ["zhong4"], "转": ["zhuan4"],
         "系": ["ji4"], "量": ["liang2"], "磨": ["mo4"], "难": ["nan4"],
     ]
+    private static let parsedAlternativeReadings: [Character: [Syllable]] = {
+        var table: [Character: [Syllable]] = [:]
+        table.reserveCapacity(alternativeReadings.count)
+        for (char, list) in alternativeReadings {
+            let parsed = list.compactMap { Syllable.fromPinyin($0) }
+            if !parsed.isEmpty {
+                table[char] = parsed
+            }
+        }
+        return table
+    }()
+
+    /// Candidate readings when the character's primary `CFStringTransform`
+    /// syllable is already known, avoiding redundant ICU transforms in hot loops.
+    public static func candidates(of char: Character, primary: Syllable) -> [Syllable] {
+        guard let extras = parsedAlternativeReadings[char] else { return [primary] }
+        var result: [Syllable] = []
+        result.reserveCapacity(1 + extras.count)
+        result.append(primary)
+        result.append(contentsOf: extras)
+        return result
+    }
+
+    /// Key shared by syllables that match under `.near` precision.
+    public static func nearHomophoneKey(for syllable: Syllable) -> String {
+        "\(Syllable.foldedInitial(syllable.initial))|\(Syllable.foldedFinal(syllable.final))"
+    }
+
     /// Every syllable one character can be read as: the common reading the
     /// system transform gives, plus any reading listed above. A rule matches
     /// when any of them does, so one rule covers the homophones the recognizer
@@ -204,9 +232,7 @@ public enum Pinyin {
     public static func candidates(of char: Character) -> [Syllable] {
         var result: [Syllable] = []
         if let primary = Syllable.of(char) { result.append(primary) }
-        for reading in alternativeReadings[char] ?? [] {
-            if let syllable = Syllable.fromPinyin(reading) { result.append(syllable) }
-        }
+        if let extras = parsedAlternativeReadings[char] { result.append(contentsOf: extras) }
         return result
     }
 
@@ -312,7 +338,9 @@ public enum Pinyin {
             // A character may be read more than one way; a rule matches when any
             // reading does, which is what keeps 一休 matching the 一宿 that came
             // out of "issue".
-            let readings = chars.map { Pinyin.candidates(of: $0) }
+            let readings: [[Syllable]] = chars.count == syllables.count
+                ? zip(chars, syllables).map { Pinyin.candidates(of: $0, primary: $1) }
+                : chars.map { Pinyin.candidates(of: $0) }
             var out = ""
             var didReplace = false
             var index = 0
@@ -329,12 +357,13 @@ public enum Pinyin {
                         candidates.contains { $0.matches(wanted, precision: options.precision) }
                     }
                 if fits {
+                    if probeOnly { return ("", true) }
                     didReplace = true
-                    if !probeOnly, previousMatchEnd != index { out += replacement }
+                    if previousMatchEnd != index { out += replacement }
                     previousMatchEnd = end
                     index = end
                 } else {
-                    out.append(chars[index])
+                    if !probeOnly { out.append(chars[index]) }
                     previousMatchEnd = nil
                     index += 1
                 }

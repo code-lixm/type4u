@@ -44,6 +44,21 @@ final class FloatingBarDismissTests: XCTestCase {
         XCTAssertFalse(controller.panel.isVisible, "watchdog must order the panel out")
     }
 
+    /// The bar grows out of its own center when it first appears, and that
+    /// layer animation is cleaned up with the window.
+    func testShowStartsEnterExpandAnimationAndHideClearsIt() {
+        let state = AppState()
+        let controller = FloatingBarController(state: state)
+        defer { controller.panel.orderOut(nil) }
+        state.barPhase = .done
+        controller.show()
+        let layer = controller.panel.contentView?.layer
+        XCTAssertNotNil(layer?.animation(forKey: "type4me.enterExpand"))
+        controller.hide(style: .standard)
+        XCTAssertNil(layer?.animation(forKey: "type4me.enterExpand"))
+        XCTAssertNotNil(layer?.animation(forKey: "type4me.exitCollapse"))
+    }
+
     /// A test that ends in `.done` must not leave a real capsule on the user's
     /// desktop: AppKit retains a visible window in `NSApp.windows` for the rest
     /// of the process, which looked exactly like a stuck "已完成" capsule for

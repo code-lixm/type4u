@@ -133,6 +133,34 @@ public enum ReviseInstructionAnalyzer {
             }
         }
 
+        // 1b. Reverse explicit replace: "是 Y 不是 X" / "应该是 Y 不是 X" / "Y 不是 X"
+        // Only authorizes a local replacement when `oldVal` literally appears in
+        // `targetText` (or `targetText` is empty), so homophones like "是牙牙不是亚亚"
+        // against "雅雅" still flow to the LLM instead of failing with `.scopeNotFound`.
+        if likelyIntent == nil {
+            let reverseReplacePattern = #"^(?:应该|应当|其实|实际上|正确)?是?\s*([^\s,，。]+?)\s*(?:，|,)?\s*(?:不是|而不是|并非)\s*(?:那个)?\s*([^\s,，。]+)"#
+            if let regex = try? NSRegularExpression(pattern: reverseReplacePattern) {
+                let full = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
+                if let match = regex.firstMatch(in: trimmed, range: full),
+                   match.numberOfRanges >= 3,
+                   let rNew = Range(match.range(at: 1), in: trimmed),
+                   let rOld = Range(match.range(at: 2), in: trimmed) {
+                    let punct = CharacterSet(charactersIn: "。，,.!！?？~～…；;：:")
+                    let newVal = String(trimmed[rNew]).trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: punct)
+                    let oldVal = String(trimmed[rOld]).trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: punct)
+                    // Resolve the old literal's actual spelling in the target: the ASR
+                    // can write "8 个" where the user said "八个".
+                    let resolvedOld = resolveLiteralInTarget(oldVal, target: targetText) ?? oldVal
+                    if !oldVal.isEmpty && !newVal.isEmpty && (targetText.isEmpty || targetText.contains(resolvedOld)) {
+                        explicitOldLiterals.append(resolvedOld)
+                        explicitNewLiterals.append(newVal)
+                        likelyIntent = .replace
+                        requiresMinimalChange = true
+                        replacementAuthorization = .explicit(oldValue: resolvedOld, newValue: newVal)
+                    }
+                }
+            }
+        }
         // 2. Implicit replace patterns (省略旧值替换): "改成 Y", "换成 Y", "改为 Y", "设为 Y", "change it to Y"
         if likelyIntent == nil && !allowsLanguageChange && !allowsWholeRewrite {
             let implicitPatterns = [
@@ -262,4 +290,34 @@ public enum ReviseInstructionAnalyzer {
         guard remainder.unicodeScalars.allSatisfy({ ignorable.contains($0) }) else { return value }
         return fact.text
     }
+
+    /// Finds the actual spelling of `literal` inside `target`, tolerating
+    /// number-format differences ("八个" ↔ "8 个") and optional spaces.
+    static func resolveLiteralInTarget(_ literal: String, target: String) -> String? {
+        guard !target.isEmpty, !literal.isEmpty else { return nil }
+        if target.contains(literal) { return literal }
+        let chars = literal.filter { !$0.isWhitespace }
+        guard !chars.isEmpty else { return nil }
+        let pattern = chars.map { character -> String in
+            switch character {
+            case "0", "零": return "[0零]"
+            case "1", "一": return "[1一]"
+            case "2", "二", "两": return "[2二两]"
+            case "3", "三": return "[3三]"
+            case "4", "四": return "[4四]"
+            case "5", "五": return "[5五]"
+            case "6", "六": return "[6六]"
+            case "7", "七": return "[7七]"
+            case "8", "八": return "[8八]"
+            case "9", "九": return "[9九]"
+            default:
+                return NSRegularExpression.escapedPattern(for: String(character))
+            }
+        }.joined(separator: "\\s*")
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: target, range: NSRange(target.startIndex..<target.endIndex, in: target)),
+              let range = Range(match.range, in: target) else { return nil }
+        return String(target[range])
+    }
+
 }

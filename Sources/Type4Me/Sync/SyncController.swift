@@ -443,6 +443,7 @@ final class SyncController {
                     "builtin-snippets.json", "builtin-hotwords.json", "intelli-sense-settings.json",
                     "intelli-sense-expression-profile.json", "revise-settings.json",
                     "recording-display-profiles.json", "batch-correction-suggestions-v1.json",
+                    "hotword-memory.json",
                 ],
                 subfolder: "app-snippets",
                 excluded: ["app-snippets/registry.json"]
@@ -475,6 +476,7 @@ final class SyncController {
             NotificationCenter.default.post(name: SnippetStorage.didChangeNotification, object: nil)
         }
         if names.contains("builtin-hotwords.json") { HotwordStorage.invalidateCache() }
+        if names.contains("hotword-memory.json") { HotwordMemoryStore.shared.reloadFromDisk() }
         if names.contains("revise-settings.json") {
             ReviseSettingsStore.shared.invalidateCache()
             NotificationCenter.default.post(name: .reviseSettingsDidChange, object: nil)

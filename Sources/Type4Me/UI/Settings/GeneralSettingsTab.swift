@@ -140,6 +140,9 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
 
             Spacer().frame(height: 16)
 
+            VoiceprintSettingsCard()
+
+            Spacer().frame(height: 16)
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             // CARD: 纠错学习
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -346,7 +349,13 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
     }
 
     private var volumeReductionRow: some View {
-        settingsOptionRow(L("录音时降低音量", "Lower System Volume")) {
+        settingsOptionRow(
+            L("录音时降低音量", "Lower System Volume"),
+            subtitle: L(
+                "录音期间临时降低系统默认输出音量（浏览器、音乐等），结束后自动恢复",
+                "Temporarily lowers the system output volume (browsers, music, etc.) while recording and restores it automatically"
+            )
+        ) {
             settingsDropdown(
                 selection: Binding(
                     get: { String(volumeReduction) },
@@ -581,8 +590,8 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         settingsToggleRow(
             L("启用改口功能", "Enable Revise"),
             subtitle: L(
-                "在刚输入的内容后按快捷键口述修改要求，直接原地修改",
-                "Revise recent text in-place by speaking instructions with hotkey"
+                "说完后直接再按录音键或改口快捷键口述修改要求，原地修正刚输入的文本",
+                "Speak corrections right after dictation using your recording hotkey or the Revise hotkey to edit in place"
             ),
             isOn: Binding(
                 get: { reviseSettings.enabled },

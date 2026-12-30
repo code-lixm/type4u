@@ -101,25 +101,12 @@ final class AppNavigationModel {
 
 // MARK: - Settings View
 
-/// The handwritten Type4Me wordmark, switched with the window's appearance.
-private struct SidebarWordmark: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Image(nsImage: Type4MeWordmarkAsset.image(for: colorScheme))
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(height: 32)
-            .accessibilityLabel("Type4Me")
-    }
-}
-
 struct SettingsView: View {
-
 
     @Environment(AppState.self) private var appState
     @Environment(AppNavigationModel.self) private var navigationModel
     @State private var hoveredTab: SettingsTab?
+    @State private var pendingHotwordCount = 0
     private let draftCoordinator = SettingsDraftCoordinator.shared
     @State private var windowBox = WeakSettingsWindowBox()
     @State private var isContentMounted = false
@@ -143,12 +130,9 @@ struct SettingsView: View {
                 .ignoresSafeArea()
 
             if isContentMounted {
-                HStack(spacing: 0) {
-                    sidebar
-                        .padding(.leading, TF.spacingMD)
-                        .padding(.vertical, TF.spacingMD)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
+                VStack(spacing: 0) {
+                    topToolbarChrome
+                    SettingsDivider()
                     content
                 }
                 .ignoresSafeArea(.container, edges: .top)
@@ -167,11 +151,15 @@ struct SettingsView: View {
         ))
         .preferredColorScheme(SettingsTheme.resolve(settingsTheme).colorScheme)
         .onAppear {
+            pendingHotwordCount = HotwordMemoryStore.shared.pendingPromotions().count
             if VocabularyNavigationCenter.shared.hasPendingSettingsNavigation {
                 requestNavigation(to: .vocabulary, afterCommit: {
                     VocabularyNavigationCenter.shared.consumeSettingsNavigation()
                 })
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: HotwordMemoryStore.didChangeNotification)) { _ in
+            pendingHotwordCount = HotwordMemoryStore.shared.pendingPromotions().count
         }
         #if HAS_CLOUD_SUBSCRIPTION
         .onAppear {
@@ -216,161 +204,147 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Sidebar
+    // MARK: - Single-Layer Top Toolbar (Classic macOS Preferences)
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Reserve the title-bar area for the native macOS window controls.
-            Color.clear.frame(height: 54)
-
-            // Brand
-            SidebarWordmark()
-                .padding(.horizontal, 22)
-                .padding(.bottom, 30)
-
-            // Nav items
-            VStack(spacing: 4) {
-                ForEach([SettingsTab.general, .askAnything, .vocabulary, .history]) { tab in
-                    navItem(tab)
-                }
-            }
-            .padding(.horizontal, TF.spacingMD)
-
-            Spacer()
-
-            #if TYPE4ME_DEV_BUILD
-                navItem(.debug)
-                    .padding(.horizontal, TF.spacingMD)
-            #endif
-            #if HAS_CLOUD_SUBSCRIPTION
-            if edition == .member {
-                navItem(.account)
-                    .padding(.horizontal, TF.spacingMD)
-            }
-            EditionSwitchLink()
-                .padding(.horizontal, TF.spacingMD)
-                .padding(.bottom, TF.spacingMD)
-            #endif
-
-            VStack(spacing: 4) {
-                navItem(.mobile)
-                navItem(.preferences)
-            }
-            .padding(.horizontal, TF.spacingMD)
-            .padding(.bottom, TF.spacingMD)
+    private var toolbarTabs: [SettingsTab] {
+        var tabs: [SettingsTab] = [.general, .preferences, .vocabulary, .history, .modes]
+        #if HAS_CLOUD_SUBSCRIPTION
+        if edition != .member {
+            tabs.append(.models)
         }
-        .frame(width: 224)
-        .background(
-            // Floating card with a 10pt margin on top/left/bottom; rounded to
-            // read like the window's own corner curvature (Apple Reminders).
-            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
-                .fill(TF.settingsSidebar)
-        )
+        #else
+        tabs.append(.models)
+        #endif
+        tabs.append(contentsOf: [.askAnything, .appearance, .mobile, .about])
+        #if HAS_CLOUD_SUBSCRIPTION
+        if edition == .member {
+            tabs.append(.account)
+        }
+        #endif
+        #if TYPE4ME_DEV_BUILD
+        tabs.append(.debug)
+        #endif
+        return tabs
     }
 
-    private func navItem(_ tab: SettingsTab) -> some View {
-        let isActive = tab == .preferences
-            ? settingsSubtabs.contains(selectedTab)
-            : selectedTab == tab
-        let showBadge = tab == .preferences && appState.hasUnseenUpdate
+    private var topToolbarChrome: some View {
+        VStack(spacing: 0) {
+            // Native title strip: macOS traffic lights occupy the leading area.
+            ZStack {
+                HStack(spacing: 6) {
+                    Text("Type4U")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(TF.settingsText)
+                    Text("·")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(TF.settingsTextTertiary)
+                    Text(selectedTab.displayName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                }
+
+                HStack {
+                    Spacer()
+                    #if HAS_CLOUD_SUBSCRIPTION
+                    EditionSwitchLink()
+                        .padding(.trailing, 8)
+                    #endif
+                    Text(AppBuildInfo.current.compactLabel)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(TF.settingsTextTertiary)
+                }
+                .padding(.horizontal, 18)
+            }
+            .frame(height: 36)
+
+            // Single-row flat icon toolbar — direct 1-click access, zero nested sub-tabs.
+            HStack(spacing: 4) {
+                ForEach(toolbarTabs) { tab in
+                    toolbarTabButton(tab)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+            .padding(.bottom, 10)
+        }
+        .frame(maxWidth: .infinity)
+        .background(TF.settingsSidebar)
+    }
+
+    private func toolbarTabButton(_ tab: SettingsTab) -> some View {
+        let isActive = selectedTab == tab
+        let isHovered = hoveredTab == tab
+        let showUpdateDot = tab == .about && appState.hasUnseenUpdate
+        let showHotwordBadge = tab == .vocabulary && pendingHotwordCount > 0
+
         return Button {
             requestNavigation(to: tab)
         } label: {
-            HStack(spacing: 13) {
-                Image(systemName: tab.icon)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isActive ? TF.settingsText : TF.settingsTextSecondary)
-                    .frame(width: 20)
-                Text(tab.displayName)
-                    .font(.system(size: 14, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(TF.settingsText)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer()
-                if tab == .preferences {
-                    Text(AppBuildInfo.current.compactLabel)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(TF.settingsTextTertiary)
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 4) {
+                    Image(systemName: tab.icon)
+                        .font(.system(size: 15, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(isActive ? TF.settingsAccentBlue : TF.settingsTextSecondary)
+                        .frame(height: 18)
+                    Text(toolbarLabel(for: tab))
+                        .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(isActive ? TF.settingsAccentBlue : TF.settingsText)
                         .lineLimit(1)
                 }
-                if showBadge {
+                .frame(minWidth: 64)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                        .fill(
+                            isActive
+                                ? TF.settingsAccentBlue.opacity(0.12)
+                                : (isHovered ? TF.settingsControl : .clear)
+                        )
+                )
+                .contentShape(Rectangle())
+
+                if showUpdateDot {
                     Circle()
-                        .fill(.red)
+                        .fill(TF.settingsAccentRed)
                         .frame(width: 7, height: 7)
+                        .offset(x: -6, y: 4)
+                } else if showHotwordBadge {
+                    Text("\(min(pendingHotwordCount, 99))")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 15, minHeight: 15)
+                        .background(Capsule().fill(TF.settingsAccentBlue))
+                        .offset(x: -4, y: 2)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, TF.spacingLG)
-            .frame(height: 44)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
-                    .fill(isActive ? TF.settingsSidebarActive : TF.settingsSidebarHover)
-                    .opacity(isActive || hoveredTab == tab ? 1 : 0)
-            )
         }
         .buttonStyle(SidebarNavButtonStyle())
-        .onHover { isHovering in
+        .accessibilityLabel(tab.displayName)
+        .onHover { hovering in
             withAnimation(.easeOut(duration: 0.12)) {
-                hoveredTab = isHovering ? tab : nil
+                hoveredTab = hovering ? tab : nil
             }
         }
     }
 
-    // MARK: - Content
-
-    private var settingsSubtabs: [SettingsTab] {
-        #if HAS_CLOUD_SUBSCRIPTION
-        if edition == .member {
-            return [.preferences, .appearance, .modes, .about]
-        }
-        #endif
-        return [.preferences, .appearance, .models, .modes, .about]
-    }
-
-    private var settingsSectionPicker: some View {
-        LiquidGlassTabPicker(
-            items: settingsSubtabs,
-            selection: selectedTab,
-            onSelectionChange: { requestNavigation(to: $0) }
-        ) { tab, isSelected, _ in
-            HStack(spacing: 6) {
-                Image(systemName: tab.icon)
-                    .font(.system(size: 10, weight: .semibold))
-                Text(tab == .preferences ? L("通用", "Generals") : tab.displayName)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                if tab == .about && appState.hasUnseenUpdate {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 6, height: 6)
-                }
-            }
-            .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
-            .padding(.horizontal, TF.spacingLG)
-            .frame(height: 32)
-        }
-        .fixedSize()
-        .padding(.bottom, TF.spacingXL)
-    }
-
-    private var settingsHubHeader: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsSectionHeader(
-                label: "SETTINGS",
-                title: L("设置", "Settings"),
-                description: L("集中管理偏好、模型、处理模式与应用信息。", "Manage preferences, models, processing modes, and app information.")
-            )
-            settingsSectionPicker
+    private func toolbarLabel(for tab: SettingsTab) -> String {
+        switch tab {
+        case .preferences: return L("通用", "General")
+        default: return tab.displayName
         }
     }
+
+    // MARK: - Single-Layer Content
 
     @ViewBuilder
     private var content: some View {
         switch selectedTab {
         case .general:
             ZStack(alignment: .bottomTrailing) {
-                HomeDottedWaveBackground()
                 fixedPage {
                     HomeDashboardView(isActive: selectedTab == .general) { modeId in
                         requestNavigation(to: .modes, beforeCommit: {
@@ -382,112 +356,68 @@ struct SettingsView: View {
                     .padding(.trailing, 28)
                     .padding(.bottom, TF.spacingXL)
             }
-        case .askAnything:
-            fixedPage {
-                AskAnythingPage(isActive: selectedTab == .askAnything)
-            }
+        case .preferences:
+            tabPage { GeneralSettingsTab(showsHeader: false) }
         case .vocabulary:
             fixedPage { VocabularyTab() }
         case .history:
             fixedPage { HistoryTab(isActive: selectedTab == .history) }
+        case .modes:
+            fixedPage { ModesSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+        case .models:
+            #if HAS_CLOUD_SUBSCRIPTION
+            if edition != .member {
+                fixedPage { ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+            } else {
+                tabPage { GeneralSettingsTab(showsHeader: false) }
+            }
+            #else
+            fixedPage { ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+            #endif
+        case .askAnything:
+            fixedPage { AskAnythingPage(isActive: selectedTab == .askAnything) }
+        case .appearance:
+            tabPage { AppearanceSettingsTab() }
         case .mobile:
             tabPage { MobileAppPage() }
-        case .preferences, .appearance, .models, .modes, .about:
-            settingsHubPage
+        case .about:
+            tabPage { AboutTab(showsHeader: false) }
         case .debug:
             #if TYPE4ME_DEV_BUILD
             tabPage { DebugSettingsTab() }
             #else
-            settingsHubPage
+            tabPage { GeneralSettingsTab(showsHeader: false) }
             #endif
-            #if HAS_CLOUD_SUBSCRIPTION
+        #if HAS_CLOUD_SUBSCRIPTION
         case .account:
             tabPage { AccountTab() }
-            #endif
+        #endif
         }
     }
 
-    /// Stable chrome for the four Settings subtabs. Keeping this outside the
-    /// switched body prevents the “Settings” heading and description from
-    /// being removed and inserted on every subtab selection.
-    private var settingsHubPage: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            settingsHubHeader
-                .padding(.horizontal, 38)
-                .padding(.top, 34)
-            settingsHubContent
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TF.settingsWindowBackground)
-    }
-
-    @ViewBuilder
-    private var settingsHubContent: some View {
-        switch selectedTab {
-        case .preferences:
-            settingsScrollableContent { GeneralSettingsTab(showsHeader: false) }
-        case .appearance:
-            settingsScrollableContent { AppearanceSettingsTab() }
-        case .models:
-            #if HAS_CLOUD_SUBSCRIPTION
-            if edition != .member {
-                ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator)
-                    .padding(.horizontal, 38)
-                    .padding(.bottom, 34)
-            } else {
-                settingsScrollableContent { GeneralSettingsTab(showsHeader: false) }
-            }
-            #else
-            ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator)
-                .padding(.horizontal, 38)
-                .padding(.bottom, 34)
-            #endif
-        case .modes:
-            ModesSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator)
-                .padding(.horizontal, 38)
-                .padding(.bottom, 34)
-        case .about:
-            settingsScrollableContent { AboutTab(showsHeader: false) }
-        default:
-            settingsScrollableContent { GeneralSettingsTab(showsHeader: false) }
-        }
-    }
-
-    private func settingsScrollableContent<V: View>(
-        @ViewBuilder content: () -> V
-    ) -> some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            content()
-            .padding(.horizontal, 38)
-            .padding(.bottom, 34)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// Scrollable tab page (most tabs).
+    /// Scrollable single-layer page centered cleanly for comfortable reading.
     private func tabPage<V: View>(@ViewBuilder content: () -> V) -> some View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .padding(.horizontal, 38)
-            .padding(.vertical, 34)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(.horizontal, 36)
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TF.settingsWindowBackground)
     }
 
-    /// Fixed-height tab page (no outer scroll, content manages its own scroll).
+    /// Fixed-height single-layer tab page (content manages its own internal scroll).
     private func fixedPage<V: View>(@ViewBuilder content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
-        .padding(.horizontal, 38)
-        .padding(.vertical, 34)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(TF.settingsWindowBackground)
     }
@@ -594,21 +524,16 @@ private struct SettingsWindowConfigurator: NSViewRepresentable {
             window.appearance = theme.appearance
             window.backgroundColor = NSColor(TF.settingsWindowBackground)
             window.titlebarAppearsTransparent = true
-            // Only the native (transparent) title bar strip should move the window;
-            // dragging elsewhere is reserved for in-content interactions like
-            // reordering the mode list.
+            // Only the native title bar strip should move the window;
+            // dragging elsewhere is reserved for in-content interactions.
             window.isMovableByWindowBackground = false
             window.contentMinSize = NSSize(width: 900, height: 600)
-            // An empty unified toolbar gives the window the taller title bar
-            // that macOS uses for inset sidebars, so AppKit itself places the
-            // real traffic lights inside the sidebar card with the system's
-            // current size, spacing, glyphs and zoom menu.
             if window.toolbar == nil {
                 let toolbar = NSToolbar(identifier: "Type4MeSettingsToolbar")
                 toolbar.showsBaselineSeparator = false
                 window.toolbar = toolbar
             }
-            window.toolbarStyle = .unified
+            window.toolbarStyle = .unifiedCompact
             window.titleVisibility = .hidden
         }
     }
@@ -767,3 +692,4 @@ private struct SidebarNavButtonStyle: ButtonStyle {
             .animation(.spring(response: 0.16, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
+

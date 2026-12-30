@@ -100,10 +100,22 @@ struct ReviseUndoTicket: @unchecked Sendable {
     let expiresAt: Date
 }
 
+/// Injection that Accessibility could not describe (Chromium/Electron and
+/// canvas editors). Only the injected text and app are known; the correction
+/// reads and writes the focused control through the clipboard instead.
+struct UntrackedReviseTarget: Sendable {
+    let bundleIdentifier: String
+    let injectedText: String
+    let sourceRecordID: String
+    let expiresAt: Date
+}
+
 actor ReviseCoordinator {
     static let shared = ReviseCoordinator()
 
     private var target: ReviseTarget?
+    private var untrackedTarget: UntrackedReviseTarget?
+    private var untrackedExpiryTask: Task<Void, Never>?
     private var transaction: ReviseTransaction?
     private var undoTicket: ReviseUndoTicket?
     private var expiryTask: Task<Void, Never>?
@@ -131,6 +143,9 @@ actor ReviseCoordinator {
     ) async {
         expiryTask?.cancel()
         expiryTask = nil
+        untrackedExpiryTask?.cancel()
+        untrackedExpiryTask = nil
+        untrackedTarget = nil
         transaction = nil
         undoTicket = nil
 
@@ -164,6 +179,58 @@ actor ReviseCoordinator {
             guard !Task.isCancelled else { return }
             await self?.handleExpiry(targetID: targetID, generation: gen)
         }
+    }
+
+    // MARK: - Untracked Target (AX-blind apps)
+
+    @discardableResult
+    func registerUntrackedTarget(
+        bundleIdentifier: String,
+        injectedText: String,
+        sourceRecordID: String
+    ) async -> Bool {
+        untrackedExpiryTask?.cancel()
+        untrackedExpiryTask = nil
+        untrackedTarget = nil
+
+        let settings = settingsStore.load()
+        guard settings.enabled && ReviseSettingsStore.isRuntimeEnabled else { return false }
+        if settings.isExcluded(bundleIdentifier: bundleIdentifier) { return false }
+        guard !injectedText.isEmpty else { return false }
+
+        let expiresAt = Date().addingTimeInterval(600)
+        untrackedTarget = UntrackedReviseTarget(
+            bundleIdentifier: bundleIdentifier,
+            injectedText: injectedText,
+            sourceRecordID: sourceRecordID,
+            expiresAt: expiresAt
+        )
+        untrackedExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(600))
+            guard !Task.isCancelled else { return }
+            await self?.handleUntrackedExpiry(bundleIdentifier: bundleIdentifier)
+        }
+        return true
+    }
+
+    private func handleUntrackedExpiry(bundleIdentifier: String) {
+        guard let current = untrackedTarget, current.bundleIdentifier == bundleIdentifier else { return }
+        untrackedTarget = nil
+    }
+
+    /// The untracked injection for the given app, when it is still fresh.
+    func untrackedTargetForFrontmostApp(bundleIdentifier: String?) -> UntrackedReviseTarget? {
+        guard let current = untrackedTarget,
+              current.expiresAt > Date(),
+              let bundleIdentifier,
+              current.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame
+        else {
+            if let current = untrackedTarget, current.expiresAt <= Date() {
+                untrackedTarget = nil
+            }
+            return nil
+        }
+        return current
     }
 
     private func handleExpiry(targetID: UUID, generation: Int) {
@@ -478,6 +545,9 @@ actor ReviseCoordinator {
     func clearTarget() {
         expiryTask?.cancel()
         expiryTask = nil
+        untrackedExpiryTask?.cancel()
+        untrackedExpiryTask = nil
+        untrackedTarget = nil
         target = nil
         transaction = nil
         undoTicket = nil
@@ -485,5 +555,57 @@ actor ReviseCoordinator {
 
     func getLatestUndoTicketID() -> UUID? {
         undoTicket?.id
+    }
+
+    func isReviseActive() -> Bool {
+        settingsStore.isReviseActive()
+    }
+
+    /// Fallback target for clipboard-based correction when AX preparation fails
+    /// in an Electron/WebView/terminal app whose frontmost bundle still matches.
+    func fallbackUntrackedTarget(forBundleIdentifier bundleIdentifier: String?) -> UntrackedReviseTarget? {
+        if let untracked = untrackedTargetForFrontmostApp(bundleIdentifier: bundleIdentifier) {
+            return untracked
+        }
+        guard settingsStore.isReviseActive(),
+              let target,
+              !target.isDeletionTombstone,
+              target.expiresAt > Date(),
+              let bundleIdentifier,
+              target.tracking.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame,
+              !target.tracking.injectedText.isEmpty
+        else { return nil }
+        return UntrackedReviseTarget(
+            bundleIdentifier: target.tracking.bundleIdentifier,
+            injectedText: target.tracking.injectedText,
+            sourceRecordID: target.sourceRecordID,
+            expiresAt: target.expiresAt
+        )
+    }
+
+    /// The text the next correction would rewrite, or nil when the target is
+    /// gone or expired. Used to decide whether a spoken utterance is an
+    /// instruction for that text rather than fresh dictation.
+    func lastInjectedText(forBundleIdentifier bundleIdentifier: String? = nil) -> String? {
+        if let target, target.expiresAt > Date() {
+            return target.tracking.injectedText
+        }
+        if let untracked = untrackedTarget, untracked.expiresAt > Date() {
+            if let bundleIdentifier,
+               untracked.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) != .orderedSame {
+                return nil
+            }
+            return untracked.injectedText
+        }
+        return nil
+    }
+    func lastTargetSourceRecordID() -> String? {
+        guard let target, target.expiresAt > Date() else { return nil }
+        return target.sourceRecordID
+    }
+
+    func hasUndoTicket() -> Bool {
+        guard let undoTicket else { return false }
+        return undoTicket.expiresAt > Date()
     }
 }

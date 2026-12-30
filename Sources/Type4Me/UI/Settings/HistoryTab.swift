@@ -1,5 +1,6 @@
 import SwiftUI
 import Type4MeIntelliSenseCore
+import Type4MeReviseCore
 
 // MARK: - Model
 
@@ -260,6 +261,7 @@ struct HistoryTab: View {
     @State private var searchText = ""
     @State private var copiedId: String?
     @State private var qualityScores: [String: Int] = [:]
+    @State private var revisionsByRecord: [String: [RecognitionRevisionRecord]] = [:]
     @State private var expandedRecordIds: Set<String> = []
     @State private var statistics: HistoryStore.Statistics?
     @State private var usageBreakdown: [HistoryStore.UsageBreakdown] = []
@@ -716,11 +718,67 @@ struct HistoryTab: View {
         }
     }
 
+    /// Latest text of a record after any applied dictation corrections.
+    private func historyLatestText(for record: HistoryRecord) -> String {
+        let revisions = (revisionsByRecord[record.id] ?? []).filter { $0.status != "undone" }
+        return revisions.last?.afterText ?? record.finalText
+    }
+
+    private func historyCopyText(for record: HistoryRecord) -> String {
+        historyLatestText(for: record)
+    }
+
+    /// Renders the record in place: the original dictation with corrections
+    /// marked on the same line (removed text struck through in red, inserted
+    /// text in blue) instead of creating a second history entry.
+    private func historyDisplayText(for record: HistoryRecord) -> AttributedString {
+        let revisions = (revisionsByRecord[record.id] ?? []).filter { $0.status != "undone" }
+        guard let first = revisions.first, let last = revisions.last else {
+            return AttributedString(record.finalText)
+        }
+        return revisionDiffAttributed(base: first.beforeText, final: last.afterText)
+    }
+
+    private func revisionDiffAttributed(base: String, final: String) -> AttributedString {
+        guard case .success(let diff) = ReviseDiffCalculator.computeDiff(target: base, result: final),
+              !diff.hunks.isEmpty else {
+            return AttributedString(final)
+        }
+        let baseChars = Array(base)
+        var output = AttributedString()
+        var cursor = 0
+        for hunk in diff.hunks {
+            let start = min(max(hunk.sourceCharacterRange.lowerBound, cursor), baseChars.count)
+            let end = min(max(hunk.sourceCharacterRange.upperBound, start), baseChars.count)
+            if start > cursor {
+                output += AttributedString(String(baseChars[cursor..<start]))
+            }
+            if !hunk.removedText.isEmpty {
+                var removed = AttributedString(hunk.removedText)
+                removed.strikethroughStyle = .single
+                removed.foregroundColor = TF.settingsAccentRed
+                output += removed
+            }
+            if !hunk.insertedText.isEmpty {
+                var inserted = AttributedString(hunk.insertedText)
+                inserted.foregroundColor = TF.settingsAccentBlue
+                inserted.backgroundColor = TF.settingsAccentBlue.opacity(0.12)
+                output += inserted
+            }
+            cursor = end
+        }
+        if cursor < baseChars.count {
+            output += AttributedString(String(baseChars[cursor...]))
+        }
+        return output
+    }
+
     private func loadRecords() async {
         let range = dateFilter.dateRange
         let fetched = await historyStore.fetchPage(limit: Self.pageSize, from: range?.start, to: range?.end)
         records = fetched
         qualityScores = await historyStore.fetchQualityScores()
+        revisionsByRecord = await historyStore.fetchRevisions(sourceRecordIDs: fetched.map(\.id))
         hasMore = fetched.count >= Self.pageSize
     }
 
@@ -759,6 +817,8 @@ struct HistoryTab: View {
         let range = dateFilter.dateRange
         let page = await historyStore.fetchPage(limit: Self.pageSize, before: cursor, from: range?.start)
         records.append(contentsOf: page)
+        let pageRevisions = await historyStore.fetchRevisions(sourceRecordIDs: page.map(\.id))
+        revisionsByRecord.merge(pageRevisions) { _, new in new }
         hasMore = page.count >= Self.pageSize
         isLoadingMore = false
     }
@@ -1039,7 +1099,7 @@ struct HistoryTab: View {
                     .frame(width: 62, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(record.finalText)
+                        Text(historyDisplayText(for: record))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(TF.settingsText)
                             .lineLimit(isExpanded ? nil : 2)
@@ -1114,7 +1174,7 @@ struct HistoryTab: View {
                     color: copiedId == record.id ? TF.settingsAccentGreen : TF.settingsTextSecondary
                 ) {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(record.finalText, forType: .string)
+                    NSPasteboard.general.setString(historyCopyText(for: record), forType: .string)
                     copiedId = record.id
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                         if copiedId == record.id { copiedId = nil }

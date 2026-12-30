@@ -193,6 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(showDock ? .regular : .accessory)
         KeychainService.migrateIfNeeded()
         HotwordStorage.migrateIfNeeded()
+        HotwordMemorySettings.registerDefaults()
+        VoiceprintSettings.registerDefaults()
+        HotwordMemoryCoordinator.shared.start()
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -267,6 +270,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         DebugFileLogger.log("sessionReady event received gen=\(generation), current barPhase=\(String(describing: appState.barPhase))")
                         appState.markRecordingReady(generation: generation)
                         let volumeToken = SystemVolumeManager.reserveAttenuation()
+                        let targetVolumePercent = SystemVolumeManager.configuredReductionPercent()
+                        // Duck right after the start sound begins (or immediately when
+                        // no start sound plays) so the beep stays audible while other
+                        // audio still drops as soon as recording starts.
+                        @MainActor func lowerIfRecording() {
+                            guard targetVolumePercent >= 0,
+                                  appState.barPhase == .recording,
+                                  appState.recordingReadyGeneration == generation,
+                                  StartSoundRouteGate.shared.isCurrent(generation: generation) else { return }
+                            SystemVolumeManager.lower(to: Float(targetVolumePercent) / 100.0, token: volumeToken)
+                        }
                         Task { @MainActor in
                             let outcome = await StartSoundRouteGate.shared.waitUntilSettled(generation: generation)
                             guard StartSoundPlaybackDecision.shouldPlayStartSound(
@@ -276,47 +290,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 expectedGeneration: generation
                             ) else {
                                 DebugFileLogger.log("playStart aborted stage=main gen=\(generation) outcome=\(outcome) barPhase=\(appState.barPhase)")
+                                lowerIfRecording()
                                 return
                             }
                             NSLog("[Type4Me] playStart firing gen=\(generation)")
                             DebugFileLogger.log("playStart firing gen=\(generation)")
                             let graceArmer = await session.speechGraceArmer(generation: generation)
-                            let playback = await SoundFeedback.playStart(StartSoundRequest(
+                            _ = await SoundFeedback.playStart(StartSoundRequest(
                                 generation: generation,
                                 isStillValid: { StartSoundRouteGate.shared.isCurrent(generation: generation) },
                                 rebuildPlayer: outcome == .switched || outcome == .timeout,
                                 willPlay: graceArmer
                             ))
-
-                            // Volume reduction schedule
-                            let targetVolumePercent = SystemVolumeManager.configuredReductionPercent()
-                            if targetVolumePercent >= 0 {
-                                let soundDurationMs = SoundFeedback.startSoundDurationMs()
-                                let soundDuration = Duration.milliseconds(soundDurationMs)
-                                let schedule = StartSoundPlaybackDecision.volumeSchedule(for: playback, soundDuration: soundDuration)
-                                switch schedule {
-                                case .afterSound(let targetInstant):
-                                    let remaining = targetInstant - ContinuousClock.now
-                                    if remaining > .zero {
-                                        try? await Task.sleep(until: targetInstant, clock: .continuous)
-                                    }
-                                    guard appState.barPhase == .recording,
-                                          appState.recordingReadyGeneration == generation,
-                                          StartSoundRouteGate.shared.isCurrent(generation: generation) else {
-                                        return
-                                    }
-                                    SystemVolumeManager.lower(to: Float(targetVolumePercent) / 100.0, token: volumeToken)
-                                case .immediately:
-                                    guard appState.barPhase == .recording,
-                                          appState.recordingReadyGeneration == generation,
-                                          StartSoundRouteGate.shared.isCurrent(generation: generation) else {
-                                        return
-                                    }
-                                    SystemVolumeManager.lower(to: Float(targetVolumePercent) / 100.0, token: volumeToken)
-                                case .none:
-                                    break
-                                }
+                            // Wait only for the cue's audible attack (e.g. 120 ms for pluck)
+                            // instead of the silent tail so both the beep stays clear and
+                            // background audio ducks promptly.
+                            let duckDelayMs = SoundFeedback.startSoundDuckDelayMs()
+                            if duckDelayMs > 0 {
+                                try? await Task.sleep(for: .milliseconds(duckDelayMs))
                             }
+                            lowerIfRecording()
                         }
                     case .ready:
                         break
@@ -808,12 +801,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             askAnythingCoordinator.prepareForExternalNewQuestion()
         }
 
+        let triggerKeyDownAt = source == .hotkey ? hotkeyManager.lastTriggerKeyDownInstant : nil
         let startToken = recordingStartGate.begin()
         let recordingRequestedAt = ContinuousClock.now
         NSLog("[Type4Me] >>> %@: Record START (mode: %@)", source.rawValue, effectiveMode.name)
         DebugFileLogger.log("\(source.rawValue) record start mode=\(effectiveMode.name)")
+        let uiShowStart = ContinuousClock.now
         appState.selectModeForRecording(effectiveMode)
         appState.startRecording()
+        let uiShowDone = ContinuousClock.now
+        let uiShowMs = Int((uiShowDone - uiShowStart).components.seconds * 1000 + (uiShowDone - uiShowStart).components.attoseconds / 1_000_000_000_000_000)
+        if let triggerKeyDownAt {
+            let keyToStartMs = Int((recordingRequestedAt - triggerKeyDownAt).components.seconds * 1000 + (recordingRequestedAt - triggerKeyDownAt).components.attoseconds / 1_000_000_000_000_000)
+            let keyToPanelMs = Int((uiShowDone - triggerKeyDownAt).components.seconds * 1000 + (uiShowDone - triggerKeyDownAt).components.attoseconds / 1_000_000_000_000_000)
+            DebugFileLogger.log("latency start-ui: source=\(source.rawValue) keyToStart=\(keyToStartMs)ms uiShow=\(uiShowMs)ms keyToPanel=\(keyToPanelMs)ms fade=\(Int(TF.Motion.panelDuration * 1000))ms")
+        } else {
+            DebugFileLogger.log("latency start-ui: source=\(source.rawValue) keyToStart=n/a uiShow=\(uiShowMs)ms keyToPanel=n/a fade=\(Int(TF.Motion.panelDuration * 1000))ms")
+        }
 
         Task {
             // Keep the existing session as the only recording owner and wait

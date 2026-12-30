@@ -6,31 +6,35 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/header-dark.svg" />
-    <img src="docs/images/header.svg" width="100%" alt="Type4Me — macOS 语音输入法：说出想法，即刻成文" />
+    <img src="docs/images/header.svg" width="100%" alt="Type4U — macOS 语音输入法：说出想法，即刻成文" />
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/joewongjc/type4me/releases/latest"><img src="https://img.shields.io/github/v/release/joewongjc/type4me?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=131313" alt="最新版本" /></a>
-  <a href="https://github.com/joewongjc/type4me/releases"><img src="https://img.shields.io/github/downloads/joewongjc/type4me/total?label=%E4%B8%8B%E8%BD%BD&color=3B6FF0" alt="下载量" /></a>
+  <a href="https://github.com/code-lixm/type4u/releases/latest"><img src="https://img.shields.io/github/v/release/code-lixm/type4u?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=131313" alt="最新版本" /></a>
+  <a href="https://github.com/code-lixm/type4u/releases"><img src="https://img.shields.io/github/downloads/code-lixm/type4u/total?label=%E4%B8%8B%E8%BD%BD&color=3B6FF0" alt="下载量" /></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-555" alt="macOS 14+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT License" /></a>
 </p>
 
-Type4Me 是一款免费开源的 macOS 语音输入法。按下快捷键说话，文字边说边出现在光标处；同一段话还可以一键润色、翻译、向 AI 提问，或者直接操作 Mac。识别引擎、大模型和 Prompt 都由你选，历史记录存在本机，随时可以导出。
+Type4U 是一款免费开源的 macOS 语音输入法。按下快捷键说话，文字边说边出现在光标处；同一段话还可以一键润色、翻译、向 AI 提问，或者直接操作 Mac。识别引擎、大模型和 Prompt 都由你选，历史记录存在本机，随时可以导出。
+
+> **关于这个 fork**：Type4U fork 自 [joewongjc/type4me](https://github.com/joewongjc/type4me)。先谢谢原作者 [@joewongjc](https://github.com/joewongjc) 和所有贡献者，把这么好用的语音输入法开源出来。本仓库在上游基础上继续维护，并加入了下文「本 fork 的改动」里的修复与优化；安装包统一通过本仓库的 [GitHub Releases](https://github.com/code-lixm/type4u/releases) 分发。
 
 ## 下载
 
+下载请直接前往 **[GitHub Releases](https://github.com/code-lixm/type4u/releases)**，每个版本提供两类安装包：
+
 | 版本 | 说明 | 大小 |
 | --- | --- | --- |
-| ✨ **[云端版（推荐）](https://github.com/joewongjc/type4me/releases/download/v3.4.2/Type4Me-v3.4.2-cloud.dmg)** | Intel 与 Apple Silicon 通用。需要自备语音识别和大模型的 API Key，识别推荐火山引擎（豆包）或 Soniox。[配置指引](https://github.com/joewongjc/type4me/issues/388) | ~18 MB |
-| **[本地版](https://github.com/joewongjc/type4me/releases/download/v3.4.2/Type4Me-v3.4.2-local-apple-silicon.dmg)** | 仅支持 Apple Silicon。内置 SenseVoice + Qwen3-ASR 离线识别，约占 8 GB 内存，建议 32 GB 以上的机器使用；文本处理仍需 API Key 或本地 Ollama | ~720 MB |
+| ✨ **云端版（推荐）** | Intel 与 Apple Silicon 通用。需要自备语音识别和大模型的 API Key，识别推荐火山引擎（豆包）或 Soniox。[配置指引](https://github.com/joewongjc/type4me/issues/388) | ~18 MB |
+| **本地版** | 仅支持 Apple Silicon。内置 SenseVoice + Qwen3-ASR 离线识别，约占 8 GB 内存，建议 32 GB 以上的机器使用；文本处理仍需 API Key 或本地 Ollama | ~720 MB |
 
 需要 macOS 14 (Sonoma) 及以上。两个版本共用一份配置，可以随时互相替换。安装包已通过 Apple 公证，首次打开按引导授予**麦克风**和**辅助功能**权限就能用。
 
 ## 手机版
 
-iPhone 上的 Type4Me 是一个语音键盘：切到 Type4Me，按住说话、松手出字，也可以使用模式拨盘、智能感知和选中纠正。识别服务、模型、模式和词汇可以在 Mac 版侧边栏的「手机版」里扫码同步过去，不用在手机上重新填 API Key。
+iPhone 上的 Type4U 是一个语音键盘：切到 Type4U，按住说话、松手出字，也可以使用模式拨盘、智能感知和选中纠正。识别服务、模型、模式和词汇可以在 Mac 版侧边栏的「手机版」里扫码同步过去，不用在手机上重新填 API Key。
 
 安装（需要 iOS 26）：
 
@@ -58,7 +62,7 @@ iPhone 上的 Type4Me 是一个语音键盘：切到 Type4Me，按住说话、�
 
 ## 演示
 
-<video src="https://github.com/user-attachments/assets/d5ad6da9-b924-4fd6-9812-d0d9868563a4" width="720" controls>Type4Me 演示视频</video>
+<video src="https://github.com/user-attachments/assets/d5ad6da9-b924-4fd6-9812-d0d9868563a4" width="720" controls>Type4U 演示视频</video>
 
 每个模式可以绑定多个全局快捷键，每个快捷键单独设为「按住说话」或「按一下开关」；单独一个修饰键（如 fn、右 Option）还可以设为「按两下开关」，快速按两下开始，再按两下结束，单按保留系统原有功能。
 
@@ -83,17 +87,32 @@ iPhone 上的 Type4Me 是一个语音键盘：切到 Type4Me，按住说话、�
 
 - **本地、云端语音识别**：下载本地版，可用 SenseVoice + Qwen3-ASR 识别，完全免费；云端支持火山引擎（豆包）、DeepSeek、Soniox、OpenAI、Groq、Mistral AI、腾讯云等 19 家服务。阶跃星辰、百炼、Gemini、ElevenLabs、Grok 和 Azure MAI 可切换实时流式或批量识别，也可接入自定义 HTTP 批量接口。
 - **大模型随意换**：豆包、DeepSeek、Kimi、智谱、MiniMax、小米 MiMo、OpenAI、Claude、Gemini、OpenRouter，也可以接 Ollama、本机 Magpie 网关或任意 OpenAI 兼容接口，或通过 Codex CLI 使用本机已登录账号；兼容接口还可设置推理强度。
-- **Magpie 联动插件**：在 [Magpie](https://usemagpie.ai) 插件市场安装社区插件「Type4Me」（或运行 `magpie plugin add @magpie-community/agent-type4me`），可将 Type4Me 接入 Magpie 的 Agent 页。直接复用已配置的大模型订阅与 API Key，并在两边菜单栏双向实时同步模型。
+- **Magpie 联动插件**：在 [Magpie](https://usemagpie.ai) 插件市场安装社区插件「Type4U」（或运行 `magpie plugin add @magpie-community/agent-type4me`），可将 Type4U 接入 Magpie 的 Agent 页。直接复用已配置的大模型订阅与 API Key，并在两边菜单栏双向实时同步模型。
   <br />
-  <img src="docs/screenshots/magpie-plugin.png" width="380" alt="Magpie 社区插件市场中的 Type4Me" />
+  <img src="docs/screenshots/magpie-plugin.png" width="380" alt="Magpie 社区插件市场中的 Type4U" />
 - **语音改口**：刚输入的文字有错，按 `Fn` + `R` 说「改成下午 2 点」，只改那一处，可以一键或用语音撤销。
 - **词汇管理**：热词提高专有名词的识别率，片段替换可以把「我的邮箱」换成真实地址。装上 [type4me-vocab-skill](https://github.com/joewongjc/type4me-vocab-skill) 后，对 AI Agent 说一句「Qwen3.5 不要识别成 Queen 3.5」，它会帮你把词库维护好。
 - **菜单栏控制中心**：在菜单栏查看录音状态，切换模式、麦克风、识别引擎、文本处理模型和翻译目标语言。
 - **录音显示按模式定制**：为每种模式设置独立的录音球、录音条和提示；也可以拖动录音条到屏幕上的合适位置并吸附边缘。
 - **历史与用量**：保存每次的原始识别和处理结果，支持搜索和导出 CSV；用量看板按模型统计 Token、预估费用和耗时。首页显示输入时长、字数和活跃热力图。
-- **多台 Mac 同步**：历史记录、随便问对话、模式、词汇和设置通过你自己的 iCloud 在多台 Mac 之间保持一致，不经过 Type4Me 服务器，也不用另设密码。
+- **多台 Mac 同步**：历史记录、随便问对话、模式、词汇和设置通过你自己的 iCloud 在多台 Mac 之间保持一致，不经过 Type4U 服务器，也不用另设密码。
 - **本地备份**：每天自动备份历史、模式、词汇、快捷键和配置，保留最近 7 份。
 - **URL Scheme**：用 `type4me://toggle` 等命令接入 Stream Deck、快捷指令、Raycast、Alfred 或脚本，后台调用不会抢走焦点。见 [命令参考](docs/usage/url-scheme.md)。
+
+## 本 fork 的改动
+
+最近这批改动集中在「更少手动干预、更快出字、更顺手的纠正」：
+
+- **听写后语音改口（不用选中）**：文字注入输入框后，再按一下录音键说「把 X 改成 Y」「不是 X 是 Y」「应该是 Y」「删掉 X」「加上 Y」「改成大写 / 加个句号」「更简洁一点」等指令，就会直接修正上一段听写。支持大量中文和英文句式；AX 读不到输入框的 App（Chrome / Electron 等）会走剪贴板兜底，失败时再回退提示。
+- **麦克风静音自动兜底**：选中的外接 / 虚拟麦克风（遥控器、连续互通麦克风）在 600 ms 内没有任何输入信号时，自动切换到内置麦克风，同一段录音不中断，不用再手动切设备。
+- **录音条原生展开 / 收起动画**：录音条从自己所在位置的中心由一点展开到完整尺寸，收起时再缩回一点；起止提示音随动画线性淡入淡出（使用 Core Animation 与 AVAudioPlayer 原生音量渐变）。
+- **启动与识别链路优化（无损，不牺牲准确率）**：
+  - 修复预录（pre-roll）设备判定，内置麦克风不再被误判跳过预录；
+  - 热词拼音索引缓存 + 同音近音预过滤，减少每轮结束时的重复计算；
+  - 松键时提前并行抓取智能感知上下文，不再等 ASR 结果出来才开始；
+  - 火山引擎会话预热并复用 URLSession，缩短每次建连时间；
+  - 补齐端到端单调时钟耗时打点（按键 → 浮窗、首字、松键 → 注入各阶段）。
+- **移植上游修复**：粘贴后 Command 卡键、ASR 句尾词丢失、LLM 后处理超时、屏幕休眠时窗口动画卡住、紧凑栏错误提示截断等。
 
 ## 界面预览
 
@@ -114,7 +133,7 @@ iPhone 上的 Type4Me 是一个语音键盘：切到 Type4Me，按住说话、�
 - **大模型选轻量、不带思考的**：整理文字用不上推理。作者自己用 Seed-2.0-lite；关不掉思考的模型（比如 MiniMax M2.7）会慢很多。如果你觉得处理慢，欢迎在 Issue 里告诉我用的是哪家、哪个模型。
 - **装上词库 Skill**：专有名词识别不准，是所有语音输入法的通病。配合 [Skill](https://github.com/joewongjc/type4me-vocab-skill) 用上一两天，常见的错词基本都能纠正过来。
 
-## 为什么做 Type4Me
+## 为什么做 Type4U
 
 市面上的语音输入法，至少有下面一个问题：贵（$30/月）、封闭（记录导不出来）、改不了（不能自定义 Prompt）、慢（强制优化加上网络延迟）。
 
@@ -128,14 +147,16 @@ iPhone 上的 Type4Me 是一个语音键盘：切到 Type4Me，按住说话、�
 
 ## 致谢
 
+上游项目：[joewongjc/type4me](https://github.com/joewongjc/type4me)，感谢原作者 [@joewongjc](https://github.com/joewongjc) 的开源工作。
+
 [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) · [streaming-sensevoice](https://github.com/pengzhendong/streaming-sensevoice) · [asr-decoder](https://github.com/pengzhendong/asr-decoder) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR) · [mlx-qwen3-asr](https://github.com/moona3k/mlx-qwen3-asr)
 
 ## Star History
 
-<a href="https://star-history.dera.page/#joewongjc/type4me&type=date&legend=top-left">
+<a href="https://star-history.dera.page/#code-lixm/type4u&type=date&legend=top-left">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=joewongjc%2Ftype4me&type=date&theme=dark&legend=top-left" />
-    <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=joewongjc%2Ftype4me&type=date&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=code-lixm%2Ftype4u&type=date&theme=dark&legend=top-left" />
+    <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=code-lixm%2Ftype4u&type=date&legend=top-left" />
   </picture>
 </a>
 
@@ -155,31 +176,35 @@ iPhone 上的 Type4Me 是一个语音键盘：切到 Type4Me，按住说话、�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/header-en-dark.svg" />
-    <img src="docs/images/header-en.svg" width="100%" alt="Type4Me — voice input for macOS: Say it. Shape it." />
+    <img src="docs/images/header-en.svg" width="100%" alt="Type4U — voice input for macOS: Say it. Shape it." />
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/joewongjc/type4me/releases/latest"><img src="https://img.shields.io/github/v/release/joewongjc/type4me?label=release&color=131313" alt="Latest release" /></a>
-  <a href="https://github.com/joewongjc/type4me/releases"><img src="https://img.shields.io/github/downloads/joewongjc/type4me/total?label=downloads&color=3B6FF0" alt="Downloads" /></a>
+  <a href="https://github.com/code-lixm/type4u/releases/latest"><img src="https://img.shields.io/github/v/release/code-lixm/type4u?label=release&color=131313" alt="Latest release" /></a>
+  <a href="https://github.com/code-lixm/type4u/releases"><img src="https://img.shields.io/github/downloads/code-lixm/type4u/total?label=downloads&color=3B6FF0" alt="Downloads" /></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-555" alt="macOS 14+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT License" /></a>
 </p>
 
-Type4Me is a free, open-source voice input app for macOS. Hold a hotkey and talk — text streams in at your cursor as you speak. The same hotkey workflow can polish what you said, translate it, ask AI about it, or turn it into a Mac action. You choose the speech engine, the LLM and the prompts; your history stays on your Mac and can be exported anytime.
+Type4U is a free, open-source voice input app for macOS. Hold a hotkey and talk — text streams in at your cursor as you speak. The same hotkey workflow can polish what you said, translate it, ask AI about it, or turn it into a Mac action. You choose the speech engine, the LLM and the prompts; your history stays on your Mac and can be exported anytime.
+
+> **About this fork**: Type4U is a fork of [joewongjc/type4me](https://github.com/joewongjc/type4me). Many thanks to the original author [@joewongjc](https://github.com/joewongjc) and all contributors for open-sourcing such a great voice input tool. This repository continues from upstream with the fixes and refinements listed under "Changes in this fork" below; builds are distributed through this repository's [GitHub Releases](https://github.com/code-lixm/type4u/releases).
 
 ## Download
 
+Download the latest build from **[GitHub Releases](https://github.com/code-lixm/type4u/releases)**. Each release ships two editions:
+
 | Edition | Details | Size |
 | --- | --- | --- |
-| ✨ **[Cloud (recommended)](https://github.com/joewongjc/type4me/releases/download/v3.4.2/Type4Me-v3.4.2-cloud.dmg)** | Intel and Apple Silicon. Bring your own speech and LLM API keys; Volcano Engine (Doubao) or Soniox recommended for recognition. [Setup guide](https://github.com/joewongjc/type4me/issues/388) | ~18 MB |
-| **[Local](https://github.com/joewongjc/type4me/releases/download/v3.4.2/Type4Me-v3.4.2-local-apple-silicon.dmg)** | Apple Silicon only. Bundles SenseVoice + Qwen3-ASR for offline recognition (~8 GB RAM, 32 GB+ Macs recommended). Text processing still needs an API key or local Ollama | ~720 MB |
+| ✨ **Cloud (recommended)** | Intel and Apple Silicon. Bring your own speech and LLM API keys; Volcano Engine (Doubao) or Soniox recommended for recognition. [Setup guide](https://github.com/joewongjc/type4me/issues/388) | ~18 MB |
+| **Local** | Apple Silicon only. Bundles SenseVoice + Qwen3-ASR for offline recognition (~8 GB RAM, 32 GB+ Macs recommended). Text processing still needs an API key or local Ollama | ~720 MB |
 
 Requires macOS 14 (Sonoma) or later. Both editions share the same settings, so you can switch anytime. The app is notarized by Apple; on first launch, grant **Microphone** and **Accessibility** access as prompted.
 
 ## Mobile
 
-Type4Me on iPhone is a voice keyboard: switch to it in a text field, hold to talk and let go to type. Use the mode dial, Intelli Sense and selection correction as you write. Speech services, models, modes and vocabulary sync over by scanning a QR code on the Mobile page in the Mac app's sidebar, so there are no API keys to retype.
+Type4U on iPhone is a voice keyboard: switch to it in a text field, hold to talk and let go to type. Use the mode dial, Intelli Sense and selection correction as you write. Speech services, models, modes and vocabulary sync over by scanning a QR code on the Mobile page in the Mac app's sidebar, so there are no API keys to retype.
 
 To install it (iOS 26 required):
 
@@ -209,7 +234,7 @@ The keyboard screenshot shows the previous layout; see the app for the 1.1.0 mod
 
 ## Demo
 
-<video src="https://github.com/user-attachments/assets/d5ad6da9-b924-4fd6-9812-d0d9868563a4" width="720" controls>Type4Me demo video</video>
+<video src="https://github.com/user-attachments/assets/d5ad6da9-b924-4fd6-9812-d0d9868563a4" width="720" controls>Type4U demo video</video>
 
 Each mode can have several global hotkeys, set individually to hold to talk or press once to toggle. A single modifier key, such as fn or Right Option, can also use press twice: tap it twice quickly to start, and twice again to stop. A single tap keeps its normal system behavior.
 
@@ -234,17 +259,32 @@ Examples and use cases for each mode: [Modes & Features](docs/usage/modes.en.md)
 
 - **Local and cloud recognition**: the Local edition runs SenseVoice + Qwen3-ASR on your Mac, completely free; in the cloud, choose from 19 services including Volcano Engine (Doubao), DeepSeek, Soniox, OpenAI, Groq, Mistral AI, and Tencent Cloud. StepFun, Bailian, Gemini, ElevenLabs, Grok and Azure MAI offer a choice of real-time streaming or batch recognition, and custom HTTP batch endpoints are supported too.
 - **Any LLM**: Doubao, DeepSeek, Kimi, Zhipu, MiniMax, Xiaomi MiMo, OpenAI, Claude, Gemini and OpenRouter, plus Ollama, the local Magpie gateway and any OpenAI-compatible endpoint. You can also use your locally signed-in account through Codex CLI. Compatible endpoints can set reasoning effort.
-- **Magpie integration plugin**: install the community plugin "Type4Me" from the [Magpie](https://usemagpie.ai) plugin marketplace (or run `magpie plugin add @magpie-community/agent-type4me`) to add Type4Me to Magpie's Agents page. It lets you reuse subscriptions and API keys already configured in Magpie, with two-way real-time model syncing between both menu bars.
+- **Magpie integration plugin**: install the community plugin "Type4U" from the [Magpie](https://usemagpie.ai) plugin marketplace (or run `magpie plugin add @magpie-community/agent-type4me`) to add Type4U to Magpie's Agents page. It lets you reuse subscriptions and API keys already configured in Magpie, with two-way real-time model syncing between both menu bars.
   <br />
-  <img src="docs/screenshots/magpie-plugin.png" width="380" alt="Type4Me in the Magpie community plugin marketplace" />
+  <img src="docs/screenshots/magpie-plugin.png" width="380" alt="Type4U in the Magpie community plugin marketplace" />
 - **Voice Revise**: Spotted a mistake? Press `Fn` + `R` and say "make it 2 PM" — only that part changes, and you can undo by button or voice.
 - **Vocabulary**: hotwords improve recognition of names and jargon; snippets expand phrases like "my email" into the real address. With [type4me-vocab-skill](https://github.com/joewongjc/type4me-vocab-skill) installed, tell your AI agent "don't transcribe Qwen3.5 as Queen 3.5" and it maintains your vocabulary for you.
 - **Menu bar control center**: see recording status and switch mode, microphone, speech engine, LLM and translation target from the menu bar.
 - **Recording display per mode**: choose a different orb, bar style and hints for each mode, then drag the recording bar where it works best and snap it to screen edges.
 - **History & usage**: every raw transcript and processed result is saved, searchable and exportable to CSV; the usage dashboard tracks tokens, estimated cost and latency per model. The home page shows time spoken, word count and an activity heatmap.
-- **Sync between Macs**: history, Ask Anything conversations, modes, vocabulary and settings stay the same on all your Macs through your own iCloud, with no Type4Me server and no extra password.
+- **Sync between Macs**: history, Ask Anything conversations, modes, vocabulary and settings stay the same on all your Macs through your own iCloud, with no Type4U server and no extra password.
 - **Local backups**: history, modes, vocabulary, hotkeys and settings are snapshotted daily; the latest seven are kept.
 - **URL Scheme**: drive recording from Stream Deck, Shortcuts, Raycast, Alfred or scripts with commands like `type4me://toggle`, without stealing focus. See the [command reference](docs/usage/url-scheme.en.md).
+
+## Changes in this fork
+
+The recent work focuses on less manual fiddling, faster output, and smoother corrections:
+
+- **Spoken correction right after dictation (no selection needed)**: after text is injected, press the recording hotkey again and say "change X to Y", "it's Y not X", "should be Y", "remove X", "add Y", "capitalize it", "more concise" and many more Chinese and English phrasings to fix the previous dictation in place. Apps whose Accessibility tree exposes no value (Chrome / Electron, etc.) fall back to the clipboard path; failures surface as a clear error instead of pasting anything wrong.
+- **Silent microphone fallback**: when the selected external / virtual microphone (a remote, a Continuity microphone) delivers no signal for 600 ms, capture switches to the built-in microphone without dropping the recording, so no manual device switching is needed.
+- **Native bar expand / collapse animation**: the recording bar grows out of its own center point to full size and collapses back into it; start and stop tones ramp in and out linearly with the animation (Core Animation + AVAudioPlayer volume ramps).
+- **Lossless latency work (no accuracy trade-off)**:
+  - fixed the pre-roll device check so the built-in microphone is no longer skipped;
+  - cached the hotword pinyin index and pre-filter near-homophones;
+  - start the Intelli Sense context capture at key release instead of after the ASR result;
+  - pre-warm and reuse the Volcano Engine URLSession;
+  - added monotonic-clock latency logs from key press to panel, first transcript, and release to injection.
+- **Ported upstream fixes**: Command key stuck after paste, ASR sentence-final word loss, LLM post-processing timeout, windows stuck while the display sleeps, compact bar error truncation, and more.
 
 ## Screenshots
 
@@ -265,7 +305,7 @@ Examples and use cases for each mode: [Modes & Features](docs/usage/modes.en.md)
 - **Pick a small, non-reasoning LLM**: cleaning up text doesn't need reasoning. The author uses Seed-2.0-lite; models whose thinking can't be turned off (e.g. MiniMax M2.7) are much slower. If processing feels slow, open an Issue with your provider and model.
 - **Install the vocabulary Skill**: every voice input tool struggles with proper nouns. After a day or two with the [Skill](https://github.com/joewongjc/type4me-vocab-skill), your recurring mistakes are fixed for good.
 
-## Why Type4Me
+## Why Type4U
 
 Every voice input tool I tried had at least one of these problems: expensive ($30/month), closed (no history export), rigid (no custom prompts), or slow (forced rewriting plus network latency).
 
@@ -278,6 +318,8 @@ Issues and PRs are welcome. I built the whole project with Claude Code, and I ne
 Building from source, code signing and architecture are covered in [CONTRIBUTING.md](.github/CONTRIBUTING.md); design docs start at [docs/README.md](docs/README.md). To have an AI agent deploy from source, just give it this repository's link.
 
 ## Acknowledgments
+
+Upstream project: [joewongjc/type4me](https://github.com/joewongjc/type4me) — thanks to the original author [@joewongjc](https://github.com/joewongjc).
 
 [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) · [streaming-sensevoice](https://github.com/pengzhendong/streaming-sensevoice) · [asr-decoder](https://github.com/pengzhendong/asr-decoder) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR) · [mlx-qwen3-asr](https://github.com/moona3k/mlx-qwen3-asr)
 
