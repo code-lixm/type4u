@@ -9,6 +9,7 @@ on:
 
 jobs:
   update-tap:
+    if: ${{ vars.ENABLE_HOMEBREW_TAP == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Get release info
@@ -23,7 +24,7 @@ jobs:
         id: sha
         run: |
           VERSION="${{ steps.release.outputs.version }}"
-          URL="https://github.com/joewongjc/type4me/releases/download/v${VERSION}/Type4Me-v${VERSION}-cloud.dmg"
+          URL="https://github.com/code-lixm/type4u/releases/download/v${VERSION}/Type4U-v${VERSION}-cloud.dmg"
           echo "Downloading $URL"
           curl -fSL -o type4me.dmg "$URL"
           SHA=$(sha256sum type4me.dmg | awk '{print $1}')

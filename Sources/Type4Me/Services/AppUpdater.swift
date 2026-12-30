@@ -32,7 +32,7 @@ final class AppUpdater {
     /// The update is ready and the app restarts as soon as it is no longer busy.
     private(set) var isWaitingForIdle = false
 
-    static let releasesPage = URL(string: "https://github.com/joewongjc/type4me/releases")!
+    static let releasesPage = URL(string: "https://github.com/code-lixm/type4u/releases")!
 
     private let policy: UpdatePolicy
     private let logger = Logger(subsystem: "com.type4me", category: "AppUpdater")

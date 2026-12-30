@@ -45,11 +45,11 @@ final class UpdateInfoTests: XCTestCase {
 
         XCTAssertEqual(
             update.downloadURL(isLocalInstallation: false).absoluteString,
-            "https://github.com/joewongjc/type4me/releases/download/v1.9.5/Type4Me-v1.9.5-cloud.dmg"
+            "https://github.com/code-lixm/type4u/releases/download/v1.9.5/Type4U-v1.9.5-cloud.dmg"
         )
         XCTAssertEqual(
             update.downloadURL(isLocalInstallation: true).absoluteString,
-            "https://github.com/joewongjc/type4me/releases/download/v1.9.5/Type4Me-v1.9.5-local-apple-silicon.dmg"
+            "https://github.com/code-lixm/type4u/releases/download/v1.9.5/Type4U-v1.9.5-local-apple-silicon.dmg"
         )
     }
 

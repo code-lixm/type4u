@@ -55,7 +55,7 @@ struct IssueReportEnvironment: Equatable {
 }
 
 enum IssueReportService {
-    static let repositoryNewIssueURL = URL(string: "https://github.com/joewongjc/type4me/issues/new")!
+    static let repositoryNewIssueURL = URL(string: "https://github.com/code-lixm/type4u/issues/new")!
     static let maximumReportLogCharacters = 40_000
     static let maximumBrowserURLCharacters = 7_500
 

@@ -45,8 +45,20 @@ struct AudioVisualizer: View {
             ? minHeight
             : minHeight + (maxHeight - minHeight) * combined * weight * levelFactor
 
+        let opacity = 0.45 + Double(combined * weight) * 0.55
         return Capsule()
-            .fill(.primary.opacity(0.42 + Double(combined * weight) * 0.58))
+            .fill(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(opacity),
+                        Color(red: 0.46, green: 0.78, blue: 1.0).opacity(opacity * 0.92),
+                        Color.white.opacity(opacity),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .shadow(color: Color(red: 0.22, green: 0.56, blue: 1.0).opacity(0.45 * Double(levelFactor)), radius: 3, x: 0, y: 0)
             .frame(width: barWidth, height: max(minHeight, height))
     }
 }

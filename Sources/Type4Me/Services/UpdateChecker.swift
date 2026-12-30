@@ -83,7 +83,7 @@ struct UpdateInfo: Codable, Equatable, Identifiable {
     }
 
     private static func releaseAssetURL(version: String, suffix: String) -> URL {
-        URL(string: "https://github.com/joewongjc/type4me/releases/download/v\(version)/Type4Me-v\(version)-\(suffix).dmg")!
+        URL(string: "https://github.com/code-lixm/type4u/releases/download/v\(version)/Type4U-v\(version)-\(suffix).dmg")!
     }
 }
 
@@ -109,7 +109,7 @@ final class UpdateChecker {
     private var timer: Timer?
 
     init(
-        url: URL = URL(string: "https://raw.githubusercontent.com/joewongjc/type4me/main/updates.json")!,
+        url: URL = URL(string: "https://raw.githubusercontent.com/code-lixm/type4u/main/updates.json")!,
         defaults: UserDefaults = .standard,
         currentVersion: String = AppUpdater.currentVersion
     ) {

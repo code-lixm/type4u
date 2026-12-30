@@ -995,23 +995,16 @@ struct FloatingBarView<S: FloatingBarState>: View {
         .animation(.easeInOut(duration: 0.15), value: presentedPhase)
     }
 
-    private var compactRecordingControls: some View {
+    private var compactRecordingButtonOverlay: some View {
         HStack(spacing: 0) {
             if effectiveShowsCompactFinishButton {
                 compactRecordingButton(.finish)
                     .frame(width: TF.compactIndicatorControlWidth, height: TF.compactIndicatorHeight)
-            } else {
-                Spacer().frame(width: TF.recordingEdgeInset)
             }
-
-            CompactAudioIndicator(meter: state.audioLevel, theme: effectiveTheme, isSettling: isFinishing)
-                .frame(maxWidth: .infinity, maxHeight: TF.compactIndicatorHeight)
-
+            Spacer(minLength: 0)
             if effectiveShowsCancelButton {
                 compactRecordingButton(.cancel)
                     .frame(width: TF.compactIndicatorControlWidth, height: TF.compactIndicatorHeight)
-            } else {
-                Spacer().frame(width: TF.recordingEdgeInset)
             }
         }
         .frame(width: TF.compactIndicatorWidth, height: TF.compactIndicatorHeight)
@@ -1019,14 +1012,46 @@ struct FloatingBarView<S: FloatingBarState>: View {
 
     @ViewBuilder
     private var compactRecordingContent: some View {
+        let leadingSafe: CGFloat = effectiveShowsCompactFinishButton ? TF.compactIndicatorControlWidth : 10
+        let trailingSafe: CGFloat = effectiveShowsCancelButton ? TF.compactIndicatorControlWidth : 10
+
         if effectiveShowsLiveTranscript {
-            VStack(spacing: 0) {
-                CompactLiveTranscriptRow(text: presentedTranscriptionText, theme: effectiveTheme)
-                compactRecordingControls
+            ZStack {
+                // Full 48pt capsule canvas: wave sits in the bottom 24pt lane while
+                // ambient diffuse light bleeds seamlessly behind the transcript text.
+                CompactAudioIndicator(
+                    meter: state.audioLevel,
+                    theme: effectiveTheme,
+                    isSettling: isFinishing,
+                    leadingInset: leadingSafe,
+                    trailingInset: trailingSafe,
+                    verticalBaselineRatio: 0.75,
+                    waveLaneHeight: TF.compactIndicatorHeight
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                VStack(spacing: 0) {
+                    CompactLiveTranscriptRow(text: presentedTranscriptionText, theme: effectiveTheme)
+                    compactRecordingButtonOverlay
+                }
             }
             .frame(width: TF.compactIndicatorWidth, height: TF.compactTranscriptExpandedHeight)
         } else {
-            compactRecordingControls
+            ZStack {
+                CompactAudioIndicator(
+                    meter: state.audioLevel,
+                    theme: effectiveTheme,
+                    isSettling: isFinishing,
+                    leadingInset: leadingSafe,
+                    trailingInset: trailingSafe,
+                    verticalBaselineRatio: 0.5,
+                    waveLaneHeight: TF.compactIndicatorHeight
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                compactRecordingButtonOverlay
+            }
+            .frame(width: TF.compactIndicatorWidth, height: TF.compactIndicatorHeight)
         }
     }
 

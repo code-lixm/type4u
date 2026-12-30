@@ -14,7 +14,7 @@ struct UpdatePolicy: Sendable {
     var requiresNotarization = true
     /// Downloads must start with this. The signature decides; this only keeps a
     /// wrong or edited `updates.json` from sending the app elsewhere.
-    var downloadPrefix = "https://github.com/joewongjc/type4me/releases/download/"
+    var downloadPrefix = "https://github.com/code-lixm/type4u/releases/download/"
     /// Where to install when the app runs from a disk image or a translocated path.
     let fallbackInstallPath: String
 

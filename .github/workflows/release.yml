@@ -1,0 +1,203 @@
+name: Release Type4U
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+        type: string
+      prerelease:
+        description: 'Publish as pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-macos:
+    name: Build & Release macOS DMG
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release version and tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+            TAG="v${VERSION}"
+            PRERELEASE="${{ inputs.prerelease }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            if echo "$VERSION" | grep -q '-'; then
+              PRERELEASE="true"
+            else
+              PRERELEASE="false"
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Releasing Type4U $TAG (version=$VERSION, prerelease=$PRERELEASE)"
+
+      - name: Run core Swift tests
+        run: |
+          swift test --filter 'IntelliSense|SemanticRevisionEnvelopeTests|Type4UUpgradeFeatureTests|VoiceprintTests|VoiceprintCalibrationTests|HotwordMemoryTests|SyncedPreferencesTests|ClipboardDictationCorrectionTests'
+
+      - name: Import Apple Developer ID certificate (optional)
+        id: signing
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE_P12" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/release-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            CERT_PATH="$RUNNER_TEMP/cert.p12"
+
+            echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERT_PATH"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+
+            IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep 'Developer ID Application' | head -1 | sed 's/.*"\(.*\)"/\1/')"
+            echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
+            echo "keychain=$KEYCHAIN_PATH" >> "$GITHUB_OUTPUT"
+
+            if [ -n "$APPLE_NOTARY_APPLE_ID" ] && [ -n "$APPLE_NOTARY_TEAM_ID" ] && [ -n "$APPLE_NOTARY_PASSWORD" ]; then
+              xcrun notarytool store-credentials "type4u-notary" \
+                --keychain "$KEYCHAIN_PATH" \
+                --apple-id "$APPLE_NOTARY_APPLE_ID" \
+                --team-id "$APPLE_NOTARY_TEAM_ID" \
+                --password "$APPLE_NOTARY_PASSWORD"
+              echo "notarize=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "notarize=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "No Developer ID secrets configured; building ad-hoc signed universal DMG."
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build & Package Type4U Universal App
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_DISPLAY_NAME: Type4U
+          VARIANT: cloud
+          ARCH: universal
+          CODESIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: |
+          mkdir -p dist/release
+          APP_PATH="$PWD/dist/release/Type4U.app" bash scripts/package-app.sh
+          codesign --verify --strict "$PWD/dist/release/Type4U.app"
+
+      - name: Create styled DMG, ZIP & SHA256SUMS
+        id: artifacts
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
+          KEYCHAIN_PATH: ${{ steps.signing.outputs.keychain }}
+        run: |
+          OUT_DIR="$PWD/dist/release"
+          STAGE="$OUT_DIR/dmg-stage"
+          DMG_NAME="Type4U-v${VERSION}-cloud.dmg"
+          ZIP_NAME="Type4U-v${VERSION}-cloud.zip"
+          DMG_PATH="$OUT_DIR/$DMG_NAME"
+          ZIP_PATH="$OUT_DIR/$ZIP_NAME"
+
+          rm -rf "$STAGE" "$DMG_PATH" "$ZIP_PATH"
+          mkdir -p "$STAGE"
+          cp -R "$OUT_DIR/Type4U.app" "$STAGE/Type4U.app"
+          ln -s /Applications "$STAGE/Applications"
+
+          hdiutil create \
+            -volname "Type4U ${VERSION}" \
+            -srcfolder "$STAGE" \
+            -ov -format UDZO \
+            -imagekey zlib-level=9 \
+            "$DMG_PATH"
+
+          if [ "$SIGNING_IDENTITY" != "-" ]; then
+            codesign --force --timestamp --sign "$SIGNING_IDENTITY" "$DMG_PATH"
+          fi
+
+          if [ "$NOTARIZE" = "true" ]; then
+            xcrun notarytool submit "$DMG_PATH" --keychain-profile "type4u-notary" --keychain "$KEYCHAIN_PATH" --wait
+            xcrun stapler staple "$DMG_PATH"
+            xcrun stapler validate "$DMG_PATH"
+          fi
+
+          ditto -c -k --sequesterRsrc --keepParent "$OUT_DIR/Type4U.app" "$ZIP_PATH"
+
+          (cd "$OUT_DIR" && shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > SHA256SUMS.txt)
+          cat "$OUT_DIR/SHA256SUMS.txt"
+
+          DMG_SHA="$(awk 'NR==1 {print $1}' "$OUT_DIR/SHA256SUMS.txt")"
+          DMG_SIZE="$(stat -f%z "$DMG_PATH")"
+          echo "dmg_path=$DMG_PATH" >> "$GITHUB_OUTPUT"
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+          echo "sums_path=$OUT_DIR/SHA256SUMS.txt" >> "$GITHUB_OUTPUT"
+          echo "dmg_sha=$DMG_SHA" >> "$GITHUB_OUTPUT"
+          echo "dmg_size=$DMG_SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          DMG_SHA: ${{ steps.artifacts.outputs.dmg_sha }}
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
+        run: |
+          SIGN_NOTE="Ad-hoc signed universal build (if Gatekeeper prompts on first launch, right-click → Open or run \`xattr -cr /Applications/Type4U.app\`)."
+          if [ "$NOTARIZE" = "true" ]; then
+            SIGN_NOTE="Signed with Developer ID & notarized by Apple."
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          ## Type4U ${TAG}
+
+          Native macOS voice input evolved from [joewongjc/type4me](https://github.com/joewongjc/type4me) — built for instant streaming, zero-latency bypass voiceprint filtering, terminal-safe inline semantic revision, and silky 60Hz native animations.
+
+          ### Artifacts
+          - **\`Type4U-v${VERSION}-cloud.dmg\`** — Universal (Apple Silicon + Intel) macOS 14+ installer
+          - **\`Type4U-v${VERSION}-cloud.zip\`** — Portable Universal App archive
+          - **\`SHA256SUMS.txt\`** — Checksums (\`DMG SHA-256: ${DMG_SHA}\`)
+
+          > ${SIGN_NOTE}
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Type4U ${{ steps.meta.outputs.tag }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          files: |
+            ${{ steps.artifacts.outputs.dmg_path }}
+            ${{ steps.artifacts.outputs.zip_path }}
+            ${{ steps.artifacts.outputs.sums_path }}
