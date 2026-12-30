@@ -22,7 +22,7 @@ struct VoiceSessionControl: ControlWidget {
         }
         // English source strings; Chinese lives in zh-Hans.lproj. Control
         // Center follows the system language.
-        .displayName("Type4Me Voice Session")
-        .description("Opens Type4Me and starts a voice session.")
+        .displayName("Type4U Voice Session")
+        .description("Opens Type4U and starts a voice session.")
     }
 }

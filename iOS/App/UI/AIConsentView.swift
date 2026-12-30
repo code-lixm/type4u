@@ -19,8 +19,8 @@ struct AIConsentView: View {
             Text(L("发送到第三方 AI 服务", "Sending to Third-Party AI Services"))
                 .font(.system(size: 26, weight: .heavy))
             Text(L(
-                "Type4Me 没有自己的服务器。听写时，下面这些你自己配置的服务会收到数据，由它们按各自的隐私政策处理：",
-                "Type4Me has no servers of its own. When you dictate, the services you set up below receive data and handle it under their own privacy policies:"
+                "Type4U 没有自己的服务器。听写时，下面这些你自己配置的服务会收到数据，由它们按各自的隐私政策处理：",
+                "Type4U has no servers of its own. When you dictate, the services you set up below receive data and handle it under their own privacy policies:"
             ))
             .font(.system(size: 15))
             .foregroundStyle(T4.secondary)

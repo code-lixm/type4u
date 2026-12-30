@@ -254,8 +254,8 @@ struct KeyboardRootView: View {
                 case .corrected: return L("还不对？按住再说一次", "Still wrong? Hold and say it again")
                 case .none: return L("按住说话 · 轻点锁定", "Hold to talk · Tap to lock")
                 }
-            case .checking: return L("正在连接 Type4Me…", "Connecting to Type4Me…")
-            case .needsApp: return L("点一下打开 Type4Me 开启会话", "Tap to open Type4Me and start")
+            case .checking: return L("正在连接 Type4U…", "Connecting to Type4U…")
+            case .needsApp: return L("点一下打开 Type4U 开启会话", "Tap to open Type4U and start")
             }
         }
     }
@@ -280,8 +280,8 @@ struct KeyboardRootView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(KB.ink)
             Text(L(
-                "设置 › 通用 › 键盘 › 键盘 › Type4Me › 允许完全访问。\n键盘要通过它和 Type4Me App 通信，由 App 录音和识别。",
-                "Settings › General › Keyboard › Keyboards › Type4Me › Allow Full Access.\nThe keyboard needs it to talk to the Type4Me app, which does the recording and recognition."
+                "设置 › 通用 › 键盘 › 键盘 › Type4U › 允许完全访问。\n键盘要通过它和 Type4U App 通信，由 App 录音和识别。",
+                "Settings › General › Keyboard › Keyboards › Type4U › Allow Full Access.\nThe keyboard needs it to talk to the Type4U app, which does the recording and recognition."
             ))
                 .font(.system(size: 13))
                 .foregroundStyle(KB.secondary)
@@ -609,7 +609,7 @@ struct OpenAppButton: View {
         }
         .buttonStyle(KeyPressStyle(feedback: .modifier))
         .glassEffect(.regular.tint(KB.functionTint).interactive(), in: Circle())
-        .accessibilityLabel(L("打开 Type4Me 设置", "Open Type4Me Settings"))
+        .accessibilityLabel(L("打开 Type4U 设置", "Open Type4U Settings"))
     }
 }
 

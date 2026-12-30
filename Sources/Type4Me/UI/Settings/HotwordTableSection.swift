@@ -296,7 +296,7 @@ struct HotwordTableSection: View {
                 id = existing
                 mode = .updated
             } else {
-                id = try await provider.createTable(name: L("Type4Me 热词", "type4me-hotwords"), words: accepted)
+                id = try await provider.createTable(name: L("Type4U 热词", "type4u-hotwords"), words: accepted)
                 mode = .created
             }
             tableID = id

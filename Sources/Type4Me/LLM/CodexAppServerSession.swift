@@ -153,7 +153,7 @@ actor CodexAppServerSession {
                 params: [
                     "clientInfo": [
                         "name": "type4me",
-                        "title": "Type4Me",
+                        "title": "Type4U",
                         "version": "2.0.0",
                     ],
                 ]

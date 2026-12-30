@@ -126,8 +126,8 @@ struct ConfigScannerSheet: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(T4.ink)
             Text(L(
-                "同步时用相机扫 Mac 上的二维码。到系统设置里允许 Type4Me 使用相机后再试。",
-                "Syncing scans the code on your Mac with the camera. Allow camera access for Type4Me in Settings, then try again."
+                "同步时用相机扫 Mac 上的二维码。到系统设置里允许 Type4U 使用相机后再试。",
+                "Syncing scans the code on your Mac with the camera. Allow camera access for Type4U in Settings, then try again."
             ))
             .font(.system(size: 14))
             .foregroundStyle(T4.secondary)
@@ -167,7 +167,7 @@ struct ConfigScannerSheet: View {
             received = []
             total = 0
             if case .unsupportedVersion = error {
-                failure = L("这是新版 Mac 导出的配置，先更新 iPhone 版 Type4Me。", "This comes from a newer Mac version. Update Type4Me on your iPhone first.")
+                failure = L("这是新版 Mac 导出的配置，先更新 iPhone 版 Type4U。", "This comes from a newer Mac version. Update Type4U on your iPhone first.")
             } else {
                 failure = L("这组码没能拼出完整配置，正在重新扫描。", "Those codes didn't add up to a complete setup. Scanning again.")
             }

@@ -2,7 +2,7 @@ import Foundation
 
 public enum RevisePromptBuilder {
     public static let systemPrompt: String = """
-    You are Type4Me's Revise Engine.
+    You are Type4U's Revise Engine.
     Your task is to edit `target_text` strictly according to the user's voice `instruction`.
 
     CRITICAL RULES:

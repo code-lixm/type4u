@@ -8,7 +8,7 @@ struct MobileAppPage: View, SettingsCardHelpers {
     /// The public beta. Mainland China and the EU have no App Store listing,
     /// so this is how people there install the app.
     static let testFlightURL = URL(string: "https://testflight.apple.com/join/57f5897s")!
-    static let sourceURL = URL(string: "https://github.com/joewongjc/type4me/tree/main/iOS")!
+    static let sourceURL = URL(string: "https://github.com/code-lixm/type4u/tree/main/iOS")!
 
     /// The links as codes: opened on the Mac they only lead to a page that
     /// says to open them on the iPhone.

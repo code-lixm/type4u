@@ -491,7 +491,7 @@ struct MenuBarControlCenterView: View {
         workspaceActions
         conditionalSystemActions
         Divider()
-        Button(L("打开 Type4Me", "Open Type4Me")) { actions.openType4Me() }
+        Button(L("打开 Type4U", "Open Type4U")) { actions.openType4Me() }
         Button(L("设置…", "Settings…")) { actions.openSettings() }
             .keyboardShortcut(",", modifiers: .command)
         Button(L("退出 Type4U", "Quit Type4U")) {

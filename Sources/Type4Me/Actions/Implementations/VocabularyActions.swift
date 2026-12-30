@@ -16,7 +16,7 @@ private enum VocabularyActionNavigation {
 
 struct OpenVocabularyAction: MacAction {
     let name = "open_vocabulary"
-    let description = "Open Type4Me vocabulary settings. Use hotwords for dictionary or ASR hotword requests, and snippets for text replacement requests."
+    let description = "Open Type4U vocabulary settings. Use hotwords for dictionary or ASR hotword requests, and snippets for text replacement requests."
     let parametersSchema: [String: String] = [
         "section": "Required section: hotwords or snippets"
     ]
@@ -38,7 +38,7 @@ struct OpenVocabularyAction: MacAction {
 
 struct PrepareSnippetFromSelectionAction: ContextualMacAction {
     let name = "prepare_snippet_from_selection"
-    let description = "Open Type4Me Snippets and use the currently selected text as the trigger. The user will enter the replacement and save it."
+    let description = "Open Type4U Snippets and use the currently selected text as the trigger. The user will enter the replacement and save it."
     let parametersSchema: [String: String] = [:]
 
     func execute(args: [String: Any], context: MacActionContext) async -> MacActionResult {
@@ -58,7 +58,7 @@ struct PrepareSnippetFromSelectionAction: ContextualMacAction {
 
 struct AddSelectedHotwordAction: ContextualMacAction {
     let name = "add_selected_hotword"
-    let description = "Add the currently selected text to Type4Me ASR hotwords without opening Settings."
+    let description = "Add the currently selected text to Type4U ASR hotwords without opening Settings."
     let parametersSchema: [String: String] = [:]
 
     func execute(args: [String: Any], context: MacActionContext) async -> MacActionResult {

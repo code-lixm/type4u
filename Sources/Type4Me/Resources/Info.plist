@@ -5,9 +5,9 @@
     <key>CFBundleIdentifier</key>
     <string>com.type4me.app</string>
     <key>CFBundleName</key>
-    <string>Type4Me</string>
+    <string>Type4U</string>
     <key>CFBundleDisplayName</key>
-    <string>Type4Me</string>
+    <string>Type4U</string>
     <key>CFBundleExecutable</key>
     <string>Type4Me</string>
     <key>CFBundleIconFile</key>
@@ -18,16 +18,18 @@
     <string>1</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
+    <key>LSHasLocalizedDisplayName</key>
+    <true/>
     <key>LSUIElement</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Type4Me needs microphone access to capture your voice for transcription.</string>
+    <string>Type4U needs microphone access to capture your voice for transcription.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Type4Me needs speech recognition access to transcribe your voice into text.</string>
+    <string>Type4U needs speech recognition access to transcribe your voice into text.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Type4Me needs permission to control other applications to perform automation actions.</string>
+    <string>Type4U needs permission to control other applications to perform automation actions.</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2024 Type4Me. All rights reserved.</string>
+    <string>Copyright © 2024 Type4U. All rights reserved.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

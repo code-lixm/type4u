@@ -121,8 +121,8 @@ struct SettingsView: View {
                         symbol: "qrcode.viewfinder",
                         title: L("扫码同步", "Scan to Sync"),
                         detail: L(
-                            "在 Mac 版 Type4Me 的侧边栏打开「手机版」，对准二维码",
-                            "In Type4Me on your Mac, open Mobile in the sidebar and point at the code"
+                            "在 Mac 版 Type4U 的侧边栏打开「手机版」，对准二维码",
+                            "In Type4U on your Mac, open Mobile in the sidebar and point at the code"
                         )
                     )
                 }

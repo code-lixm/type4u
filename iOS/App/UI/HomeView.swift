@@ -85,7 +85,7 @@ struct HomeView: View {
             .frame(height: 34)
             .frame(maxWidth: .infinity)
             .padding(.top, 6)
-            .accessibilityLabel("Type4Me")
+            .accessibilityLabel("Type4U")
             .accessibilityAddTraits(.isHeader)
 
         if let update = updates.available {
@@ -220,8 +220,8 @@ struct EmptyHistoryCard: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(T4.ink)
             Text(L(
-                "在任意 App 里切到 Type4Me 键盘，按住麦克风说话，记录会出现在这里。",
-                "Switch to the Type4Me keyboard in any app and hold the mic to talk. What you say shows up here."
+                "在任意 App 里切到 Type4U 键盘，按住麦克风说话，记录会出现在这里。",
+                "Switch to the Type4U keyboard in any app and hold the mic to talk. What you say shows up here."
             ))
             .font(.system(size: 14))
             .foregroundStyle(T4.secondary)
@@ -248,7 +248,7 @@ struct ImportCard: View {
                     .frame(width: 44, height: 44)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L("已经在用 Mac 版？", "Already Using Type4Me on Mac?"))
+                    Text(L("已经在用 Mac 版？", "Already Using Type4U on Mac?"))
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(T4.ink)
                     Text(L(
@@ -527,7 +527,7 @@ struct SessionStartedView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(T4.secondary)
                 HStack(spacing: 20) {
-                    Button(L("留在 Type4Me", "Stay in Type4Me")) { model.showsSessionStarted = false }
+                    Button(L("留在 Type4U", "Stay in Type4U")) { model.showsSessionStarted = false }
                     Button(L("关闭会话", "End Session")) {
                         session.endSession(reason: L("手动结束", "ended manually"))
                         model.showsSessionStarted = false

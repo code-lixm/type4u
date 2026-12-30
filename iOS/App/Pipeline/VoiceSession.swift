@@ -243,7 +243,7 @@ final class VoiceSession: ObservableObject {
               let entry = PhoneASR.entry(for: endpoint.provider),
               let config = PhoneASR.config(for: endpoint)
         else {
-            fail(requestID: requestID, mode: mode, message: L("先在 Type4Me 里导入识别服务配置", "Import a speech service in Type4Me first"), needsForeground: true)
+            fail(requestID: requestID, mode: mode, message: L("先在 Type4U 里导入识别服务配置", "Import a speech service in Type4U first"), needsForeground: true)
             return
         }
         if current != nil { cancelCurrent(reason: nil) }
@@ -277,7 +277,7 @@ final class VoiceSession: ObservableObject {
                     log.add(L("麦克风被占用：\(busy.message)", "Microphone busy: \(busy.message)"))
                     message = busy.message
                 } else if inBackground {
-                    message = L("系统没让 Type4Me 在后台开麦克风，原因见诊断记录", "iOS didn't let Type4Me use the mic in the background. See Diagnostics.")
+                    message = L("系统没让 Type4U 在后台开麦克风，原因见诊断记录", "iOS didn't let Type4U use the mic in the background. See Diagnostics.")
                 } else {
                     message = L("麦克风没能开启，原因见诊断记录", "The mic didn't start. See Diagnostics.")
                 }

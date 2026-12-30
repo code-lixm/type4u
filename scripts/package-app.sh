@@ -43,7 +43,7 @@ APPLE_EVENTS_USAGE_DESCRIPTION="${APPLE_EVENTS_USAGE_DESCRIPTION:-Type4U needs p
 ZH_HANS_MICROPHONE_USAGE_DESCRIPTION="${ZH_HANS_MICROPHONE_USAGE_DESCRIPTION:-${MICROPHONE_USAGE_DESCRIPTION_ZH_HANS:-Type4U 需要访问麦克风以录制语音并将其转换为文本。}}"
 ZH_HANS_SPEECH_RECOGNITION_USAGE_DESCRIPTION="${ZH_HANS_SPEECH_RECOGNITION_USAGE_DESCRIPTION:-${SPEECH_RECOGNITION_USAGE_DESCRIPTION_ZH_HANS:-Type4U 需要语音识别权限以将你的语音转写为文字。}}"
 ZH_HANS_FILE_PROVIDER_USAGE_DESCRIPTION="${ZH_HANS_FILE_PROVIDER_USAGE_DESCRIPTION:-Type4U 会把同步数据存进 iCloud 云盘，让你的多台 Mac 保持一致。}"
-ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION="${ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION:-Type4U 需要控制其他应用程序以执行系统自动化操作。}}"
+ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION="${ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION:-Type4U 需要控制其他应用程序以执行系统自动化操作。}"
 INFO_PLIST="$APP_PATH/Contents/Info.plist"
 
 ENTITLEMENTS="$PROJECT_DIR/scripts/entitlements.plist"
@@ -196,6 +196,8 @@ cat >"$INFO_PLIST" <<EOF
     <string>${APPLE_EVENTS_USAGE_DESCRIPTION}</string>
     <key>NSFileProviderDomainUsageDescription</key>
     <string>${FILE_PROVIDER_USAGE_DESCRIPTION}</string>
+    <key>LSHasLocalizedDisplayName</key>
+    <true/>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>
@@ -245,7 +247,10 @@ done
 # Generate zh-Hans.lproj/InfoPlist.strings with configured/overridden usage descriptions.
 mkdir -p "$APP_PATH/Contents/Resources/zh-Hans.lproj"
 cat >"$APP_PATH/Contents/Resources/zh-Hans.lproj/InfoPlist.strings" <<EOF
-/* Type4Me 权限用途说明（简体中文） */
+/* Type4U 权限用途说明与本地化名称（简体中文） */
+
+"CFBundleDisplayName" = "${APP_DISPLAY_NAME}";
+"CFBundleName" = "${APP_DISPLAY_NAME}";
 
 "NSMicrophoneUsageDescription" = "${ZH_HANS_MICROPHONE_USAGE_DESCRIPTION}";
 

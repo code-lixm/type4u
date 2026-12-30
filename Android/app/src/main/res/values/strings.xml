@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Type4Me</string>
-    <string name="tile_label">Type4Me Voice</string>
-    <string name="ime_name">Type4Me Voice Keyboard</string>
+    <string name="app_name">Type4U</string>
+    <string name="tile_label">Type4U Voice</string>
+    <string name="ime_name">Type4U Voice Keyboard</string>
     <string name="ime_subtype_zh">Chinese voice</string>
     <string name="ime_subtype_en">English voice</string>
 
     <string name="shortcut_ime_settings">Keyboard settings</string>
     <string name="shortcut_ime_settings_short">Keyboard</string>
-    <string name="shortcut_app_settings">Type4Me settings</string>
+    <string name="shortcut_app_settings">Type4U settings</string>
     <string name="shortcut_app_settings_short">Settings</string>
 
-    <string name="keyboard_status_off">Type4Me keyboard is not enabled yet</string>
+    <string name="keyboard_status_off">Type4U keyboard is not enabled yet</string>
     <string name="keyboard_status_current">It is the current keyboard</string>
     <string name="keyboard_status_not_current">Switch to it from the keyboard picker</string>
     <string name="open_ime_settings">Open keyboard settings</string>
     <string name="choose_ime">Choose keyboard</string>
     <string name="onboarding_title">Turn On the Keyboard and Microphone</string>
-    <string name="onboarding_subtitle">The keyboard types the text and Type4Me records and recognizes it. Both need to be on.</string>
-    <string name="onboarding_keyboard">Type4Me Keyboard</string>
+    <string name="onboarding_subtitle">The keyboard types the text and Type4U records and recognizes it. Both need to be on.</string>
+    <string name="onboarding_keyboard">Type4U Keyboard</string>
     <string name="onboarding_microphone">Microphone</string>
     <string name="onboarding_sync">Bring over your setup</string>
     <string name="onboarding_done">Get Started</string>
@@ -137,8 +137,8 @@
     <string name="key_done">Done</string>
     <string name="key_next">Next</string>
     <string name="kb_idle_ready">Hold to talk · Tap to lock</string>
-    <string name="kb_idle_no_config">Add a speech service in Type4Me first</string>
-    <string name="kb_idle_no_mic">Allow the microphone in Type4Me first</string>
+    <string name="kb_idle_no_config">Add a speech service in Type4U first</string>
+    <string name="kb_idle_no_mic">Allow the microphone in Type4U first</string>
     <string name="kb_recording">Listening…</string>
     <string name="kb_gesture_hint">← Cancel · Release · Lock →</string>
     <string name="kb_gesture_send_hint">← Cancel · Release · Send ↑</string>
@@ -169,10 +169,10 @@
     <string name="kb_stream_incomplete">Recognition interrupted, the result may be incomplete</string>
     <string name="kb_password_field">Voice input is off in password fields</string>
     <string name="kb_too_short">That was too short</string>
-    <string name="kb_mic_denied">Allow the microphone in Type4Me first</string>
+    <string name="kb_mic_denied">Allow the microphone in Type4U first</string>
     <string name="kb_mic_busy">A call or another app is using the microphone. Try again when it’s done.</string>
-    <string name="kb_no_config">Add a speech service in Type4Me first</string>
-    <string name="kb_ai_consent">Agree to send speech and text to your AI services in Type4Me first</string>
+    <string name="kb_no_config">Add a speech service in Type4U first</string>
+    <string name="kb_ai_consent">Agree to send speech and text to your AI services in Type4U first</string>
     <string name="kb_copied">The field closed, so the text was copied</string>
     <string name="kb_network">Network request failed: %1$s</string>
     <string name="settings">Settings</string>
@@ -183,8 +183,8 @@
     <string name="scan_hint">Point at the code on the Mobile page on your Mac</string>
     <string name="scan_progress">%1$d of %2$d scanned. Keep pointing; the codes on the Mac change by themselves</string>
     <string name="scan_failed">Those codes did not add up to a complete setup. Scan again</string>
-    <string name="scan_unsupported_version">This comes from a newer Mac version. Update Type4Me first</string>
-    <string name="scan_needs_camera">Scanning needs camera access. Allow Type4Me to use the camera in system settings, then try again.</string>
+    <string name="scan_unsupported_version">This comes from a newer Mac version. Update Type4U first</string>
+    <string name="scan_needs_camera">Scanning needs camera access. Allow Type4U to use the camera in system settings, then try again.</string>
     <string name="scan_grant_camera">Allow camera</string>
     <string name="scan_open_settings">Open system settings</string>
     <string name="scan_camera_unavailable">Camera unavailable. Check whether another app is using it</string>
@@ -238,7 +238,7 @@
     <string name="ai_consent_granted">Agreed</string>
     <string name="ai_consent_needed">Not agreed</string>
     <string name="ai_consent_title">Sending to third-party AI services</string>
-    <string name="ai_consent_body">Type4Me has no servers of its own. When you dictate, the speech service and text model you set up receive the audio and text and handle them under their own privacy policies. Your history stays on this phone.</string>
+    <string name="ai_consent_body">Type4U has no servers of its own. When you dictate, the speech service and text model you set up receive the audio and text and handle them under their own privacy policies. Your history stays on this phone.</string>
     <string name="ai_consent_agree">Agree</string>
     <string name="ai_consent_decline">Not now</string>
     <string name="ai_consent_revoke">Withdraw permission</string>
@@ -300,8 +300,8 @@
     <string name="hours_minutes_format">%1$d hr %2$d min</string>
     <string name="times_format">%1$s</string>
     <string name="history_original">Original</string>
-    <string name="history_empty_hint">Switch to the Type4Me keyboard in any app and hold the mic to talk. What you say shows up here.</string>
-    <string name="import_heading">Already Using Type4Me on Mac?</string>
+    <string name="history_empty_hint">Switch to the Type4U keyboard in any app and hold the mic to talk. What you say shows up here.</string>
+    <string name="import_heading">Already Using Type4U on Mac?</string>
     <string name="import_body">Scan once to bring over your speech service, text model, modes and vocabulary. Open Mobile in the Mac app’s sidebar, then scan with the button below. Keys stay in this phone’s keystore.</string>
     <string name="mode_summary_intelli">Polishes dictation using the text field’s scene and context</string>
     <string name="mode_summary_quick">Fast transcription, no post-processing</string>

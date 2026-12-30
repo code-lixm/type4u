@@ -73,25 +73,25 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header(
                     L("打开键盘和麦克风", "Turn On the Keyboard and Microphone"),
-                    L("键盘负责出字，Type4Me App 负责录音和识别，两个都要打开。", "The keyboard types the text and the Type4Me app does the recording and recognition, so both need to be on.")
+                    L("键盘负责出字，Type4U App 负责录音和识别，两个都要打开。", "The keyboard types the text and the Type4U app does the recording and recognition, so both need to be on.")
                 )
 
                 permissionCard(
                     symbol: "keyboard",
-                    title: L("Type4Me 键盘", "Type4Me Keyboard"),
+                    title: L("Type4U 键盘", "Type4U Keyboard"),
                     done: model.keyboardSeen,
                     doneText: L("已检测到", "Detected")
                 ) {
                     VStack(alignment: .leading, spacing: 0) {
                         numbered(1, L("点下面的「前往设置」", "Tap Go to Settings below"))
                         Divider().overlay(T4.separator)
-                        numbered(2, L("进入「键盘」，打开 Type4Me", "Tap Keyboards and turn on Type4Me"))
+                        numbered(2, L("进入「键盘」，打开 Type4U", "Tap Keyboards and turn on Type4U"))
                         Divider().overlay(T4.separator)
                         numbered(3, L("打开「允许完全访问」", "Turn on Allow Full Access"))
                     }
                     Text(L(
-                        "键盘自己不能用麦克风，要通过完全访问和 Type4Me App 通信。我们不记录你的键入。",
-                        "Keyboards can't use the microphone themselves, so Full Access lets the keyboard talk to the Type4Me app. We don't log what you type."
+                        "键盘自己不能用麦克风，要通过完全访问和 Type4U App 通信。我们不记录你的键入。",
+                        "Keyboards can't use the microphone themselves, so Full Access lets the keyboard talk to the Type4U app. We don't log what you type."
                     ))
                     .font(.system(size: 13))
                     .foregroundStyle(T4.tertiary)
@@ -109,8 +109,8 @@ struct OnboardingView: View {
                     doneText: L("已允许", "Allowed")
                 ) {
                     Text(L(
-                        "只在你按住键盘上的麦克风时录音，松手就停。打开过一次 Type4Me 之后，它会留在后台待命，不用每次跳回来。",
-                        "Records only while you hold the mic on the keyboard, and stops when you let go. Once Type4Me has been opened, it waits in the background, so you don't need to come back each time."
+                        "只在你按住键盘上的麦克风时录音，松手就停。打开过一次 Type4U 之后，它会留在后台待命，不用每次跳回来。",
+                        "Records only while you hold the mic on the keyboard, and stops when you let go. Once Type4U has been opened, it waits in the background, so you don't need to come back each time."
                     ))
                     .font(.system(size: 13))
                     .foregroundStyle(T4.tertiary)
@@ -159,7 +159,7 @@ struct OnboardingView: View {
             )
 
             VStack(alignment: .leading, spacing: 0) {
-                numbered(1, L("在 Mac 版 Type4Me 的侧边栏打开「手机版」", "In Type4Me on your Mac, open Mobile in the sidebar"))
+                numbered(1, L("在 Mac 版 Type4U 的侧边栏打开「手机版」", "In Type4U on your Mac, open Mobile in the sidebar"))
                 Divider().overlay(T4.separator)
                 numbered(2, L("点下面的「扫码同步」，对准 Mac 上的二维码", "Tap Scan to Sync below and point it at the code on your Mac"))
                 Divider().overlay(T4.separator)
@@ -200,7 +200,7 @@ struct OnboardingView: View {
             header(
                 L("试一试", "Try It"),
                 model.hasConfig
-                    ? L("点下面的输入框，按 🌐 切到 Type4Me，按住麦克风说一句，松手就出字。", "Tap the field below, press 🌐 to switch to Type4Me, then hold the mic and say something. Let go to insert it.")
+                    ? L("点下面的输入框，按 🌐 切到 Type4U，按住麦克风说一句，松手就出字。", "Tap the field below, press 🌐 to switch to Type4U, then hold the mic and say something. Let go to insert it.")
                     : L("还没导入配置，现在说话识别不了。可以随时在首页的「从 Mac 同步」里导入。", "Nothing is imported yet, so speech can't be recognized. You can import anytime from Sync from Mac on the Home tab.")
             )
 
@@ -208,8 +208,8 @@ struct OnboardingView: View {
                 Image(systemName: model.keyboardSeen ? "checkmark.circle.fill" : "keyboard")
                     .foregroundStyle(model.keyboardSeen ? T4.success : T4.tertiary)
                 Text(model.keyboardSeen
-                    ? L("已检测到 Type4Me 键盘", "Type4Me keyboard detected")
-                    : L("切到 Type4Me 键盘后这里会打勾", "This checks off once you switch to the Type4Me keyboard"))
+                    ? L("已检测到 Type4U 键盘", "Type4U keyboard detected")
+                    : L("切到 Type4U 键盘后这里会打勾", "This checks off once you switch to the Type4U keyboard"))
                     .font(.system(size: 14, weight: model.keyboardSeen ? .semibold : .regular))
                     .foregroundStyle(model.keyboardSeen ? T4.success : T4.secondary)
             }

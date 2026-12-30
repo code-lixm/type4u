@@ -271,7 +271,7 @@ final class KeyboardModel: ObservableObject {
     func select(_ newMode: DictationMode, haptic: Bool = true) {
         guard phase == .idle else { return }
         if newMode.usesLLM, !llmConfigured {
-            show(L("先在 Type4Me 里导入处理模型配置", "Import a text model in Type4Me first"), kind: .error)
+            show(L("先在 Type4U 里导入处理模型配置", "Import a text model in Type4U first"), kind: .error)
             return
         }
         mode = newMode
@@ -819,7 +819,7 @@ final class KeyboardModel: ObservableObject {
             try? await Task.sleep(for: .milliseconds(1_200))
             guard pendingHotword == word else { return }
             pendingHotword = nil
-            show(L("没能记住，打开 Type4Me 再试", "Couldn't remember it. Open Type4Me and try again"), kind: .error)
+            show(L("没能记住，打开 Type4U 再试", "Couldn't remember it. Open Type4U and try again"), kind: .error)
         }
     }
 
