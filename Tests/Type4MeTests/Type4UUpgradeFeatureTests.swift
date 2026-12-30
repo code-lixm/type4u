@@ -248,4 +248,26 @@ final class Type4UUpgradeFeatureTests: XCTestCase {
         AudioInputDevicePreferenceStore.unblacklistDevice(uid: virtualMic.uid)
         XCTAssertFalse(AudioInputDevicePreferenceStore.isBlacklisted(uid: virtualMic.uid))
     }
+
+    // MARK: - 7. ProcessingStallWatchdog
+
+    @MainActor
+    func testProcessingStallWatchdogFiresWhenStuckAndCancelsWhenRecovered() async throws {
+        var stalledPhases: [FloatingBarPhase] = []
+        let watchdog = ProcessingStallWatchdog(timeout: .milliseconds(80)) { phase in
+            stalledPhases.append(phase)
+        }
+
+        // Transitioning out of `.processing` before timeout must cancel the watchdog.
+        watchdog.observe(phase: .processing)
+        try await Task.sleep(for: .milliseconds(30))
+        watchdog.observe(phase: .hidden)
+        try await Task.sleep(for: .milliseconds(90))
+        XCTAssertTrue(stalledPhases.isEmpty)
+
+        // Staying stuck in `.preparing` beyond timeout must trigger recovery once.
+        watchdog.observe(phase: .preparing)
+        try await Task.sleep(for: .milliseconds(140))
+        XCTAssertEqual(stalledPhases, [.preparing])
+    }
 }

@@ -186,8 +186,14 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         )
         notificationObservers.append(
             wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { [weak self] _ in
-                self?.configurationQueue.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
+                // Re-prepare swiftly at 0.6s for instant post-wake dictation, and retry
+                // at 2.2s if CoreAudio hardware was still settling after sleep.
+                self?.configurationQueue.asyncAfter(deadline: .now() + .milliseconds(600)) { [weak self] in
                     self?.prepareIfEligibleSynchronously()
+                }
+                self?.configurationQueue.asyncAfter(deadline: .now() + .milliseconds(2200)) { [weak self] in
+                    guard let self, self.prepared == nil else { return }
+                    self.prepareIfEligibleSynchronously()
                 }
             }
         )
@@ -575,10 +581,14 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         guard isActiveOutput else { return }
         guard let pcmBuffer = sampleBuffer.toPCMBuffer() else { return }
 
-        // Emit audio level ~20 times/sec (every 3rd callback at typical 60Hz buffer rate)
+        // Emit audio level on every callback (~60Hz) for silky ProMotion waveform motion.
+        // calculateLevel samples at most 256 floats (< 2 µs) and runs off the main thread.
         levelCounter += 1
-        if levelCounter % 3 == 0, let onAudioLevel {
-            let level = Self.calculateLevel(from: pcmBuffer)
+        if let onAudioLevel {
+            var level = Self.calculateLevel(from: pcmBuffer)
+            if WhisperBoostSettings.isEnabled() {
+                level = min(1.0, level * 1.8)
+            }
             onAudioLevel(level)
         }
 

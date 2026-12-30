@@ -414,23 +414,40 @@ final class FloatingBarController {
         layer.removeAnimation(forKey: Self.exitRestoreKey)
 
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let startScale: CGFloat = reduceMotion ? 0.94 : 0.04
-        let scale = CABasicAnimation(keyPath: "transform")
-        scale.fromValue = NSValue(caTransform3D: Self.centeredScale(startScale, in: layer))
-        scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.18, 0.86, 0.28, 1.0)
+        let animations: [CAAnimation]
+        let duration: CFTimeInterval
 
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0.0, 0.55, 1.0]
-        fade.keyTimes = [0, 0.45, 1]
-        fade.timingFunctions = [
-            CAMediaTimingFunction(name: .easeOut),
-            CAMediaTimingFunction(name: .easeOut),
-        ]
+        if reduceMotion {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.0
+            fade.toValue = 1.0
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animations = [fade]
+            duration = 0.14
+        } else {
+            // Native macOS spring entrance: subtle scale + gentle upward float with zero harsh bounce.
+            let spring = CASpringAnimation(keyPath: "transform")
+            let startTransform = Self.centeredScaleAndTranslate(0.84, ty: -5, in: layer)
+            spring.fromValue = NSValue(caTransform3D: startTransform)
+            spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+            spring.mass = 0.85
+            spring.stiffness = 340
+            spring.damping = 24
+            spring.initialVelocity = 2.0
+
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.0
+            fade.toValue = 1.0
+            fade.duration = 0.14
+            fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+
+            animations = [spring, fade]
+            duration = min(0.28, max(TF.Motion.panelExpandDuration, spring.settlingDuration * 0.72))
+        }
 
         let group = CAAnimationGroup()
-        group.animations = [scale, fade]
-        group.duration = TF.Motion.panelExpandDuration
+        group.animations = animations
+        group.duration = duration
         group.isRemovedOnCompletion = true
         layer.add(group, forKey: Self.enterExpandKey)
         return true
@@ -453,22 +470,21 @@ final class FloatingBarController {
         if layer.animation(forKey: Self.exitCollapseKey) != nil { return true }
 
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let duration: CFTimeInterval = style == .output ? 0.30 : 0.32
-        let endScale: CGFloat = reduceMotion ? 1 : 0.04
+        let duration: CFTimeInterval = reduceMotion ? 0.14 : (style == .output ? 0.22 : 0.24)
 
         layer.removeAnimation(forKey: Self.exitRestoreKey)
         layer.removeAnimation(forKey: Self.enterExpandKey)
         let scale = CABasicAnimation(keyPath: "transform")
         scale.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
-        scale.toValue = NSValue(caTransform3D: Self.centeredScale(endScale, in: layer))
-        // Starts gently and picks up speed, like the bar being tucked away.
-        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.45, 0.0, 0.75, 0.6)
+        let endTransform = reduceMotion
+            ? CATransform3DIdentity
+            : Self.centeredScaleAndTranslate(0.84, ty: -4, in: layer)
+        scale.toValue = NSValue(caTransform3D: endTransform)
+        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.36, 0.0, 0.66, 1.0)
 
-        // Stay mostly opaque for the first half so the shrink is actually
-        // seen, then fade out as it gets small.
         let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [1.0, 0.85, 0.0]
-        fade.keyTimes = [0, 0.4, 1]
+        fade.values = [1.0, 0.72, 0.0]
+        fade.keyTimes = [0, 0.45, 1]
         fade.timingFunctions = [
             CAMediaTimingFunction(name: .easeOut),
             CAMediaTimingFunction(name: .easeIn),
@@ -513,10 +529,15 @@ final class FloatingBarController {
 
     /// Scale about the layer's centre whatever its anchor point is.
     private static func centeredScale(_ scale: CGFloat, in layer: CALayer) -> CATransform3D {
+        centeredScaleAndTranslate(scale, ty: 0, in: layer)
+    }
+
+    /// Scale about the layer's center with a subtle vertical offset for native float-in/out.
+    private static func centeredScaleAndTranslate(_ scale: CGFloat, ty: CGFloat, in layer: CALayer) -> CATransform3D {
         let size = layer.bounds.size
         let dx = size.width * (0.5 - layer.anchorPoint.x)
         let dy = size.height * (0.5 - layer.anchorPoint.y)
-        var transform = CATransform3DMakeTranslation(dx, dy, 0)
+        var transform = CATransform3DMakeTranslation(dx, dy + ty, 0)
         transform = CATransform3DScale(transform, scale, scale, 1)
         return CATransform3DTranslate(transform, -dx, -dy, 0)
     }

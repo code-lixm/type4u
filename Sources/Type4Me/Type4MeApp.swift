@@ -170,6 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var backupSchedulerTask: Task<Void, Never>?
     private var recognitionEventContinuation: AsyncStream<RecognitionEvent>.Continuation?
     private var inputDeviceChangeObservers: [NSObjectProtocol] = []
+    private var lifecycleResilience: SystemLifecycleResilience?
+    private var processingWatchdog: ProcessingStallWatchdog?
 
     private var effectiveInputDevice: AudioInputDevice?
     private var hasEstablishedInputDeviceBaseline = false
@@ -210,12 +212,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Obsolete: speculative LLM was removed; older installs may still hold the override.
         UserDefaults.standard.removeObject(forKey: "tf_enableSpeculativeLLM")
 
-        // Sync hotwords to Volcengine cloud table (async, non-blocking)
-        VolcHotwordSyncManager.syncIfNeeded()
-
-        // Deploy bundled models (local variant) before anything touches model paths
-        ModelManager.deployBundledModelsIfNeeded()
-
+        // Run non-critical startup sync and bundled model deployment off the main thread
+        // so the menu bar icon and hotkey tap become live immediately on launch.
+        Task.detached(priority: .utility) {
+            VolcHotwordSyncManager.syncIfNeeded()
+            ModelManager.deployBundledModelsIfNeeded()
+        }
         DebugFileLogger.startSession()
         DebugFileLogger.log("applicationDidFinishLaunching")
         floatingBarController = FloatingBarController(state: appState)
@@ -247,10 +249,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         AudioKeepAliveManager.syncState()
 
-        // Pre-warm audio subsystem and ASR connection so the first recording starts instantly
+        // Pre-warm audio subsystem, ASR, and LLM gateway concurrently so the very
+        // first dictation after launch starts and finishes at full speed.
         Task { await session.warmUp() }
         session.warmUpASRConnection()
+        session.warmUpLLMConnection()
 
+        let watchdog = ProcessingStallWatchdog(timeout: .seconds(22)) { [weak self] stalledPhase in
+            guard let self else { return }
+            NSLog("[Type4U] Watchdog recovering stalled phase=%@", String(describing: stalledPhase))
+            self.recordingStartGate.invalidate()
+            self.selectionAskFollowUpStartGate.invalidate()
+            self.hotkeyManager.isProcessing = false
+            self.hotkeyManager.resetActiveState()
+            SystemVolumeManager.restore()
+            self.appState.cancel()
+            Task { await self.session.cancelRecording() }
+        }
+        processingWatchdog = watchdog
+
+        let resilience = SystemLifecycleResilience(
+            callbacks: .init(
+                onWillSleep: { [weak self] in
+                    guard let self else { return }
+                    self.processingWatchdog?.cancel()
+                    VolcSessionPrewarmer.invalidateAll()
+                    SystemVolumeManager.restoreIfNeeded()
+                    let phase = self.appState.barPhase
+                    if phase == .preparing || phase == .recording || phase == .finishing || phase == .processing {
+                        self.recordingStartGate.invalidate()
+                        self.hotkeyManager.isProcessing = false
+                        self.hotkeyManager.resetActiveState()
+                        self.appState.cancel()
+                        Task { await self.session.cancelRecording() }
+                    }
+                },
+                onDidWake: { [weak self] in
+                    guard let self else { return }
+                    self.hotkeyManager.ensureEventTapHealthyAfterWake()
+                    AudioKeepAliveManager.syncState()
+                    SoundFeedback.warmUp()
+                    Task.detached(priority: .utility) {
+                        AudioInputDeviceMonitor.shared.refreshSynchronously()
+                    }
+                    Task { await self.session.warmUp() }
+                    self.session.warmUpASRConnection()
+                    self.session.warmUpLLMConnection()
+                    LocalVoiceprintEmbedder.shared.warmUpIfEnabled()
+                },
+                onNetworkRecovered: { [weak self] in
+                    guard let self else { return }
+                    VolcSessionPrewarmer.invalidateAll()
+                    self.session.warmUpASRConnection()
+                    self.session.warmUpLLMConnection()
+                }
+            )
+        )
+        resilience.start()
+        lifecycleResilience = resilience
         // Bridge audio level → isolated meter (no SwiftUI observation overhead)
         Task {
             await session.setOnAudioLevel { level in
@@ -420,6 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.hotkeyManager.isProcessing = false
                         self.safeResetHotkeyState()
                     }
+                    self.processingWatchdog?.observe(phase: appState.barPhase)
             }
         }
 
@@ -822,6 +879,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let uiShowStart = ContinuousClock.now
         appState.selectModeForRecording(effectiveMode)
         appState.startRecording()
+        processingWatchdog?.observe(phase: appState.barPhase)
         let uiShowDone = ContinuousClock.now
         let uiShowMs = Int((uiShowDone - uiShowStart).components.seconds * 1000 + (uiShowDone - uiShowStart).components.attoseconds / 1_000_000_000_000_000)
         if let triggerKeyDownAt {

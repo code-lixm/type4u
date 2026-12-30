@@ -705,6 +705,26 @@ final class HotkeyManager: NSObject {
         tearDownEventTap(finalState: .stopped)
     }
 
+    /// Verifies the CGEventTap is still alive after macOS sleep/wake or screen
+    /// unlock. macOS can silently disable an event tap during sleep; re-enabling
+    /// (or reinstalling when Accessibility is granted) keeps hotkeys responsive.
+    @discardableResult
+    func ensureEventTapHealthyAfterWake() -> Bool {
+        if let tap = eventTap {
+            if !CGEvent.tapIsEnabled(tap: tap) {
+                CGEvent.tapEnable(tap: tap, enable: true)
+                let enabled = CGEvent.tapIsEnabled(tap: tap)
+                DebugFileLogger.log("hotkey: re-enabled event tap after wake ok=\(enabled)")
+                return enabled
+            }
+            return true
+        }
+        guard PermissionManager.hasAccessibilityPermission else { return false }
+        let restarted = start()
+        DebugFileLogger.log("hotkey: reinstalled missing event tap after wake ok=\(restarted)")
+        return restarted
+    }
+
     private func tearDownEventTap(finalState: EventTapLifecycleState) {
         let previousState = eventTapLifecycleState
         eventTapLifecycleState = .stopping

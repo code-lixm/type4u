@@ -1,43 +1,43 @@
 import SwiftUI
 
-/// Audio sample captured for the scrolling waveform history.
+/// One acoustic energy sample in the high-density scrolling waveform history.
 private struct CompactWaveSample {
     let height: CGFloat
+    let energy: CGFloat
     let isActive: Bool
 }
 
-/// Helper model managing the rolling audio history buffer.
+/// Manages the rolling high-density waveform history with asymmetric
+/// attack/release smoothing so syllables snap upward and glide down smoothly.
 @MainActor
 private final class CompactAudioHistoryModel {
     var samples: [CompactWaveSample] = []
     var lastSampleTime: TimeInterval = 0
-    let sampleInterval: TimeInterval = 0.13
-    let maxSamples: Int = 50
+    var smoothedLevel: CGFloat = 0
+
+    /// ~19 samples/sec for silky fluid wave progression across the capsule.
+    let sampleInterval: TimeInterval = 0.052
+    let maxSamples: Int = 120
 
     func update(currentTime: TimeInterval, level: Float) -> CGFloat {
         if lastSampleTime == 0 {
             lastSampleTime = currentTime
         }
 
+        let raw = max(0.0, min(1.0, CGFloat(level)))
+        // Asymmetric envelope: fast attack captures plosives/consonants cleanly,
+        // gentler release produces velvety decay instead of abrupt drops.
+        let alpha: CGFloat = raw > smoothedLevel ? 0.68 : 0.22
+        smoothedLevel += (raw - smoothedLevel) * alpha
+
         let elapsed = currentTime - lastSampleTime
         if elapsed >= sampleInterval {
             let steps = Int(elapsed / sampleInterval)
-            for _ in 0..<min(steps, 10) {
-                let normalized = max(0.0, min(1.0, CGFloat(level)))
-                let silenceThreshold: CGFloat = 0.045
-                let sample: CompactWaveSample
-                if normalized <= silenceThreshold {
-                    sample = CompactWaveSample(height: TF.compactIndicatorWaveMinHeight, isActive: false)
-                } else {
-                    let effective = (normalized - silenceThreshold) / (1.0 - silenceThreshold)
-                    let dynamicGain = min(1.0, pow(effective, 0.95) * 0.85)
-                    let barHeight = TF.compactIndicatorWaveMinHeight + dynamicGain * (TF.compactIndicatorWaveMaxHeight - TF.compactIndicatorWaveMinHeight)
-                    sample = CompactWaveSample(
-                        height: min(TF.compactIndicatorWaveMaxHeight, max(3.0, barHeight)),
-                        isActive: true
-                    )
-                }
-                samples.insert(sample, at: 0)
+            let clampedSteps = min(steps, 12)
+            for step in 0..<clampedSteps {
+                // Gently decay intermediate steps when a frame was skipped.
+                let stepLevel = step == 0 ? smoothedLevel : smoothedLevel * pow(0.86, CGFloat(step))
+                samples.insert(makeSample(for: stepLevel), at: 0)
                 if samples.count > maxSamples {
                     samples.removeLast()
                 }
@@ -49,28 +49,48 @@ private final class CompactAudioHistoryModel {
         return CGFloat(fraction)
     }
 
+    private func makeSample(for normalized: CGFloat) -> CompactWaveSample {
+        let silenceThreshold: CGFloat = WhisperBoostSettings.isEnabled() ? 0.022 : 0.038
+        let minH: CGFloat = 2.2
+        let maxH: CGFloat = TF.compactIndicatorWaveMaxHeight
+
+        guard normalized > silenceThreshold else {
+            return CompactWaveSample(height: minH, energy: 0, isActive: false)
+        }
+        let effective = (normalized - silenceThreshold) / (1.0 - silenceThreshold)
+        // Compressively boost low-to-mid voice so natural speech looks lively and expressive.
+        let dynamicGain = min(1.0, pow(effective, 0.72) * 1.05)
+        let barHeight = minH + dynamicGain * (maxH - minH)
+        return CompactWaveSample(
+            height: min(maxH, max(minH + 0.8, barHeight)),
+            energy: dynamicGain,
+            isActive: true
+        )
+    }
+
     func reset() {
         samples.removeAll()
         lastSampleTime = 0
+        smoothedLevel = 0
     }
 }
 
-/// Dynamic audio waveform indicator for the compact recording bar.
+/// High-density, silky macOS audio waveform indicator for the floating recording bar.
 ///
-/// Features a right-to-left scrolling history track:
-/// - Inactive track starts with 2pt quiescent dots.
-/// - Active recording samples stream in from the right and scroll steadily to the left.
-/// - Silence appears as 2pt dots (`TF.compactIndicatorInactive`).
-/// - Audio volume elevates dots into vertical bars up to 18pt (`TF.compactIndicatorActive`).
-/// - Past recorded audio preserves its waveform as it travels leftward.
+/// Renders fine `1.5pt` bars spaced `2.8pt` apart inside a `Canvas` driven at
+/// display refresh rate (`60/120Hz`):
+/// - Asymmetric attack/release + 3-point spatial ribbon smoothing for organic motion
+/// - Subtle traveling harmonic wave during speech and soft breathing when idle
+/// - Smooth alpha feathering at both edges so bars materialize and dissolve cleanly
 struct CompactAudioIndicator: View {
 
     let meter: AudioLevelMeter
     var theme: RecordingTheme = .dark
-    /// Recording has ended: keep the track scrolling but record silence, so
-    /// the waveform drains away instead of stopping mid-frame.
+    /// Recording has ended: keep the track scrolling with silence so the wave
+    /// drains smoothly away instead of freezing mid-frame.
     var isSettling: Bool = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var history = CompactAudioHistoryModel()
 
     var body: some View {
@@ -79,33 +99,72 @@ struct CompactAudioIndicator: View {
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 let fraction = history.update(currentTime: time, level: isSettling ? 0 : meter.current)
 
-                let barWidth = TF.compactIndicatorWaveBarWidth
-                let minHeight = TF.compactIndicatorWaveMinHeight
-                let pitch: CGFloat = 4.5 // 2pt bar + 2.5pt spacing
+                let barWidth: CGFloat = 1.5
+                let minHeight: CGFloat = 2.2
+                let maxHeight: CGFloat = TF.compactIndicatorWaveMaxHeight
+                let pitch: CGFloat = 2.8 // 1.5pt crisp bar + 1.3pt breathing gap
 
                 guard size.width >= barWidth else { return }
 
-                let rightEdge = size.width - 1.0 - fraction * pitch
-                let totalColumns = Int(ceil((size.width + pitch) / pitch)) + 1
+                let rightEdge = size.width - barWidth - fraction * pitch
+                let totalColumns = Int(ceil((size.width + pitch) / pitch)) + 2
+                let featherWidth = max(14.0, size.width * 0.14)
 
-                let activeColor = theme == .light ? TF.floatingTextLight : TF.compactIndicatorActive
-                let inactiveColor = theme == .light ? TF.compactIndicatorInactiveLight : TF.compactIndicatorInactive
+                let activeBaseColor = theme == .light ? TF.floatingTextLight : TF.compactIndicatorActive
+                let inactiveBaseColor = theme == .light ? TF.compactIndicatorInactiveLight : TF.compactIndicatorInactive
+
+                let samples = history.samples
+                let sampleCount = samples.count
 
                 for i in 0..<totalColumns {
                     let x = rightEdge - CGFloat(i) * pitch
                     guard x >= -barWidth && x <= size.width else { continue }
 
+                    // Smooth cubic feathering near the left and right capsule boundaries.
+                    let distFromLeft = max(0, x + barWidth * 0.5)
+                    let distFromRight = max(0, size.width - (x + barWidth * 0.5))
+                    let edgeFactor = min(1.0, min(distFromLeft, distFromRight) / featherWidth)
+                    let edgeAlpha = edgeFactor * edgeFactor * (3.0 - 2.0 * edgeFactor)
+                    guard edgeAlpha > 0.01 else { continue }
+
                     let barHeight: CGFloat
                     let barColor: Color
 
-                    if i < history.samples.count {
-                        let sample = history.samples[i]
-                        barHeight = sample.height
-                        barColor = sample.isActive ? activeColor : inactiveColor
+                    if i < sampleCount {
+                        let current = samples[i]
+                        // 3-point spatial ribbon smoothing keeps adjacent bars flowing organically.
+                        let prevH = i > 0 ? samples[i - 1].height : current.height
+                        let nextH = (i + 1) < sampleCount ? samples[i + 1].height : current.height
+                        var blended = prevH * 0.20 + current.height * 0.60 + nextH * 0.20
+
+                        if !reduceMotion {
+                            if current.isActive {
+                                let wave = CGFloat(sin(time * 8.5 - Double(i) * 0.52))
+                                blended += wave * (0.9 + current.energy * 1.4)
+                            } else {
+                                // Gentle alive shimmer across the quiet track.
+                                let breath = CGFloat(sin(time * 3.2 - Double(i) * 0.35)) * 0.45
+                                blended = minHeight + max(0, breath)
+                            }
+                        }
+
+                        barHeight = min(maxHeight, max(minHeight, blended))
+                        if current.isActive {
+                            let energyOpacity = 0.58 + 0.42 * current.energy
+                            barColor = activeBaseColor.opacity(energyOpacity * edgeAlpha)
+                        } else {
+                            barColor = inactiveBaseColor.opacity(edgeAlpha)
+                        }
                     } else {
-                        // Unreached / idle track dots
-                        barHeight = minHeight
-                        barColor = inactiveColor
+                        let idleHeight: CGFloat
+                        if reduceMotion {
+                            idleHeight = minHeight
+                        } else {
+                            let breath = CGFloat(sin(time * 3.2 - Double(i) * 0.35)) * 0.45
+                            idleHeight = minHeight + max(0, breath)
+                        }
+                        barHeight = idleHeight
+                        barColor = inactiveBaseColor.opacity(edgeAlpha)
                     }
 
                     let y = (size.height - barHeight) / 2

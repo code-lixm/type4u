@@ -1,24 +1,27 @@
 import SwiftUI
 
-/// Mini audio level visualizer: 4 bars that pulse with the audio level.
-/// Uses .primary color to integrate with Liquid Glass vibrancy.
+/// Fine, dense 9-bar audio visualizer with bell-curve envelope and 60fps
+/// multi-harmonic organic motion. Uses `.primary` to integrate with vibrancy.
 struct AudioVisualizer: View {
 
     let level: Float
     var isFrozen: Bool = false
 
-    private let barCount = 4
-    private let barWidth: CGFloat = 3.5
-    private let barSpacing: CGFloat = 3
-    private let maxHeight: CGFloat = 22
-    private let minHeight: CGFloat = 5
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Each bar has a different phase offset for organic movement
-    private let phaseOffsets: [Double] = [0.0, 0.7, 1.4, 2.1]
+    private let barCount = 9
+    private let barWidth: CGFloat = 1.75
+    private let barSpacing: CGFloat = 1.8
+    private let maxHeight: CGFloat = 20
+    private let minHeight: CGFloat = 2.5
+
+    /// Symmetric bell-curve weighting so center bars peak naturally higher.
+    private let envelope: [CGFloat] = [0.36, 0.58, 0.78, 0.94, 1.0, 0.94, 0.78, 0.58, 0.36]
+    private let phaseOffsets: [Double] = [0.0, 0.42, 0.85, 1.28, 1.70, 2.12, 2.55, 2.98, 3.40]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: isFrozen)) { timeline in
-            let time = isFrozen ? 0 : timeline.date.timeIntervalSinceReferenceDate
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: isFrozen || reduceMotion)) { timeline in
+            let time = (isFrozen || reduceMotion) ? 0 : timeline.date.timeIntervalSinceReferenceDate
             HStack(spacing: barSpacing) {
                 ForEach(0..<barCount, id: \.self) { index in
                     singleBar(index: index, time: time)
@@ -30,17 +33,21 @@ struct AudioVisualizer: View {
 
     private func singleBar(index: Int, time: Double) -> some View {
         let phase = phaseOffsets[index]
-        // Primary wave + secondary harmonic for non-mechanical movement
-        let wave = sin(time * 4.5 + phase * .pi) * 0.5 + 0.5
-        let harmonic = sin(time * 7.2 + phase * 1.3) * 0.2 + 0.5
-        let combined = (wave * 0.7 + harmonic * 0.3)
+        let weight = envelope[index]
 
-        let levelFactor = CGFloat(max(0.2, min(1.0, isFrozen ? 0 : level)))
-        let height = isFrozen ? minHeight : (minHeight + (maxHeight - minHeight) * combined * levelFactor)
+        let wave = sin(time * 5.6 + phase * .pi) * 0.5 + 0.5
+        let harmonic = sin(time * 9.4 - phase * 1.4) * 0.25 + 0.5
+        let combined = CGFloat(wave * 0.68 + harmonic * 0.32)
 
-        return RoundedRectangle(cornerRadius: barWidth / 2)
-            .fill(.primary.opacity(0.5 + combined * 0.5))
-            .frame(width: barWidth, height: height)
+        let effectiveLevel = CGFloat(isFrozen ? 0 : min(1.0, pow(max(0.0, Double(level)), 0.75)))
+        let levelFactor = max(0.14, effectiveLevel)
+        let height = isFrozen
+            ? minHeight
+            : minHeight + (maxHeight - minHeight) * combined * weight * levelFactor
+
+        return Capsule()
+            .fill(.primary.opacity(0.42 + Double(combined * weight) * 0.58))
+            .frame(width: barWidth, height: max(minHeight, height))
     }
 }
 

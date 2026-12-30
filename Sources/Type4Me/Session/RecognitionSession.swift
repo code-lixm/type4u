@@ -445,6 +445,16 @@ actor RecognitionSession {
         }
     }
 
+    /// Pre-warms the configured LLM gateway TLS/HTTP2 connection off the main thread
+    /// so the very first dictation after launch or wake skips cold handshake latency.
+    nonisolated func warmUpLLMConnection() {
+        Task.detached(priority: .utility) {
+            if AppDataLocation.isRunningTests { return }
+            guard let runtime = await self.resolveLLMRuntime() else { return }
+            await runtime.client.warmUp(baseURL: runtime.config.baseURL)
+        }
+    }
+
     private func pingASREndpoint() async {
         #if DEBUG
         if recordedAudioForTesting != nil { return }
