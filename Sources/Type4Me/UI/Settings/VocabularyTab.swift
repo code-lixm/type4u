@@ -139,6 +139,7 @@ private struct AddAppButtonAnchorKey: PreferenceKey {
 }
 
 struct VocabularyTab: View, SettingsCardHelpers {
+    var showsHeader: Bool = false
 
     private enum VocabularyInputFocus: Hashable {
         case hotword
@@ -169,6 +170,14 @@ struct VocabularyTab: View, SettingsCardHelpers {
     private static let hotwordPageSize = 240
     @State private var editingHotword: String?
     @State private var editingHotwordText = ""
+    @State private var selectedBucket: HotwordBucket = .all
+    @State private var anomalyCount: Int = 0
+    @State private var memoryNormalizedWords: Set<String> = []
+    @State private var isSelectionMode = false
+    @State private var selectedHotwords: Set<String> = []
+    @State private var confirmBulkDeleteArmed = false
+    @State private var showCleanupSheet = false
+    @State private var cleanupPreviewWords: [String] = []
 
     // Snippets (user file + built-in)
     @State private var snippets: [SnippetRule] = SnippetStorage.load()
@@ -216,11 +225,13 @@ struct VocabularyTab: View, SettingsCardHelpers {
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 0) {
-                SettingsSectionHeader(
-                    label: L("词汇", "VOCABULARY"),
-                    title: L("词汇管理", "Vocabulary"),
-                    description: L("热词提升识别准确率，片段替换实现语音快捷输入。", "Hotwords improve recognition accuracy. Snippets enable voice shortcuts.")
-                )
+                if showsHeader {
+                    SettingsSectionHeader(
+                        label: L("词汇", "VOCABULARY"),
+                        title: L("词汇管理", "Vocabulary"),
+                        description: L("热词提升识别准确率，片段替换实现语音快捷输入。", "Hotwords improve recognition accuracy. Snippets enable voice shortcuts.")
+                    )
+                }
 
                 HStack(spacing: 16) {
                     vocabularySectionPicker
@@ -327,6 +338,17 @@ struct VocabularyTab: View, SettingsCardHelpers {
         .onReceive(NotificationCenter.default.publisher(for: HotwordStorage.didChangeNotification)) { _ in
             hotwords = HotwordStorage.load()
             recomputeDisplayHotwords()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: HotwordMemoryStore.didChangeNotification)) { _ in
+            recomputeDisplayHotwords()
+        }
+        .onChange(of: selectedBucket) { _, _ in
+            selectedHotwords.removeAll()
+            confirmBulkDeleteArmed = false
+            recomputeDisplayHotwords()
+        }
+        .sheet(isPresented: $showCleanupSheet) {
+            hotwordCleanupSheet
         }
         .sheet(isPresented: $showBulkHotwordsSheet) {
             bulkHotwordsSheet
@@ -559,8 +581,12 @@ struct VocabularyTab: View, SettingsCardHelpers {
             )
         }
     }
+    private static let hotwordGridColumns: [GridItem] = [
+        GridItem(.adaptive(minimum: 185, maximum: 280), spacing: 8),
+    ]
+
     private var hotwordsSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             hotwordAddControl
                 .zIndex(3)
 
@@ -568,40 +594,35 @@ struct VocabularyTab: View, SettingsCardHelpers {
 
             HotwordMemorySettingsCard()
 
+            hotwordFilterAndActionBar
+
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 0) {
-                    WrappingHStack(spacing: 6) {
-                        ForEach(displayHotwords.prefix(hotwordVisibleCount), id: \.self) { word in
-                            hotwordTag(word)
+                    if !displayHotwords.isEmpty {
+                        LazyVGrid(columns: Self.hotwordGridColumns, alignment: .leading, spacing: 8) {
+                            ForEach(displayHotwords, id: \.self) { word in
+                                hotwordTag(word)
+                            }
                         }
-                    }
-
-                    if displayHotwords.count > hotwordVisibleCount {
-                        Button {
-                            hotwordVisibleCount += Self.hotwordPageSize
-                        } label: {
-                            Text(L("再显示 \(min(Self.hotwordPageSize, displayHotwords.count - hotwordVisibleCount)) 个（共 \(displayHotwords.count) 个）",
-                                   "Show \(min(Self.hotwordPageSize, displayHotwords.count - hotwordVisibleCount)) more of \(displayHotwords.count)"))
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .buttonStyle(.tf(.ghost, size: .small))
-                        .padding(.top, TF.spacingMD)
-                    }
-
-                    if displayHotwords.isEmpty && isSearching {
+                        .padding(.bottom, TF.spacingSM)
+                    } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
+                            Image(systemName: isSearching ? "magnifyingglass" : "checkmark.seal")
                                 .font(.system(size: 20))
                                 .foregroundStyle(TF.settingsTextTertiary)
-                            Text(L("没有匹配的热词", "No matching hotwords"))
+                            Text(isSearching
+                                 ? L("没有匹配的热词", "No matching hotwords")
+                                 : L("当前分类暂无词条", "No words in this filter"))
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(TF.settingsTextSecondary)
-                            Text(L("尝试更换搜索关键词。", "Try a different search term."))
+                            Text(isSearching
+                                 ? L("尝试更换搜索关键词或切换分类。", "Try a different search term or filter.")
+                                 : L("词库很干净，或切换其他分类查看全部热词。", "This bucket is empty. Switch filters to see all words."))
                                 .font(.system(size: 11))
                                 .foregroundStyle(TF.settingsTextTertiary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 30)
+                        .padding(.vertical, 36)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -609,6 +630,173 @@ struct VocabularyTab: View, SettingsCardHelpers {
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var hotwordFilterAndActionBar: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(HotwordBucket.allCases) { bucket in
+                        let isSelected = selectedBucket == bucket
+                        Button {
+                            selectedBucket = bucket
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(bucket.displayName)
+                                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                if bucket == .all {
+                                    Text("\(hotwords.count)")
+                                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(isSelected ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                                } else if bucket == .anomalies && anomalyCount > 0 {
+                                    Text("\(anomalyCount)")
+                                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(TF.settingsAccentAmber)
+                                }
+                            }
+                            .foregroundStyle(isSelected ? TF.settingsAccentBlue : TF.settingsTextSecondary)
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(
+                                Capsule().fill(
+                                    isSelected
+                                        ? TF.settingsAccentBlue.opacity(0.12)
+                                        : TF.settingsCard
+                                )
+                            )
+                            .overlay(
+                                Capsule().strokeBorder(
+                                    isSelected ? TF.settingsAccentBlue.opacity(0.28) : TF.settingsBorder,
+                                    lineWidth: 0.75
+                                )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            if anomalyCount > 0 && !isSelectionMode {
+                Button {
+                    cleanupPreviewWords = HotwordHealthAnalyzer.partitionAnomalies(in: hotwords).anomalies
+                    showCleanupSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "wand.and.stars")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(L("清理 \(anomalyCount) 条异常词", "Clean \(anomalyCount)"))
+                    }
+                }
+                .buttonStyle(.tf(.secondary, size: .small))
+            }
+
+            if isSelectionMode {
+                if !selectedHotwords.isEmpty {
+                    Button(confirmBulkDeleteArmed
+                           ? L("再次点击删除 \(selectedHotwords.count) 项", "Click again to delete \(selectedHotwords.count)")
+                           : L("删除已选 (\(selectedHotwords.count))", "Delete (\(selectedHotwords.count))")) {
+                        if confirmBulkDeleteArmed {
+                            removeSelectedHotwords()
+                        } else {
+                            confirmBulkDeleteArmed = true
+                        }
+                    }
+                    .buttonStyle(.tf(confirmBulkDeleteArmed ? .destructive : .secondary, size: .small))
+                }
+                Button(L("完成", "Done")) {
+                    isSelectionMode = false
+                    selectedHotwords.removeAll()
+                    confirmBulkDeleteArmed = false
+                }
+                .buttonStyle(.tf(.ghost, size: .small))
+            } else {
+                Button(L("批量管理", "Select")) {
+                    isSelectionMode = true
+                    selectedHotwords.removeAll()
+                    confirmBulkDeleteArmed = false
+                }
+                .buttonStyle(.tf(.ghost, size: .small))
+            }
+        }
+    }
+
+    private var hotwordCleanupSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(L("词库体检与异常词清理", "Hotword Cleanup"))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(TF.settingsText)
+                Spacer()
+                TFCloseButton(action: { showCleanupSheet = false })
+            }
+
+            Text(L(
+                "检测到 \(cleanupPreviewWords.count) 条带括号释义、标点符号、过长或单字的噪音词。清理后既能减少热词权重稀释，也能让词库更清爽。",
+                "Found \(cleanupPreviewWords.count) noisy entries (parenthetical glosses, punctuation, single characters, or overly long phrases). Removing them sharpens ASR hotword boosting."
+            ))
+            .font(.system(size: 12))
+            .foregroundStyle(TF.settingsTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(cleanupPreviewWords.prefix(120), id: \.self) { word in
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(TF.settingsAccentAmber)
+                            Text(word)
+                                .font(.system(size: 12))
+                                .foregroundStyle(TF.settingsText)
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
+                                .fill(TF.settingsCard)
+                        )
+                    }
+                    if cleanupPreviewWords.count > 120 {
+                        Text(L("还有 \(cleanupPreviewWords.count - 120) 条未展开…", "And \(cleanupPreviewWords.count - 120) more…"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(TF.settingsTextTertiary)
+                            .padding(.top, 4)
+                    }
+                }
+            }
+            .frame(maxHeight: 260)
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
+                    .fill(TF.settingsBg)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
+                    .strokeBorder(TF.settingsBorder, lineWidth: 0.75)
+            )
+
+            HStack {
+                Text(L("保留其余 \(max(0, hotwords.count - cleanupPreviewWords.count)) 条有效热词",
+                       "Keeps the remaining \(max(0, hotwords.count - cleanupPreviewWords.count)) valid hotwords"))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(TF.settingsTextTertiary)
+                Spacer()
+                Button(L("取消", "Cancel")) { showCleanupSheet = false }
+                    .buttonStyle(.tf(.secondary, size: .small))
+                Button(L("确认清理 \(cleanupPreviewWords.count) 条", "Remove \(cleanupPreviewWords.count) Entries")) {
+                    applyAnomalyCleanup()
+                    showCleanupSheet = false
+                }
+                .buttonStyle(.tf(.destructive, size: .small))
+            }
+        }
+        .padding(22)
+        .frame(width: 480)
+        .background(TF.settingsWindowBackground)
     }
 
     private var snippetsSection: some View {
@@ -716,6 +904,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
                 .settingsTooltip(L("添加片段替换", "Add snippet"))
             }
             snippetMatchPicker
+            dynamicMacroInsertStrip
         }
         .padding(12)
         .background(
@@ -812,14 +1001,59 @@ struct VocabularyTab: View, SettingsCardHelpers {
 
     // MARK: - Hotword Tag
 
+    private var dynamicMacroInsertStrip: some View {
+        HStack(spacing: 6) {
+            Text(L("动态变量", "Macros"))
+                .font(.system(size: 11))
+                .foregroundStyle(TF.settingsTextTertiary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(DynamicSnippetMacroExpander.availableMacros) { macro in
+                        Button {
+                            newValue += macro.token
+                            focusedVocabularyInput = .snippetReplacement
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(macro.token)
+                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                Text(macro.label)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(TF.settingsTextTertiary)
+                            }
+                            .foregroundStyle(TF.settingsAccentBlue)
+                            .padding(.horizontal, 7)
+                            .frame(height: 22)
+                            .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.09)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
     private func hotwordTag(_ word: String) -> some View {
-        HotwordTagView(
+        let normalized = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return HotwordTagView(
             word: word,
             isEditing: editingHotword == word,
+            isSelectionMode: isSelectionMode,
+            isSelected: selectedHotwords.contains(word),
+            isFromMemory: memoryNormalizedWords.contains(normalized),
+            isAnomaly: HotwordHealthAnalyzer.isAnomaly(word),
             editingText: $editingHotwordText,
+            onToggleSelect: {
+                confirmBulkDeleteArmed = false
+                if selectedHotwords.contains(word) {
+                    selectedHotwords.remove(word)
+                } else {
+                    selectedHotwords.insert(word)
+                }
+            },
             onStartEdit: { startHotwordEdit(word) },
             onCommitEdit: { commitHotwordEdit(original: word) },
             onCancelEdit: { cancelHotwordEdit() },
+            onConvertToSnippet: { convertHotwordToSnippet(word) },
             onDelete: { removeHotword(word) }
         )
     }
@@ -827,7 +1061,22 @@ struct VocabularyTab: View, SettingsCardHelpers {
     // MARK: - Snippet List Data
 
     private func recomputeDisplayHotwords() {
-        let filtered = hotwords.filter(matchesSearch)
+        let memoryWords = Set(
+            HotwordMemoryStore.shared.allEntries()
+                .filter(\.confirmed)
+                .map { $0.word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        )
+        memoryNormalizedWords = memoryWords
+        anomalyCount = hotwords.reduce(into: 0) { count, word in
+            if HotwordHealthAnalyzer.isAnomaly(word) { count += 1 }
+        }
+        let filtered = hotwords.filter { word in
+            HotwordHealthAnalyzer.matches(
+                word: word,
+                bucket: selectedBucket,
+                memoryNormalizedWords: memoryWords
+            ) && matchesSearch(word)
+        }
         switch hotwordSort {
         case .byTime: displayHotwords = filtered
         case .byAlpha: displayHotwords = filtered.sorted { $0.localizedAlphabeticalCompare($1) == .orderedAscending }
@@ -1205,6 +1454,41 @@ struct VocabularyTab: View, SettingsCardHelpers {
         scheduleCloudHotwordSync()
         if editingHotword == word {
             cancelHotwordEdit()
+        }
+    }
+
+    private func removeSelectedHotwords() {
+        guard !selectedHotwords.isEmpty else { return }
+        let toRemove = selectedHotwords
+        hotwords.removeAll { toRemove.contains($0) }
+        HotwordStorage.save(hotwords)
+        selectedHotwords.removeAll()
+        confirmBulkDeleteArmed = false
+        isSelectionMode = false
+        recomputeDisplayHotwords()
+        scheduleCloudHotwordSync()
+    }
+
+    private func applyAnomalyCleanup() {
+        let partitioned = HotwordHealthAnalyzer.partitionAnomalies(in: hotwords)
+        guard !partitioned.anomalies.isEmpty else { return }
+        hotwords = partitioned.clean
+        HotwordStorage.save(hotwords)
+        if selectedBucket == .anomalies {
+            selectedBucket = .all
+        }
+        recomputeDisplayHotwords()
+        scheduleCloudHotwordSync()
+    }
+
+    private func convertHotwordToSnippet(_ word: String) {
+        newValue = word
+        newTrigger = ""
+        newSnippetTriggers = []
+        newSnippetMatch = Pinyin.Options(precision: .near, wholeWord: true).spec
+        selectedSection = .snippets
+        DispatchQueue.main.async {
+            focusedVocabularyInput = .snippetTrigger
         }
     }
 
@@ -1805,52 +2089,105 @@ private struct SnippetRevealTarget: Equatable {
 private struct HotwordTagView: View {
     let word: String
     let isEditing: Bool
+    let isSelectionMode: Bool
+    let isSelected: Bool
+    let isFromMemory: Bool
+    let isAnomaly: Bool
     @Binding var editingText: String
+    let onToggleSelect: () -> Void
     let onStartEdit: () -> Void
     let onCommitEdit: () -> Void
     let onCancelEdit: () -> Void
+    let onConvertToSnippet: () -> Void
     let onDelete: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
+            if isSelectionMode {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isSelected ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+            }
+
             if isEditing {
                 TextField("", text: $editingText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(TF.settingsText)
-                    .frame(minWidth: 90)
-                    .fixedSize(horizontal: true, vertical: false)
                     .onSubmit(onCommitEdit)
 
+                Spacer(minLength: 4)
                 actionButton(icon: "checkmark", color: TF.settingsAccentGreen, help: L("保存", "Save"), action: onCommitEdit)
                 actionButton(icon: "xmark", color: TF.settingsTextTertiary, help: L("取消", "Cancel"), action: onCancelEdit)
             } else {
                 Text(word)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(TF.settingsText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
-                if isHovered {
-                    actionButton(icon: "pencil", color: TF.settingsTextSecondary, help: L("编辑", "Edit"), action: onStartEdit)
-                    actionButton(icon: "trash", color: TF.settingsAccentRed, help: L("删除", "Delete"), action: onDelete)
+                if isFromMemory {
+                    Circle()
+                        .fill(TF.settingsAccentBlue)
+                        .frame(width: 5, height: 5)
+                        .settingsTooltip(L("热词记忆", "Hotword Memory"))
+                } else if isAnomaly {
+                    Circle()
+                        .fill(TF.settingsAccentAmber)
+                        .frame(width: 5, height: 5)
+                        .settingsTooltip(L("建议清理的异常词", "Suggested cleanup"))
+                }
+
+                Spacer(minLength: 4)
+
+                // Fixed trailing slot: opacity-only hover prevents layout reflow storms.
+                if !isSelectionMode {
+                    HStack(spacing: 3) {
+                        actionButton(icon: "arrow.right.square", color: TF.settingsAccentBlue, help: L("转为拼音片段", "Convert to snippet"), action: onConvertToSnippet)
+                        actionButton(icon: "pencil", color: TF.settingsTextSecondary, help: L("编辑", "Edit"), action: onStartEdit)
+                        actionButton(icon: "trash", color: TF.settingsAccentRed, help: L("删除", "Delete"), action: onDelete)
+                    }
+                    .opacity(isHovered ? 1 : 0)
+                    .allowsHitTesting(isHovered)
                 }
             }
         }
-        .padding(.leading, TF.spacingLG)
-        .padding(.trailing, isHovered || isEditing ? 8 : 14)
-        .frame(height: 38)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
         .background(
-            Capsule()
-                .fill(isHovered || isEditing ? TF.settingsControlHover : TF.settingsControl)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                .fill(isSelected ? TF.settingsAccentBlue.opacity(0.10) : TF.settingsCard)
         )
         .overlay(
-            Capsule()
-                .stroke(isEditing ? TF.settingsText.opacity(0.18) : TF.settingsInk.opacity(0.05), lineWidth: 1)
+            RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                .strokeBorder(
+                    isEditing || isSelected
+                        ? TF.settingsAccentBlue.opacity(0.45)
+                        : (isHovered ? TF.settingsInk.opacity(0.14) : TF.settingsBorder),
+                    lineWidth: 0.75
+                )
         )
-        .contentShape(Capsule())
+        .contentShape(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous))
+        .onTapGesture {
+            if isSelectionMode {
+                onToggleSelect()
+            }
+        }
+        .onTapGesture(count: 2) {
+            if !isSelectionMode && !isEditing {
+                onStartEdit()
+            }
+        }
+        .contextMenu {
+            Button(L("编辑", "Edit"), action: onStartEdit)
+            Button(L("转为拼音片段替换…", "Convert to Pinyin Snippet…"), action: onConvertToSnippet)
+            Divider()
+            Button(L("删除", "Delete"), role: .destructive, action: onDelete)
+        }
         .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering }
+            isHovered = hovering
         }
     }
 
@@ -1859,9 +2196,9 @@ private struct HotwordTagView: View {
             Image(systemName: icon)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(TF.settingsCard.opacity(0.78)))
-                .contentShape(Circle())
+                .frame(width: 21, height: 21)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(TF.settingsControl))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .settingsTooltip(help)

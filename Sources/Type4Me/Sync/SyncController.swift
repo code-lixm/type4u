@@ -454,6 +454,7 @@ final class SyncController {
                     "intelli-sense-expression-profile.json", "revise-settings.json",
                     "recording-display-profiles.json", "batch-correction-suggestions-v1.json",
                     "hotword-memory.json",
+                    "app-auto-mode.json", "voice-scratchpad.json",
                 ],
                 subfolder: "app-snippets",
                 excluded: ["app-snippets/registry.json"]
@@ -487,6 +488,8 @@ final class SyncController {
         }
         if names.contains("builtin-hotwords.json") { HotwordStorage.invalidateCache() }
         if names.contains("hotword-memory.json") { HotwordMemoryStore.shared.reloadFromDisk() }
+        if names.contains("app-auto-mode.json") { AppAutoModeStore.shared.reloadFromDisk() }
+        if names.contains("voice-scratchpad.json") { VoiceScratchpadStore.shared.reloadFromDisk() }
         if names.contains("revise-settings.json") {
             ReviseSettingsStore.shared.invalidateCache()
             NotificationCenter.default.post(name: .reviseSettingsDidChange, object: nil)

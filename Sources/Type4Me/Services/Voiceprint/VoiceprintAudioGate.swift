@@ -168,7 +168,8 @@ final class VoiceprintAudioGate: @unchecked Sendable {
                 peakFrameRMS = max(peakFrameRMS, rms(Array(samples[probe..<(probe + frameSize)])))
                 probe += frameSize
             }
-            effectiveThreshold = min(0.012, max(0.004, peakFrameRMS * 0.15))
+            let floorMin: Float = WhisperBoostSettings.isEnabled() ? 0.002 : 0.004
+            effectiveThreshold = min(0.012, max(floorMin, peakFrameRMS * 0.15))
         }
 
         var firstSpeech = 0

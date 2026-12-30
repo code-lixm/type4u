@@ -265,46 +265,45 @@ struct SettingsView: View {
     }
 
     private var topToolbarChrome: some View {
-        VStack(spacing: 0) {
-            // Compact native title strip: macOS traffic lights occupy the leading area.
-            ZStack {
-                HStack(spacing: 6) {
-                    Text("Type4U")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(TF.settingsText)
-                    Text("·")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(TF.settingsTextTertiary)
-                    Text(selectedTab.displayName)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(TF.settingsTextSecondary)
-                }
-
-                HStack(spacing: 10) {
-                    Spacer()
-                    #if HAS_CLOUD_SUBSCRIPTION
-                    EditionSwitchLink()
-                    #endif
-                    Text(AppBuildInfo.current.compactLabel)
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(TF.settingsTextTertiary)
-                    overflowMenuButton
-                }
-                .padding(.horizontal, 18)
+        // Unified single-row 52pt toolbar: traffic lights on the left, 5 crisp
+        // horizontal module pills in the center, version & overflow menu on the right.
+        ZStack {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 20, height: 20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                            .fill(TF.settingsAccentBlue)
+                    )
+                Text("Type4U")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundStyle(TF.settingsText)
+                Spacer()
             }
-            .frame(height: 34)
+            .padding(.leading, 82)
 
-            // 5 centered core modules — zero overflow at 900pt in both ZH and EN.
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 ForEach(PrimaryModule.allCases) { module in
                     moduleToolbarButton(module)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 2)
-            .padding(.bottom, 10)
+
+            HStack(spacing: 8) {
+                Spacer()
+                #if HAS_CLOUD_SUBSCRIPTION
+                EditionSwitchLink()
+                #endif
+                Text(AppBuildInfo.current.compactLabel)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(TF.settingsTextTertiary)
+                overflowMenuButton
+            }
+            .padding(.trailing, 16)
         }
+        .frame(height: 52)
         .frame(maxWidth: .infinity)
         .background(TF.settingsWindowBackground)
     }
@@ -380,19 +379,26 @@ struct SettingsView: View {
             }
         } label: {
             ZStack(alignment: .topTrailing) {
-                VStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Image(systemName: module.icon)
-                        .font(.system(size: 15, weight: isActive ? .semibold : .medium))
+                        .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(isActive ? TF.settingsAccentBlue : TF.settingsTextSecondary)
-                        .frame(height: 18)
                     Text(module.title)
-                        .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
+                        .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(isActive ? TF.settingsAccentBlue : TF.settingsText)
                         .lineLimit(1)
+                    if showHotwordBadge {
+                        Text("\(min(pendingHotwordCount, 99))")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minHeight: 15)
+                            .background(Capsule().fill(TF.settingsAccentBlue))
+                    }
                 }
-                .frame(minWidth: 78)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .frame(height: 32)
                 .background(
                     RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
                         .fill(
@@ -402,17 +408,6 @@ struct SettingsView: View {
                         )
                 )
                 .contentShape(Rectangle())
-
-                if showHotwordBadge {
-                    Text("\(min(pendingHotwordCount, 99))")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: 15, minHeight: 15)
-                        .background(Capsule().fill(TF.settingsAccentBlue))
-                        .offset(x: -5, y: 2)
-                }
             }
         }
         .buttonStyle(SidebarNavButtonStyle())
@@ -474,10 +469,10 @@ struct SettingsView: View {
                     (.preferences, L("录音与功能", "Recording & Features"), "mic"),
                     (.appearance, L("外观与浮条", "Appearance & Bar"), "paintbrush"),
                 ])
-                .frame(maxWidth: 760, alignment: .leading)
-                .padding(.horizontal, 36)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
+                .frame(maxWidth: 840, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
                 .frame(maxWidth: .infinity, alignment: .center)
 
                 if selectedTab == .preferences {
@@ -498,9 +493,9 @@ struct SettingsView: View {
                     (.history, L("听写记录", "Dictation History"), "clock.arrow.circlepath"),
                     (.askAnything, L("随便问", "Ask Anything"), "text.bubble"),
                 ])
-                .padding(.horizontal, 32)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
 
                 if selectedTab == .history {
                     fixedPage(topPadding: 10) { HistoryTab(isActive: selectedTab == .history) }
@@ -519,18 +514,18 @@ struct SettingsView: View {
                         (.modes, L("处理模式", "Processing Modes"), "slider.horizontal.3"),
                         (.models, L("模型引擎", "ASR & LLM Engines"), "cpu"),
                     ])
-                    .padding(.horizontal, 32)
-                    .padding(.top, 18)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 16)
+                    .padding(.bottom, 4)
                 }
                 #else
                 inlineSubtabBar([
                     (.modes, L("处理模式", "Processing Modes"), "slider.horizontal.3"),
                     (.models, L("模型引擎", "ASR & LLM Engines"), "cpu"),
                 ])
-                .padding(.horizontal, 32)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
                 #endif
 
                 if selectedTab == .models {
@@ -574,8 +569,8 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .frame(maxWidth: 760, alignment: .leading)
-            .padding(.horizontal, 36)
+            .frame(maxWidth: 840, alignment: .leading)
+            .padding(.horizontal, 28)
             .padding(.top, topPadding)
             .padding(.bottom, 28)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -586,13 +581,13 @@ struct SettingsView: View {
     }
 
     /// Fixed-height single-layer tab page (content manages its own internal scroll).
-    private func fixedPage<V: View>(topPadding: CGFloat = 20, @ViewBuilder content: () -> V) -> some View {
+    private func fixedPage<V: View>(topPadding: CGFloat = 16, @ViewBuilder content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 28)
         .padding(.top, topPadding)
-        .padding(.bottom, 22)
+        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(TF.settingsBg)
     }

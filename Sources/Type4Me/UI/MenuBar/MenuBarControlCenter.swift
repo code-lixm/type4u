@@ -579,6 +579,13 @@ struct MenuBarControlCenterView: View {
                 set: { actions.setLiveTranscript($0) }
             )
         )
+        Toggle(
+            L("深夜轻声模式", "Whisper Boost"),
+            isOn: Binding(
+                get: { WhisperBoostSettings.isEnabled() },
+                set: { WhisperBoostSettings.setEnabled($0) }
+            )
+        )
         outputFormattingMenu
     }
 

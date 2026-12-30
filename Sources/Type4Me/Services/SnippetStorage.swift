@@ -596,20 +596,22 @@ enum SnippetStorage {
                     cachedTranscription = computed
                     return computed
                 }()
+                let replacementValue = DynamicSnippetMacroExpander.expand(rule.value)
                 guard let replaced = transcription
-                    .replacing(matching: syllables, options: options, with: rule.value) else { return }
+                    .replacing(matching: syllables, options: options, with: replacementValue) else { return }
                 result = replaced
                 cachedTranscription = nil
-                applied.append(AppliedSnippetRule(trigger: rule.trigger, value: rule.value, bundleId: scope))
+                applied.append(AppliedSnippetRule(trigger: rule.trigger, value: replacementValue, bundleId: scope))
                 return
             }
             guard let regex = rule.regex else { return }
             let range = NSRange(result.startIndex..., in: result)
             let matches = regex.matches(in: result, range: range)
             guard !matches.isEmpty else { return }
-            result = SnippetPattern.replacingMatches(matches, in: result, with: rule.value)
+            let replacementValue = DynamicSnippetMacroExpander.expand(rule.value)
+            result = SnippetPattern.replacingMatches(matches, in: result, with: replacementValue)
             cachedTranscription = nil
-            applied.append(AppliedSnippetRule(trigger: rule.trigger, value: rule.value, bundleId: scope))
+            applied.append(AppliedSnippetRule(trigger: rule.trigger, value: replacementValue, bundleId: scope))
         }
 
         for rule in globalRules where !appPatterns.contains(rule.pattern) {

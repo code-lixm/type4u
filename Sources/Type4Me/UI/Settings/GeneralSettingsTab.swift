@@ -22,6 +22,9 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
     private var clipboardOutputPolicyRaw = ClipboardOutputPolicy.defaultValue.rawValue
     @AppStorage("tf_showDockIcon") private var showDockIcon = true
     @AppStorage("tf_bypassProxy") private var bypassProxy = "off"
+    @AppStorage(WhisperBoostSettings.enabledKey) private var whisperBoostEnabled = false
+    @AppStorage(VoiceScratchpadSettings.enabledKey) private var voiceScratchpadEnabled = true
+    @State private var blacklistedMics: [AudioInputDevicePreferenceEntry] = AudioInputDevicePreferenceStore.blacklistedEntries()
 
     /// Reports the newest snapshot, so the user can tell the backup is actually
     /// running rather than having to trust that it is.
@@ -36,6 +39,40 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         let formatted = date.formatted(date: .abbreviated, time: .shortened)
         return L("最近备份 \(formatted)，共 \(snapshots.count) 份",
                  "Last backup \(formatted), \(snapshots.count) kept")
+    }
+
+    private var blacklistedMicsRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("已忽略的麦克风", "Ignored Microphones"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(TF.settingsText)
+                Text(L("已自动跳过这些无信号设备，录音时优先使用内置麦克风", "Automatically skipped during capture in favor of your built-in mic"))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(TF.settingsTextTertiary)
+            }
+            Spacer(minLength: 10)
+            HStack(spacing: 6) {
+                ForEach(blacklistedMics) { entry in
+                    HStack(spacing: 5) {
+                        Text(entry.name)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(TF.settingsTextSecondary)
+                            .lineLimit(1)
+                        Button(L("恢复", "Restore")) {
+                            AudioInputDevicePreferenceStore.unblacklistDevice(uid: entry.uid)
+                            blacklistedMics = AudioInputDevicePreferenceStore.blacklistedEntries()
+                        }
+                        .buttonStyle(.tf(.ghost, size: .small))
+                    }
+                    .padding(.leading, 8)
+                    .padding(.trailing, 3)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(TF.settingsControl))
+                }
+            }
+        }
+        .padding(.vertical, 8)
     }
     @AppStorage("tf_micKeepAlive") private var micKeepAlive = false
     @AppStorage(ASRSampleArchive.enabledKey) private var saveASRSamples = false
@@ -93,6 +130,19 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
 
             settingsGroupCard(L("录音设置", "Recording"), icon: "mic.fill") {
                 microphoneSelectionRow
+                if !blacklistedMics.isEmpty {
+                    SettingsDivider()
+                    blacklistedMicsRow
+                }
+                SettingsDivider()
+                settingsToggleRow(
+                    L("深夜轻声模式", "Whisper Boost"),
+                    subtitle: L(
+                        "夜晚或安静办公时柔化放大轻声语音并下调起音门槛，小声说话也稳定出字",
+                        "Soft-boosts quiet speech and lowers detection thresholds for late-night or quiet-office dictation"
+                    ),
+                    isOn: $whisperBoostEnabled
+                )
                 SettingsDivider()
                 volumeReductionRow
                 SettingsDivider()
@@ -143,6 +193,10 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
             VoiceprintSettingsCard()
 
             Spacer().frame(height: 16)
+
+            AppAutoModeSettingsCard()
+
+            Spacer().frame(height: 16)
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             // CARD: 纠错学习
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -165,6 +219,15 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
                 keepOnNormalInputRow
                 SettingsDivider()
                 pasteLastResultHotkeyRow
+                SettingsDivider()
+                settingsToggleRow(
+                    L("语音速记收件箱", "Voice Scratchpad Inbox"),
+                    subtitle: L(
+                        "光标不在任何输入框时，自动将听写内容收入首页「速记箱」，不怕下次复制冲掉",
+                        "Saves dictations made outside text fields into Home's Scratchpad so your next Cmd+C won't overwrite them"
+                    ),
+                    isOn: $voiceScratchpadEnabled
+                )
                 SettingsDivider()
                 cancellationRetentionRow
                 SettingsDivider()
@@ -266,6 +329,10 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
             syncLoginItemState()
             refreshMicrophones()
             refreshSpeakers()
+            blacklistedMics = AudioInputDevicePreferenceStore.blacklistedEntries()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .audioInputDevicePreferenceDidChange)) { _ in
+            blacklistedMics = AudioInputDevicePreferenceStore.blacklistedEntries()
         }
         .onChange(of: launchAtLogin) { _, newValue in
             setLoginItem(enabled: newValue)

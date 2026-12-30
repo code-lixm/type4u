@@ -197,6 +197,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         VoiceprintSettings.registerDefaults()
         HotwordMemoryCoordinator.shared.start()
         LocalVoiceprintEmbedder.shared.warmUpIfEnabled()
+        AppAutoModeSettings.registerDefaults()
+        VoiceScratchpadSettings.registerDefaults()
+        WhisperBoostSettings.registerDefaults()
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -795,9 +798,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let selectedProvider = KeychainService.selectedASRProvider
-        let resolvedMode = ASRProviderRegistry.resolvedMode(for: mode, provider: selectedProvider)
-        let effectiveMode = appState.availableModes.first(where: { $0.id == resolvedMode.id }) ?? resolvedMode
         let isAutomation = (source == .urlScheme)
+        let frontmostApp = NSWorkspace.shared.frontmostApplication
+        let autoMatchedMode = isAutomation
+            ? mode
+            : AppAutoModeStore.shared.resolveMode(
+                defaultMode: mode,
+                availableModes: appState.availableModes,
+                frontmostBundleIdentifier: frontmostApp?.bundleIdentifier,
+                frontmostAppName: frontmostApp?.localizedName
+            )
+        let resolvedMode = ASRProviderRegistry.resolvedMode(for: autoMatchedMode, provider: selectedProvider)
+        let effectiveMode = appState.availableModes.first(where: { $0.id == resolvedMode.id }) ?? resolvedMode
         if effectiveMode.executionKind == .selectionAsk {
             askAnythingCoordinator.prepareForExternalNewQuestion()
         }

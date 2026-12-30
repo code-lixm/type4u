@@ -99,9 +99,16 @@ enum AudioInputDevicePreferenceStore {
         devices: [AudioInputDevice],
         systemDefault: AudioInputDevice?
     ) -> AudioInputCaptureResolution {
-        guard mode() == .priority else { return .systemDefault }
-        if let device = resolvedDevice(devices: devices) {
+        if mode() == .priority, let device = resolvedDevice(devices: devices) {
             return .explicitDevice(uid: device.uid)
+        }
+        // If the system default input is explicitly blacklisted (e.g. a silent virtual
+        // driver), automatically route to the built-in mic instead of recording silence.
+        if let systemDefault, isBlacklisted(uid: systemDefault.uid) {
+            if let fallback = devices.first(where: { $0.category == .builtIn && !isBlacklisted(uid: $0.uid) })
+                ?? devices.first(where: { !isBlacklisted(uid: $0.uid) }) {
+                return .explicitDevice(uid: fallback.uid)
+            }
         }
         return .systemDefault
     }
@@ -180,12 +187,54 @@ enum AudioInputDevicePreferenceStore {
         devices: [AudioInputDevice],
         priorityEntries: [AudioInputDevicePreferenceEntry]
     ) -> AudioInputDevice? {
+        let blocked = blacklistedUIDSet()
         for entry in normalizedEntries(priorityEntries) {
+            guard !blocked.contains(entry.uid) else { continue }
             if let device = devices.first(where: { $0.uid == entry.uid }) {
                 return device
             }
         }
         return nil
+    }
+
+    // MARK: - Blacklisted / Ignored Microphones
+
+    static let blacklistedEntriesKey = "tf_blacklistedMicrophoneUIDs"
+
+    static func blacklistedEntries(defaults: UserDefaults = .standard) -> [AudioInputDevicePreferenceEntry] {
+        priorityEntries(from: defaults.string(forKey: blacklistedEntriesKey))
+    }
+
+    static func blacklistedUIDSet(defaults: UserDefaults = .standard) -> Set<String> {
+        Set(blacklistedEntries(defaults: defaults).map(\.uid))
+    }
+
+    static func isBlacklisted(uid: String, defaults: UserDefaults = .standard) -> Bool {
+        blacklistedUIDSet(defaults: defaults).contains(uid)
+    }
+
+    static func blacklistDevice(uid: String, name: String, defaults: UserDefaults = .standard) {
+        let trimmed = uid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var entries = blacklistedEntries(defaults: defaults)
+        if !entries.contains(where: { $0.uid == trimmed }) {
+            entries.append(AudioInputDevicePreferenceEntry(uid: trimmed, name: name.isEmpty ? trimmed : name))
+            defaults.set(storageValue(for: entries), forKey: blacklistedEntriesKey)
+            NotificationCenter.default.post(name: .audioInputDevicePreferenceDidChange, object: nil)
+        }
+    }
+
+    static func unblacklistDevice(uid: String, defaults: UserDefaults = .standard) {
+        var entries = blacklistedEntries(defaults: defaults)
+        let before = entries.count
+        entries.removeAll { $0.uid == uid }
+        guard entries.count != before else { return }
+        if entries.isEmpty {
+            defaults.removeObject(forKey: blacklistedEntriesKey)
+        } else {
+            defaults.set(storageValue(for: entries), forKey: blacklistedEntriesKey)
+        }
+        NotificationCenter.default.post(name: .audioInputDevicePreferenceDidChange, object: nil)
     }
 
     /// The device Type4Me will use for the next recording: the first available
@@ -475,6 +524,7 @@ extension Notification.Name {
     static let audioInputDevicePreferenceDidChange = Notification.Name(
         "Type4MeAudioInputDevicePreferenceDidChange"
     )
+    static let silentInputDeviceDetected = Notification.Name("Type4MeSilentInputDeviceDetected")
 }
 
 final class AudioInputDeviceMonitor {

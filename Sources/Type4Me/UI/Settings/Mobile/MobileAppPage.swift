@@ -4,6 +4,7 @@ import SwiftUI
 /// The sidebar's Mobile page: how to get Type4Me on iPhone, and the QR codes
 /// that sync this Mac's setup over.
 struct MobileAppPage: View, SettingsCardHelpers {
+    var showsHeader: Bool = false
     static let appStoreURL = URL(string: "https://apps.apple.com/app/id6826932024")!
     /// The public beta. Mainland China and the EU have no App Store listing,
     /// so this is how people there install the app.
@@ -17,14 +18,16 @@ struct MobileAppPage: View, SettingsCardHelpers {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSectionHeader(
-                label: L("手机版", "MOBILE"),
-                title: L("手机版", "Mobile"),
-                description: L(
-                    "在 iPhone 上用 Type4U 键盘语音输入。识别服务、模型、模式和词汇可以从这台 Mac 同步过去。",
-                    "Dictate with the Type4U keyboard on iPhone. Speech services, models, modes and vocabulary can sync over from this Mac."
+            if showsHeader {
+                SettingsSectionHeader(
+                    label: L("手机版", "MOBILE"),
+                    title: L("手机版", "Mobile"),
+                    description: L(
+                        "在 iPhone 上用 Type4U 键盘语音输入。识别服务、模型、模式和词汇可以从这台 Mac 同步过去。",
+                        "Dictate with the Type4U keyboard on iPhone. Speech services, models, modes and vocabulary can sync over from this Mac."
+                    )
                 )
-            )
+            }
 
             VStack(alignment: .leading, spacing: 24) {
                 downloadCard

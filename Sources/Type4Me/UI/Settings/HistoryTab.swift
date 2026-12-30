@@ -249,6 +249,7 @@ private struct HistoryHoverSurface<Content: View, Controls: View>: View {
 struct HistoryTab: View {
 
     let isActive: Bool
+    var showsHeader: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedSubtab: HistorySubtab = .transcripts
@@ -372,11 +373,13 @@ struct HistoryTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSectionHeader(
-                label: L("历史", "HISTORY"),
-                title: L("识别历史", "History"),
-                description: L("浏览和管理语音识别记录，查看语音引擎与大模型用量统计。", "Browse and manage speech recognition records, and inspect engine and LLM analytics.")
-            )
+            if showsHeader {
+                SettingsSectionHeader(
+                    label: L("历史", "HISTORY"),
+                    title: L("识别历史", "History"),
+                    description: L("浏览和管理语音识别记录，查看语音引擎与大模型用量统计。", "Browse and manage speech recognition records, and inspect engine and LLM analytics.")
+                )
+            }
 
             HStack(spacing: 16) {
                 subtabPicker

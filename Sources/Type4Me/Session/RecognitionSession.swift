@@ -3210,6 +3210,14 @@ actor RecognitionSession {
             if !wasCancelled {
                 HotwordMemoryStore.shared.recordUsage(in: finalText, bundleIdentifier: targetBundleId)
             }
+            // When no editable input was focused, also capture into the Voice Scratchpad
+            // inbox so the note isn't lost on the user's next Cmd+C.
+            if !wasCancelled, injectionResult.outcome == .copiedToClipboard {
+                VoiceScratchpadStore.shared.capture(
+                    text: finalText,
+                    sourceAppName: targetApp?.localizedName
+                )
+            }
 
             // Save to history
             let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
@@ -5065,11 +5073,13 @@ actor RecognitionSession {
             active: active,
             devices: AudioInputDeviceDiscovery.availableInputDevices()
         ) else { return }
+        let deviceUID = active?.uid ?? ""
         let deviceName = active?.name ?? "unknown"
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             await self?.handleSilentInputFallback(
                 generation: generation,
+                deviceUID: deviceUID,
                 deviceName: deviceName,
                 fallbackUID: fallbackUID
             )
@@ -5078,6 +5088,7 @@ actor RecognitionSession {
 
     private func handleSilentInputFallback(
         generation: UInt64,
+        deviceUID: String,
         deviceName: String,
         fallbackUID: String
     ) {
@@ -5089,6 +5100,15 @@ actor RecognitionSession {
             "audio input silent: device=\(deviceName) no signal in 600ms, switching to built-in mic"
         )
         audioEngine.switchInputDevice(to: fallbackUID)
+        if !deviceUID.isEmpty {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .silentInputDeviceDetected,
+                    object: nil,
+                    userInfo: ["uid": deviceUID, "name": deviceName]
+                )
+            }
+        }
     }
 
 

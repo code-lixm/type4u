@@ -640,7 +640,10 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
 
         let audioBuffer = convertedBuffer.audioBufferList.pointee.mBuffers
         guard let mData = audioBuffer.mData else { return }
-        let chunk = Data(bytes: mData, count: byteCount)
+        let rawChunk = Data(bytes: mData, count: byteCount)
+        let chunk = WhisperBoostSettings.isEnabled()
+            ? WhisperBoostSettings.applySoftGain(to: rawChunk)
+            : rawChunk
         if !signalLock.withLock({ hasSeenNonZeroSample }), chunk.contains(where: { $0 != 0 }) {
             signalLock.withLock { hasSeenNonZeroSample = true }
         }

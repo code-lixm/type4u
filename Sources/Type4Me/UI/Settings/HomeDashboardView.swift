@@ -13,6 +13,8 @@ struct HomeDashboardView: View {
     @AppStorage("tf_homeModesExpanded") private var modesExpanded = false
     @AppStorage("tf_homeGrowthRange") private var growthRange = HomeGrowthRange.all
     @AppStorage(VoiceprintSettings.enabledKey) private var voiceprintEnabled = false
+    @AppStorage(WhisperBoostSettings.enabledKey) private var whisperBoostEnabled = false
+    @State private var silentMicBanner: (uid: String, name: String)? = nil
     @State private var reviseEnabled = ReviseSettingsStore.shared.load().enabled
     @State private var voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
     @State private var activeMicName = AudioInputDevicePreferenceStore.resolvedDevice(
@@ -127,6 +129,14 @@ struct HomeDashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .audioInputDevicePreferenceDidChange)) { _ in
             refreshQuickStatus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .silentInputDeviceDetected)) { note in
+            if let uid = note.userInfo?["uid"] as? String,
+               let name = note.userInfo?["name"] as? String,
+               !uid.isEmpty,
+               !AudioInputDevicePreferenceStore.isBlacklisted(uid: uid) {
+                silentMicBanner = (uid: uid, name: name)
+            }
+        }
     }
 
     private func refreshQuickStatus() {
@@ -139,84 +149,139 @@ struct HomeDashboardView: View {
 
     /// Single-row quick status & high-frequency toggles on Home so users can
     /// inspect their mic and toggle Voiceprint / Revise in one click.
+    /// Single-row quick status & high-frequency toggles on Home so users can
+    /// inspect their mic level and toggle Whisper / Voiceprint / Revise in one click.
     private var quickControlsStrip: some View {
-        HStack(spacing: 14) {
-            Button {
-                navigationModel.selectedTab = .preferences
-            } label: {
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(TF.settingsAccentGreen)
-                        .frame(width: 7, height: 7)
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(TF.settingsAccentBlue)
-                    Text(activeMicName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(TF.settingsText)
-                        .lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    navigationModel.selectedTab = .preferences
+                } label: {
+                    HStack(spacing: 7) {
+                        HomeMicMiniMeter(level: appState.audioLevel.current)
+                        Text(activeMicName)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(TF.settingsText)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(TF.settingsControl))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule().fill(TF.settingsControl)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("调整麦克风设置", "Adjust microphone settings"))
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("调整麦克风设置", "Adjust microphone settings"))
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 6)
 
-            HStack(spacing: 7) {
-                Image(systemName: "waveform.badge.magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(voiceprintEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
-                Text(voiceprintCount > 0
-                     ? L("声纹过滤", "Voiceprint")
-                     : L("声纹（未录）", "Voiceprint (Empty)"))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(TF.settingsTextSecondary)
-                Toggle("", isOn: $voiceprintEnabled)
+                HStack(spacing: 6) {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(whisperBoostEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                    Text(L("轻声", "Whisper"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                    Toggle("", isOn: $whisperBoostEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+
+                Rectangle()
+                    .fill(TF.settingsBorder)
+                    .frame(width: 1, height: 15)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform.badge.magnifyingglass")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(voiceprintEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                    Text(voiceprintCount > 0
+                         ? L("声纹", "Voiceprint")
+                         : L("声纹(未录)", "Voiceprint"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                    Toggle("", isOn: $voiceprintEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+
+                Rectangle()
+                    .fill(TF.settingsBorder)
+                    .frame(width: 1, height: 15)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(reviseEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                    Text(L("改口", "Revise"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                    Toggle("", isOn: Binding(
+                        get: { reviseEnabled },
+                        set: { newValue in
+                            reviseEnabled = newValue
+                            var settings = ReviseSettingsStore.shared.load()
+                            settings.enabled = newValue
+                            _ = try? ReviseSettingsStore.shared.save(settings)
+                        }
+                    ))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.mini)
+                }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
+                    .fill(TF.settingsCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
+                    .strokeBorder(TF.settingsBorder, lineWidth: 0.75)
+            )
 
-            Rectangle()
-                .fill(TF.settingsBorder)
-                .frame(width: 1, height: 16)
-
-            HStack(spacing: 7) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(reviseEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
-                Text(L("说完即改口", "Voice Revise"))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(TF.settingsTextSecondary)
-                Toggle("", isOn: Binding(
-                    get: { reviseEnabled },
-                    set: { newValue in
-                        reviseEnabled = newValue
-                        var settings = ReviseSettingsStore.shared.load()
-                        settings.enabled = newValue
-                        _ = try? ReviseSettingsStore.shared.save(settings)
+            if let silent = silentMicBanner {
+                HStack(spacing: 10) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(TF.settingsAccentAmber)
+                    Text(L(
+                        "检测到「\(silent.name)」无语音信号，已自动回退内置麦克风。",
+                        "\"\(silent.name)\" delivered silence; switched to built-in mic."
+                    ))
+                    .font(.system(size: 12))
+                    .foregroundStyle(TF.settingsText)
+                    .lineLimit(1)
+                    Spacer()
+                    Button(L("忽略此设备", "Ignore Device")) {
+                        AudioInputDevicePreferenceStore.blacklistDevice(uid: silent.uid, name: silent.name)
+                        silentMicBanner = nil
+                        refreshQuickStatus()
                     }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
+                    .buttonStyle(.tf(.secondary, size: .small))
+                    Button {
+                        silentMicBanner = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(TF.settingsTextTertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("关闭提示", "Dismiss"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                        .fill(TF.settingsAccentAmber.opacity(0.10))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                        .strokeBorder(TF.settingsAccentAmber.opacity(0.28), lineWidth: 0.75)
+                )
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
-                .fill(TF.settingsCard)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
-                .strokeBorder(TF.settingsBorder, lineWidth: 0.75)
-        )
     }
 
     private var feed: some View {
@@ -230,6 +295,7 @@ struct HomeDashboardView: View {
 
     private var sideColumn: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HomeScratchpadCard()
             HomeGrowthCard(
                 summary: HomeGrowthSummary(history: history, range: growthRange),
                 range: $growthRange,

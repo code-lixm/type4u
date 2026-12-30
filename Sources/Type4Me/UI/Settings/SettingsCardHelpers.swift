@@ -560,11 +560,16 @@ extension SettingsCardHelpers {
             HStack(spacing: 6) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(TF.settingsText)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(TF.settingsAccentBlue)
+                        .frame(width: 20, height: 20)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(TF.settingsAccentBlue.opacity(0.10))
+                        )
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(TF.settingsText)
                 Spacer()
                 if let trailing {
@@ -581,11 +586,12 @@ extension SettingsCardHelpers {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
-                    .fill(Color.clear)
+                    .fill(TF.settingsCard)
                     .overlay(
                         RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
-                            .stroke(TF.settingsBorder, lineWidth: 1)
+                            .stroke(TF.settingsBorder, lineWidth: 0.75)
                     )
+                    .shadow(color: Color.black.opacity(0.03), radius: 2, x: 0, y: 1)
             )
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

@@ -48,6 +48,7 @@ private struct AskAnythingDateGroupHeaderButtonStyle: ButtonStyle {
 
 struct AskAnythingPage: View {
     let isActive: Bool
+    var showsHeader: Bool = false
 
     @Environment(AskAnythingCoordinator.self) private var coordinator
     @Environment(AppNavigationModel.self) private var navigationModel
@@ -71,14 +72,16 @@ struct AskAnythingPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsSectionHeader(
-                label: "ASK ANYTHING",
-                title: L("随便问", "Ask Anything"),
-                description: L(
-                    "查找过去的问题，并从任意会话继续语音追问。",
-                    "Find past questions and continue any conversation by voice."
+            if showsHeader {
+                SettingsSectionHeader(
+                    label: "ASK ANYTHING",
+                    title: L("随便问", "Ask Anything"),
+                    description: L(
+                        "查找过去的问题，并从任意会话继续语音追问。",
+                        "Find past questions and continue any conversation by voice."
+                    )
                 )
-            )
+            }
 
             if let displayedError = errorMessage ?? coordinator.persistenceError {
                 Label(displayedError, systemImage: "exclamationmark.triangle.fill")
