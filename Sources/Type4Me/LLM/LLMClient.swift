@@ -28,6 +28,9 @@ struct LLMInputContext: Sendable, Equatable {
 /// questions and commands remain text to edit rather than requests to answer.
 enum LLMInputBoundary: Sendable, Equatable {
     case inline
+    /// Splits a prompt whose leading static rules match `prefix` into
+    /// `system = prefix` (for upstream prefix caching) and `user = dynamic remainder`.
+    case cachedSystemPrefix(String)
     case isolatedTranscript(LLMInputContext)
 }
 
@@ -48,6 +51,17 @@ struct LLMPreparedPrompt: Sendable, Equatable {
                 system: nil,
                 user: prompt.replacingOccurrences(of: "{text}", with: text)
             )
+        case .cachedSystemPrefix(let prefix):
+            let interpolated = prompt.replacingOccurrences(of: "{text}", with: text)
+            if !prefix.isEmpty, interpolated.hasPrefix(prefix) {
+                let remainder = interpolated
+                    .dropFirst(prefix.count)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !remainder.isEmpty {
+                    return LLMPreparedPrompt(system: prefix, user: remainder)
+                }
+            }
+            return LLMPreparedPrompt(system: nil, user: interpolated)
         case .isolatedTranscript(let context):
             let system = prompt
                 .replacingOccurrences(

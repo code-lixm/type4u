@@ -94,12 +94,16 @@ if [ -z "$BINARY" ]; then
             -Xswiftc -Xclang-linker -Xswiftc -isysroot
             -Xswiftc -Xclang-linker -Xswiftc "$SDK_PATH"
         )
+        JOB_FLAGS=()
+        if [ -n "${SWIFT_BUILD_JOBS:-}" ]; then
+            JOB_FLAGS=(-j "$SWIFT_BUILD_JOBS")
+        fi
         if [ "$ARCH" = "arm64" ]; then
             echo "Building arm64 release..."
-            swift build -c release --package-path "$PROJECT_DIR" --arch arm64 "${LINK_SDK_FLAGS[@]}"
+            swift build -c release "${JOB_FLAGS[@]}" --package-path "$PROJECT_DIR" --arch arm64 "${LINK_SDK_FLAGS[@]}"
         else
             echo "Building universal release (arm64 + x86_64)..."
-            swift build -c release --package-path "$PROJECT_DIR" --arch arm64 --arch x86_64 "${LINK_SDK_FLAGS[@]}"
+            swift build -c release "${JOB_FLAGS[@]}" --package-path "$PROJECT_DIR" --arch arm64 --arch x86_64 "${LINK_SDK_FLAGS[@]}"
         fi
     fi
 

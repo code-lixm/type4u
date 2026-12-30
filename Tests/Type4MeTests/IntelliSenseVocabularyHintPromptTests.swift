@@ -64,4 +64,66 @@ final class IntelliSenseVocabularyHintPromptTests: XCTestCase {
         XCTAssertEqual(trimmed.contextBeforeCursor.count, 120)
         XCTAssertEqual(trimmed.contextAfterCursor.count, 60)
     }
+
+    func testAppContextClassifierRecognizesModernDevAndTerminalApps() {
+        XCTAssertEqual(AppContextClassifier.classify(bundleIdentifier: "com.superlogical.rex", appName: "Rex"), .terminal)
+        XCTAssertEqual(AppContextClassifier.classify(bundleIdentifier: "dev.warp.Warp-Stable", appName: "Warp"), .terminal)
+        XCTAssertEqual(AppContextClassifier.classify(bundleIdentifier: "com.t3tools.t3code", appName: "T3 Code"), .development)
+        XCTAssertEqual(AppContextClassifier.classify(bundleIdentifier: "com.todesktop.cursor", appName: "Cursor"), .development)
+        XCTAssertEqual(AppContextClassifier.classify(bundleIdentifier: "com.anthropic.claudefordesktop", appName: "Claude"), .development)
+        // Firefox contains "rex" in "firefox" and must remain .browser, never .terminal.
+        XCTAssertEqual(AppContextClassifier.classify(bundleIdentifier: "org.mozilla.firefox", appName: "Firefox"), .browser)
+    }
+
+    func testIntelliSensePromptSplitsStaticSystemPrefixForPrefixCaching() {
+        XCTAssertLessThan(IntelliSensePromptBuilder.baseTemplate.count, 1250)
+        var settings = IntelliSenseSettings()
+        settings.applicationAwarenessEnabled = true
+        settings.contextAwarenessEnabled = true
+
+        let ctxA = IntelliSenseContextSnapshot(
+            bundleIdentifier: "com.superlogical.rex",
+            appName: "Rex",
+            appCategory: .terminal,
+            controlCategory: .multiLine,
+            contextBeforeCursor: "git status",
+            contextAfterCursor: "",
+            availability: .full,
+            wasTruncated: false
+        )
+        let ctxB = IntelliSenseContextSnapshot(
+            bundleIdentifier: "com.t3tools.t3code",
+            appName: "T3 Code",
+            appCategory: .development,
+            controlCategory: .multiLine,
+            contextBeforeCursor: "struct LoopRunner {}",
+            contextAfterCursor: "",
+            availability: .full,
+            wasTruncated: false
+        )
+
+        let promptA = IntelliSensePromptBuilder.build(request: IntelliSenseRequest(
+            text: "帮我跑个 look",
+            context: ctxA,
+            settings: settings,
+            vocabularyHints: ["loop"]
+        ))
+        let promptB = IntelliSensePromptBuilder.build(request: IntelliSenseRequest(
+            text: "改成 Spice",
+            context: ctxB,
+            settings: settings,
+            vocabularyHints: ["Space"]
+        ))
+
+        let boundary = LLMInputBoundary.cachedSystemPrefix(IntelliSensePromptBuilder.staticSystemPrefix)
+        let prepA = LLMPreparedPrompt.make(text: "帮我跑个 look", prompt: promptA, inputBoundary: boundary)
+        let prepB = LLMPreparedPrompt.make(text: "改成 Spice", prompt: promptB, inputBoundary: boundary)
+
+        XCTAssertEqual(prepA.system, IntelliSensePromptBuilder.staticSystemPrefix)
+        XCTAssertEqual(prepA.system, prepB.system, "Static system prefix must stay byte-identical across calls for prefix cache hits")
+        XCTAssertTrue(prepA.user.contains("# 当前输入场景"))
+        XCTAssertTrue(prepA.user.contains("git status"))
+        XCTAssertTrue(prepA.user.contains("<user_dictation>帮我跑个 look</user_dictation>"))
+        XCTAssertFalse(prepA.system?.contains("git status") ?? true)
+    }
 }

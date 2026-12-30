@@ -102,10 +102,15 @@ public enum AppContextClassifier {
         if containsAny(identity, [
             "xcode", "vscode", "visual-studio-code", "jetbrains", "zed",
             "sublimetext", "nova", "textmate", "openai.codex", "codex",
+            "t3code", "t3tools", "cursor", "windsurf", "claude", "antigravity",
+            "kiro", "trae",
         ]) {
             return .development
         }
-        if containsAny(identity, ["terminal", "iterm", "ghostty", "wezterm", "alacritty", "kitty"]) {
+        if containsAny(identity, [
+            "terminal", "iterm", "ghostty", "wezterm", "alacritty", "kitty",
+            "superlogical.rex", "dev.warp", "tabby", "hyper",
+        ]) || name == "rex" || name == "warp" {
             return .terminal
         }
         return .other

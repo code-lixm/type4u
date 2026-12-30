@@ -47,14 +47,14 @@ public struct SemanticRevisionEnvelope: Equatable, Sendable {
     /// Prompt section appended when a recently injected text may be revised.
     public static func promptSection(previousText: String) -> String {
         """
-        # 这次口述可能是在修改上一段已输入的内容
-        下面 <previous_text> 是你在当前输入框刚插入的上一段内容。如果本次口述是在指出它哪里识别错了、应该换成什么、删掉某句或调整某个词，只输出一行 JSON，不要任何其它文字：
-        {"action":"revise","text":"修改后的完整前文"}
-        如果本次口述是在要求撤销上一次修改，只输出：
-        {"action":"undo","text":"undo"}
-        如果本次口述是新内容，或者你不能确定它是在修改前文，按上面的规则正常整理本次口述，只输出一行 JSON：
-        {"action":"dictate","text":"整理后的本次内容"}
+        # 改口判定（仅在明确修改前文时触发）
         <previous_text>\(previousText)</previous_text>
+        规则：只有本次口述**明确**在纠正、替换、删改上一段 `<previous_text>` 中的错字或内容时，才输出：
+        {"action":"revise","text":"修改后的完整前文"}
+        明确要求撤销上次修改时输出：{"action":"undo","text":"undo"}
+        若本次口述是新话题、顺着前文继续提问/补充需求，或无法确定，一律按新内容正常整理并输出：
+        {"action":"dictate","text":"整理后的本次内容"}
+        仅输出一行合法 JSON，不要任何其它文字。
         """
     }
 }

@@ -4015,6 +4015,9 @@ actor RecognitionSession {
     }
 
     private func llmInputBoundaryForCurrentMode() -> LLMInputBoundary {
+        if currentMode.id == ProcessingMode.intelliSenseId {
+            return .cachedSystemPrefix(IntelliSensePromptBuilder.staticSystemPrefix)
+        }
         guard currentMode.id == ProcessingMode.formalWritingId else {
             return .inline
         }

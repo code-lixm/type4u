@@ -90,21 +90,21 @@ final class IntelliSensePromptTests: XCTestCase {
     func testBasePromptMakesSubstantiveMultiPointContentListFirst() {
         let prompt = IntelliSensePromptBuilder.baseTemplate
 
-        XCTAssertTrue(prompt.contains("两个及以上具有独立信息的实质要点时，优先整理为列表"))
-        XCTAssertTrue(prompt.contains("明确的多要点列表意图也高于场景的紧凑度"))
-        XCTAssertTrue(prompt.contains("恰好两个非常简短、对称"))
-        XCTAssertTrue(prompt.contains("这次复盘有三个问题"))
-        XCTAssertTrue(prompt.contains("1. 登录错误提示不清楚"))
+        XCTAssertTrue(prompt.contains("明确包含 2 个及以上独立实质要点时优先列点"))
+        XCTAssertTrue(prompt.contains("编号列表"))
+        XCTAssertTrue(prompt.contains("单一事项或两个简短对称项保持一句"))
+        XCTAssertTrue(prompt.contains("两个问题"))
+        XCTAssertTrue(prompt.contains("1. 登录报错不清楚"))
     }
 
     func testBasePromptDistinguishesResponseMarkersFromFillers() {
         let prompt = IntelliSensePromptBuilder.baseTemplate
 
-        XCTAssertTrue(prompt.contains("不得按词表机械删除"))
-        XCTAssertTrue(prompt.contains("如果在表达同意、确认、理解、惊讶、转折"))
-        XCTAssertTrue(prompt.contains("输入：嗯，可以，那我们明天下午 3 点见。"))
-        XCTAssertTrue(prompt.contains("输入：OK，那就按这个版本发布。"))
-        XCTAssertTrue(prompt.contains("输入：好的，你再修改一下"))
+        XCTAssertTrue(prompt.contains("无回应语义的犹豫停顿"))
+        XCTAssertTrue(prompt.contains("仅保留句首独立表达同意、确认或回应"))
+        XCTAssertTrue(prompt.contains("好的，"))
+        XCTAssertTrue(prompt.contains("OK，"))
+        XCTAssertTrue(prompt.contains("输入：好的，预算是1200元"))
     }
 
     func testCompactMessagingSceneCannotSuppressExplicitMultiPointLists() {
