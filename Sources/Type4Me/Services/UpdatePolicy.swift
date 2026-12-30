@@ -107,7 +107,7 @@ enum UpdateFailure: Equatable {
             return L("无法保存下载文件: \(detail)", "Failed to save download: \(detail)")
         case .noPermission:
             return L("没有权限替换应用，请从 GitHub 手动下载安装。",
-                     "Type4Me has no permission to replace the app. Please download and install it from GitHub.")
+                     "Type4U has no permission to replace the app. Please download and install it from GitHub.")
         case .install(.restoreFailed):
             return L("没有更新成功，旧版也没能放回原位。请从 GitHub 下载安装包重新安装，你的数据不受影响。",
                      "The update failed and the previous version could not be put back. Please reinstall from GitHub; your data is not affected.")
@@ -120,8 +120,8 @@ enum UpdateFailure: Equatable {
     private static func explanation(for reason: InstallReason) -> String {
         switch reason {
         case .signatureInvalid, .wrongSigner, .notNotarized, .wrongBundleID:
-            return L("下载的安装包没有通过安全检查，不能确认来自 Type4Me，已停止安装。请稍后重试；如果反复出现，请反馈给我们。",
-                     "The download did not pass the security check and may not come from Type4Me, so it was not installed. Try again later, and tell us if it keeps happening.")
+            return L("下载的安装包没有通过安全检查，不能确认来自 Type4U，已停止安装。请稍后重试；如果反复出现，请反馈给我们。",
+                     "The download did not pass the security check and may not come from Type4U, so it was not installed. Try again later, and tell us if it keeps happening.")
         case .systemTooOld:
             return L("新版本需要更高版本的 macOS。请先升级系统。",
                      "The new version needs a newer version of macOS. Please update macOS first.")
@@ -138,8 +138,8 @@ enum UpdateFailure: Equatable {
             return L("新版本复制失败，可能是磁盘空间不足。请清理后重试，或从 GitHub 手动下载。",
                      "The new version could not be copied, possibly because the disk is full. Free some space and try again, or download it from GitHub.")
         case .appDidNotQuit:
-            return L("Type4Me 没能退出。请先结束录音或回答、保存设置并关闭对话框，再重试。",
-                     "Type4Me couldn't quit. Finish any recording or answer, save your settings, close any dialogs, then try again.")
+            return L("Type4U 没能退出。请先结束录音或回答、保存设置并关闭对话框，再重试。",
+                     "Type4U couldn't quit. Finish any recording or answer, save your settings, close any dialogs, then try again.")
         case .launchFailed:
             return L("新版本打不开，已换回原来的版本。请重试，或从 GitHub 手动下载。",
                      "The new version did not open, so the previous one was put back. Try again, or download it from GitHub.")

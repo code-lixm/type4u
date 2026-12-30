@@ -11,7 +11,7 @@ enum CloudLLMError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notAuthenticated: return L("请先登录 Type4Me Cloud", "Please log in to Type4Me Cloud")
+        case .notAuthenticated: return L("请先登录 Type4U Cloud", "Please log in to Type4U Cloud")
         case .quotaExhausted: return L("免费额度已用完", "Free quota exhausted")
         case .networkError: return L("网络错误", "Network error")
         case .serverError(let code): return L("服务器错误（\(code)）", "Server error (\(code))")

@@ -82,7 +82,7 @@ struct LiquidGlassTabPicker<Item: Hashable, Label: View>: View {
             .fill(TF.settingsControl)
             .overlay {
                 Capsule()
-                    .strokeBorder(Color.black.opacity(colorScheme == .dark ? 0.15 : 0.04), lineWidth: 0.5)
+                    .strokeBorder(TF.settingsBorder, lineWidth: 0.5)
             }
     }
 
@@ -90,10 +90,6 @@ struct LiquidGlassTabPicker<Item: Hashable, Label: View>: View {
 
     private func select(_ item: Item) {
         guard item != selection else { return }
-        // Keep the selection-pill animation local to this control. Wrapping the
-        // navigation mutation in `withAnimation` animates the whole settings page
-        // replacement; the `.animation(_:value: selection)` on the track already
-        // drives the matched-geometry pill on its own.
         onSelectionChange(item)
     }
 
@@ -114,7 +110,7 @@ struct LiquidGlassTabPicker<Item: Hashable, Label: View>: View {
     }
 }
 
-// MARK: - Selected Pill (Liquid Glass Material)
+// MARK: - Selected Pill (Crisp Single-Layer Surface)
 
 private struct LiquidGlassSelectedPill: View {
     let colorScheme: ColorScheme
@@ -122,61 +118,17 @@ private struct LiquidGlassSelectedPill: View {
 
     var body: some View {
         Capsule()
-            .fill(pillFill)
+            .fill(TF.settingsCard)
             .overlay {
-                // Specular light-catching rim (Fresnel reflection)
                 Capsule()
-                    .strokeBorder(specularBorderGradient, lineWidth: 0.5)
+                    .strokeBorder(TF.settingsBorder, lineWidth: 0.5)
             }
-            // Dual-layer depth: ambient dispersion shadow + micro contact shadow
             .shadow(
-                color: colorScheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.06),
-                radius: 3,
+                color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.06),
+                radius: 2,
                 x: 0,
-                y: 1.5
+                y: 1
             )
-            .shadow(
-                color: colorScheme == .dark ? Color.black.opacity(0.20) : Color.black.opacity(0.03),
-                radius: 1,
-                x: 0,
-                y: 0.5
-            )
-    }
-
-    private var pillFill: some ShapeStyle {
-        if reduceTransparency {
-            return AnyShapeStyle(colorScheme == .dark ? Color(white: 0.22) : Color.white)
-        }
-        if colorScheme == .dark {
-            return AnyShapeStyle(Color.white.opacity(0.16))
-        } else {
-            return AnyShapeStyle(Color.white.opacity(0.96))
-        }
-    }
-
-    private var specularBorderGradient: LinearGradient {
-        if colorScheme == .dark {
-            return LinearGradient(
-                stops: [
-                    .init(color: Color.white.opacity(0.28), location: 0.0),
-                    .init(color: Color.white.opacity(0.10), location: 0.5),
-                    .init(color: Color.clear, location: 1.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        } else {
-            return LinearGradient(
-                stops: [
-                    .init(color: Color.white.opacity(0.90), location: 0.0),
-                    .init(color: Color.white.opacity(0.40), location: 0.35),
-                    .init(color: Color.black.opacity(0.03), location: 0.80),
-                    .init(color: Color.black.opacity(0.07), location: 1.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
     }
 }
 

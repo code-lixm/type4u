@@ -336,8 +336,8 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         let subtitle = L("开发版不会添加到登录项", "Disabled for developer builds")
         #else
         let subtitle = isSupported ? nil : L(
-            "仅在 Type4Me 以 App 形式运行时可用",
-            "Available only when Type4Me runs as an app"
+            "仅在 Type4U 以 App 形式运行时可用",
+            "Available only when Type4U runs as an app"
         )
         #endif
         return settingsToggleRow(

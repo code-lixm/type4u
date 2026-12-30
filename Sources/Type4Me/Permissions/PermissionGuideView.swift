@@ -62,8 +62,8 @@ struct PermissionGuideView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("让语音顺畅变成文字", "Make voice input work"))
                 .font(.system(size: 28, weight: .bold))
-            Text(L("开启麦克风与辅助功能，让 Type4Me 听到你的声音，并把文字输入到当前应用。",
-                   "Allow microphone and Accessibility access so Type4Me can hear you and type into your current app."))
+            Text(L("开启麦克风与辅助功能，让 Type4U 听到你的声音，并把文字输入到当前应用。",
+                   "Allow microphone and Accessibility access so Type4U can hear you and type into your current app."))
                 .font(.system(size: 13))
                 .foregroundStyle(TF.settingsTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -101,7 +101,7 @@ struct PermissionGuideView: View {
     private var accessibilityHint: String? {
         if model.accessibilityGranted {
             return model.needsRestart
-                ? L("权限已开启，请重启 Type4Me 使快捷键生效。", "Access is enabled. Relaunch Type4Me to activate shortcuts.")
+                ? L("权限已开启，请重启 Type4U 使快捷键生效。", "Access is enabled. Relaunch Type4U to activate shortcuts.")
                 : nil
         }
         return model.hasStaleAccessibilityGrant
@@ -167,10 +167,10 @@ struct PermissionGuideView: View {
             }
             Spacer()
             if model.needsRestart {
-                Button(L("重启 Type4Me", "Relaunch Type4Me"), action: handleRelaunch)
+                Button(L("重启 Type4U", "Relaunch Type4U"), action: handleRelaunch)
                     .buttonStyle(.tf(.primary, size: .large))
             } else {
-                Button(embedded ? L("进入应用", "Open Type4Me") : L("完成", "Done"), action: handlePrimaryAction)
+                Button(embedded ? L("进入应用", "Open Type4U") : L("完成", "Done"), action: handlePrimaryAction)
                     .buttonStyle(.tf(.primary, size: .large))
                     .disabled(!model.requiredPermissionsGranted)
             }

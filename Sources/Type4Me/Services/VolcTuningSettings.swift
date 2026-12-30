@@ -77,6 +77,7 @@ struct VolcTuningSettings: Codable, Sendable, Equatable {
         settings.vadSegmentDurationMs = 6000
         settings.contextHistoryLength = 50
         settings.shortRecordingFirstTextWaitMs = 3000
+        settings.audioChunkMs = 100
         return settings
     }()
 

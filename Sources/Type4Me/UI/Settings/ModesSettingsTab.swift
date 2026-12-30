@@ -560,7 +560,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
             settingsGroupCard(L("翻译参数", "Translation Parameters"), icon: "slider.horizontal.3") {
                 settingsOptionRow(
                     L("目标语言", "Target language"),
-                    subtitle: L("Type4Me 会自动识别口述语言并翻译为所选语言", "Auto-detects spoken language and translates to selected language"),
+                    subtitle: L("Type4U 会自动识别口述语言并翻译为所选语言", "Auto-detects spoken language and translates to selected language"),
                     controlWidth: SettingsControlWidth.input
                 ) {
                     settingsDropdown(
@@ -637,8 +637,8 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
             settingsGroupCard(L("使用方式", "How it works"), icon: "sparkle.magnifyingglass") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L(
-                        "选中文本后按下热键开始录音，说出你的问题或指令，再按热键停止。Type4Me 会结合选中文本流式生成 Markdown 回答，不粘贴、不修改剪贴板。",
-                        "Select text, press the hotkey to record your question or instruction, then press it again to stop. Type4Me streams a Markdown answer using the selected text without pasting or changing the clipboard."
+                        "选中文本后按下热键开始录音，说出你的问题或指令，再按热键停止。Type4U 会结合选中文本流式生成 Markdown 回答，不粘贴、不修改剪贴板。",
+                        "Select text, press the hotkey to record your question or instruction, then press it again to stop. Type4U streams a Markdown answer using the selected text without pasting or changing the clipboard."
                     ))
                     .font(.system(size: 12))
                     .foregroundStyle(TF.settingsTextSecondary)

@@ -266,7 +266,7 @@ final class TextInjectionEngine: @unchecked Sendable {
             return TrackedInjectionResult(outcome: .discarded, observationContext: nil)
         }
         let postWriteChangeCount = pasteboard.changeCount
-        usleep(50_000)
+        usleep(20_000)
 
         guard pasteboard.changeCount == postWriteChangeCount else {
             pendingClipboardRestore = nil
@@ -286,7 +286,7 @@ final class TextInjectionEngine: @unchecked Sendable {
         let cmdVElapsed = ContinuousClock.now - cmdVStart
 
         let postAXStart = ContinuousClock.now
-        usleep(100_000)
+        usleep(60_000)
 
         let after = trackingMetadata != nil
             ? captureFocusedElementSnapshot(isPrePaste: false, authorize: authorizeCapture)

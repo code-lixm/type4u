@@ -1261,7 +1261,7 @@ struct HistoryTab: View {
             if let userEditedText = record.userEditedText {
                 VStack(alignment: .leading, spacing: 6) {
                     historyTextDetail(
-                        title: L("Type4Me 输出", "Type4Me output"),
+                        title: L("Type4U 输出", "Type4U output"),
                         text: record.finalText
                     )
                     historyTextDetail(
@@ -1333,7 +1333,7 @@ struct HistoryTab: View {
 
         let providerName: String? = {
             guard let rawProvider, !rawProvider.isEmpty else { return nil }
-            if rawProvider == "cloud" { return L("Type4Me 云端", "Type4Me Cloud") }
+            if rawProvider == "cloud" { return L("Type4U 云端", "Type4U Cloud") }
             return LLMProvider(rawValue: rawProvider)?.displayName ?? rawProvider
         }()
 

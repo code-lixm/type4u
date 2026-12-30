@@ -69,7 +69,7 @@ enum ASRProvider: String, CaseIterable, Codable, Sendable {
         case .baidu:    return L("百度智能云 (弃用)", "Baidu AI Cloud (Deprecated)")
         case .iflytek:  return L("讯飞", "iFLYTEK")
         #if HAS_CLOUD_SUBSCRIPTION
-        case .cloud:    return L("Type4Me Cloud", "Type4Me Cloud")
+        case .cloud:    return L("Type4U Cloud", "Type4U Cloud")
         #endif
         case .magpie:   return "Magpie"
         case .custom:   return L("自定义", "Custom")

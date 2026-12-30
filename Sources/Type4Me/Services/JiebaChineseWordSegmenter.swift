@@ -149,7 +149,7 @@ actor JiebaChineseWordSegmenter: ChineseWordSegmenting {
         }
         handle = loaded
         Task { await UserEditObservationMetrics.shared.record(.jiebaLoaded) }
-        let builtInWords = ["Type4Me", "智能感知"]
+        let builtInWords = ["Type4U", "Type4Me", "智能感知"]
         for word in builtInWords + HotwordStorage.load() {
             let normalized = word.precomposedStringWithCanonicalMapping
                 .trimmingCharacters(in: .whitespacesAndNewlines)

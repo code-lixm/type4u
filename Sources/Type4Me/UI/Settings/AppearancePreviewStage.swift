@@ -59,8 +59,8 @@ struct AppearancePreviewStage: View {
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
 
     static let formattingSamples = [
-        "我刚刚在MacBook上测试Type4Me 2.1，“这个效果很好”。",
-        "I've tested Type4Me on macOS, “it's fast and accurate”."
+        "我刚刚在MacBook上测试Type4U 2.1，“这个效果很好”。",
+        "I've tested Type4U on macOS, “it's fast and accurate”."
     ]
 
     static var formattingSample: String {
@@ -69,8 +69,8 @@ struct AppearancePreviewStage: View {
 
     private var floatingBarSampleText: String {
         L(
-            "我正在使用Type4Me测试一段足够长的实时识别文本，方便直接预览悬停窗口和录音动效。",
-            "I am testing a sufficiently long live transcript in Type4Me to preview the hover window and recording effects directly."
+            "我正在使用Type4U测试一段足够长的实时识别文本，方便直接预览悬停窗口和录音动效。",
+            "I am testing a sufficiently long live transcript in Type4U to preview the hover window and recording effects directly."
         )
     }
 

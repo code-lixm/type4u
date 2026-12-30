@@ -13,7 +13,7 @@ struct AboutTab: View {
             if showsHeader {
                 SettingsSectionHeader(
                     label: L("关于", "ABOUT"),
-                    title: L("关于 Type4Me", "About Type4Me"),
+                    title: L("关于 Type4U", "About Type4U"),
                     description: L("语音，流畅输入。基于火山引擎大模型语音识别的 macOS 原生输入工具。", "Voice to text, seamlessly. A native macOS input tool powered by large-model ASR.")
                 )
             }
@@ -39,7 +39,7 @@ struct AboutTab: View {
             // Links
             HStack(spacing: 12) {
                 linkButton("GitHub", icon: "chevron.left.forwardslash.chevron.right") {
-                    if let url = URL(string: "https://github.com/joewongjc/type4me") {
+                    if let url = URL(string: "https://github.com/code-lixm/type4u") {
                         NSWorkspace.shared.open(url)
                     }
                 }
@@ -51,7 +51,7 @@ struct AboutTab: View {
             Spacer()
 
             // Footer
-            Text(L("用爱和 Claude Code 打造", "Made with ♥ and Claude Code"))
+            Text(L("Type4U · 属于你的语音输入工具", "Type4U · Your Personal Voice Input"))
                 .font(.system(size: 10))
                 .foregroundStyle(TF.settingsTextTertiary)
         }
@@ -198,7 +198,7 @@ struct AboutTab: View {
                 }
                 .buttonStyle(.tf(.primary))
 
-                Text(L("Type4Me 将关闭并自动重启", "Type4Me will close and restart automatically"))
+                Text(L("Type4U 将关闭并自动重启", "Type4U will close and restart automatically"))
                     .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
             }
@@ -208,7 +208,7 @@ struct AboutTab: View {
                 ProgressView().controlSize(.small)
                 Text(appUpdater.isWaitingForIdle
                     ? L("新版本已就绪，录音和回答结束后自动重启",
-                        "Update ready. Type4Me will restart after the current recording or answer.")
+                        "Update ready. Type4U will restart after the current recording or answer.")
                     : L("安装中，请勿关闭应用...", "Installing, do not close the app..."))
                     .font(.system(size: 12))
                     .foregroundStyle(TF.settingsTextSecondary)

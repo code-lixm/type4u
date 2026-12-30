@@ -16,7 +16,7 @@ struct Type4MeApp: App {
             MenuBarIcon.label(isRecording: appDelegate.appState.barPhase == .recording)
         }
 
-        Window(L("Type4Me 设置", "Type4Me Settings"), id: "settings") {
+        Window(L("Type4U 设置", "Type4U Settings"), id: "settings") {
             SettingsView()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
@@ -29,7 +29,7 @@ struct Type4MeApp: App {
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
 
-        Window(L("Type4Me 设置向导", "Type4Me Setup"), id: "setup") {
+        Window(L("Type4U 设置向导", "Type4U Setup"), id: "setup") {
             SetupWizardView()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
@@ -40,7 +40,7 @@ struct Type4MeApp: App {
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
 
-        Window(L("Type4Me 授权引导", "Type4Me Permissions"), id: "permission-guide") {
+        Window(L("Type4U 授权引导", "Type4U Permissions"), id: "permission-guide") {
             PermissionGuideView(model: appDelegate.permissionGuideModel)
                 .frame(minWidth: 600, idealWidth: 600, minHeight: 560, idealHeight: 600)
         }
@@ -196,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotwordMemorySettings.registerDefaults()
         VoiceprintSettings.registerDefaults()
         HotwordMemoryCoordinator.shared.start()
+        LocalVoiceprintEmbedder.shared.warmUpIfEnabled()
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -1370,7 +1371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             case .finish(let processingMode, let allowsSwitch):
                 NSLog(
-                    "[Type4Me] >>> HOTKEY: Cross-mode finish (start=%@, end=%@, process=%@)",
+                    "[Type4U] >>> HOTKEY: Cross-mode finish (start=%@, end=%@, process=%@)",
                     startingMode.name,
                     newMode.name,
                     processingMode.name
@@ -1686,8 +1687,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = L("辅助功能权限已开启，但快捷键未生效", "Accessibility is enabled, but the hotkey is not working")
         alert.informativeText = L(
-            "macOS 有时需要重启应用才能激活全局快捷键。点击「重启」自动重启 Type4Me。",
-            "macOS sometimes requires an app restart before global hotkeys take effect. Click Restart to relaunch Type4Me."
+            "macOS 有时需要重启应用才能激活全局快捷键。点击「重启」自动重启 Type4U。",
+            "macOS sometimes requires an app restart before global hotkeys take effect. Click Restart to relaunch Type4U."
         )
         alert.addButton(withTitle: L("重启", "Restart"))
         alert.addButton(withTitle: L("稍后", "Later"))
@@ -1782,8 +1783,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "Menu Bar Icon Hidden"
         )
         alert.informativeText = L(
-            "macOS 的菜单栏设置可能隐藏了 Type4Me 图标。\n\n请前往 系统设置 > 菜单栏，在「允许在菜单栏中显示」列表中开启 Type4Me。",
-            "macOS may have hidden the Type4Me icon.\n\nGo to System Settings > Menu Bar and enable Type4Me in the 'Allow in Menu Bar' list."
+            "macOS 的菜单栏设置可能隐藏了 Type4U 图标。\n\n请前往 系统设置 > 菜单栏，在「允许在菜单栏中显示」列表中开启 Type4U。",
+            "macOS may have hidden the Type4U icon.\n\nGo to System Settings > Menu Bar and enable Type4U in the 'Allow in Menu Bar' list."
         )
         alert.alertStyle = .warning
         alert.addButton(withTitle: L("打开系统设置", "Open System Settings"))

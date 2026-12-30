@@ -180,7 +180,7 @@ final class AppearancePreviewTests: XCTestCase {
         let formattedZh = TextOutputFormatter.format(zhSample, options: options)
 
         // Should contain spacing between CJK and Latin / Numbers
-        XCTAssertTrue(formattedZh.contains("MacBook 上测试 Type4Me 2.1"))
+        XCTAssertTrue(formattedZh.contains("MacBook 上测试 Type4U 2.1"))
         // Quotes remain curly
         XCTAssertTrue(formattedZh.contains("“这个效果很好”。"))
     }
@@ -234,7 +234,7 @@ final class AppearancePreviewTests: XCTestCase {
         let formattedZh = TextOutputFormatter.format(zhSample, options: options)
 
         // Spacing removed
-        XCTAssertTrue(formattedZh.contains("在MacBook上测试Type4Me 2.1"))
+        XCTAssertTrue(formattedZh.contains("在MacBook上测试Type4U 2.1"))
     }
 
     func testAppearanceFormattingSample_combinedOptions() {
@@ -247,7 +247,7 @@ final class AppearancePreviewTests: XCTestCase {
             .map { TextOutputFormatter.format($0, options: options) }
             .joined(separator: "\n")
 
-        XCTAssertTrue(formatted.contains("在 MacBook 上测试 Type4Me 2.1"))
+        XCTAssertTrue(formatted.contains("在 MacBook 上测试 Type4U 2.1"))
         XCTAssertTrue(formatted.contains("「这个效果很好」"))
         XCTAssertTrue(formatted.contains("fast and accurate」"))
         XCTAssertFalse(formatted.contains("。"))

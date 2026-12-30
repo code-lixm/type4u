@@ -58,7 +58,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                     case .unreadable, .incomplete:
                         Text(L(
                             "Magpie 接入文件无法读取，已按直连模式处理。",
-                            "Can't read the Magpie connection file, so Type4Me is connecting directly."
+                            "Can't read the Magpie connection file, so Type4U is connecting directly."
                         ))
                         .font(.system(size: 11))
                         .foregroundStyle(TF.settingsText)
@@ -120,8 +120,8 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
     private var notInstalledView: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L(
-                "Magpie 是一个本机模型网关，可以让 Type4Me 使用你在 Magpie 中登录的订阅或 API Key，并和其他 Agent 一起切换模型、统计用量。",
-                "Magpie is a local model gateway. Type4Me can use the subscriptions and API keys you set up in Magpie, and switch models and track usage alongside your other agents."
+                "Magpie 是一个本机模型网关，可以让 Type4U 使用你在 Magpie 中登录的订阅或 API Key，并和其他 Agent 一起切换模型、统计用量。",
+                "Magpie is a local model gateway. Type4U can use the subscriptions and API keys you set up in Magpie, and switch models and track usage alongside your other agents."
             ))
             .font(.system(size: 12))
             .foregroundStyle(TF.settingsTextSecondary)
@@ -356,7 +356,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
             content: {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L("① 安装 Type4Me 插件", "① Install the Type4Me plugin"))
+                        Text(L("① 安装 Type4U 插件", "① Install the Type4U plugin"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(TF.settingsText)
 
@@ -388,7 +388,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(L("② 在 Magpie 的 Agent 页为 Type4Me 选择模型", "② Pick a model for Type4Me on Magpie's Agents page"))
+                            Text(L("② 在 Magpie 的 Agent 页为 Type4U 选择模型", "② Pick a model for Type4U on Magpie's Agents page"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(TF.settingsText)
 
@@ -410,7 +410,7 @@ struct MagpieProviderSection: View, SettingsCardHelpers {
                 .padding(.bottom, TF.spacingXS)
             },
             label: {
-                Text(L("想在 Magpie 菜单栏切换 Type4Me 的模型？", "Want to switch Type4Me's model from Magpie's menu bar?"))
+                Text(L("想在 Magpie 菜单栏切换 Type4U 的模型？", "Want to switch Type4U's model from Magpie's menu bar?"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(TF.settingsAccentBlue)
             }

@@ -107,7 +107,22 @@ struct UntrackedReviseTarget: Sendable {
     let bundleIdentifier: String
     let injectedText: String
     let sourceRecordID: String
+    let createdAt: Date
     let expiresAt: Date
+
+    init(
+        bundleIdentifier: String,
+        injectedText: String,
+        sourceRecordID: String,
+        createdAt: Date = Date(),
+        expiresAt: Date
+    ) {
+        self.bundleIdentifier = bundleIdentifier
+        self.injectedText = injectedText
+        self.sourceRecordID = sourceRecordID
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+    }
 }
 
 actor ReviseCoordinator {
@@ -579,20 +594,34 @@ actor ReviseCoordinator {
             bundleIdentifier: target.tracking.bundleIdentifier,
             injectedText: target.tracking.injectedText,
             sourceRecordID: target.sourceRecordID,
+            createdAt: target.createdAt,
             expiresAt: target.expiresAt
         )
     }
 
     /// The text the next correction would rewrite, or nil when the target is
-    /// gone or expired. Used to decide whether a spoken utterance is an
-    /// instruction for that text rather than fresh dictation.
-    func lastInjectedText(forBundleIdentifier bundleIdentifier: String? = nil) -> String? {
-        if let target, target.expiresAt > Date() {
+    /// gone, belongs to another app, or exceeds `maxAgeSeconds`.
+    func lastInjectedText(
+        forBundleIdentifier bundleIdentifier: String? = nil,
+        maxAgeSeconds: TimeInterval? = nil,
+        now: Date = Date()
+    ) -> String? {
+        if let target, target.expiresAt > now {
+            if let bundleIdentifier,
+               target.tracking.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) != .orderedSame {
+                return nil
+            }
+            if let maxAgeSeconds, now.timeIntervalSince(target.createdAt) > maxAgeSeconds {
+                return nil
+            }
             return target.tracking.injectedText
         }
-        if let untracked = untrackedTarget, untracked.expiresAt > Date() {
+        if let untracked = untrackedTarget, untracked.expiresAt > now {
             if let bundleIdentifier,
                untracked.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) != .orderedSame {
+                return nil
+            }
+            if let maxAgeSeconds, now.timeIntervalSince(untracked.createdAt) > maxAgeSeconds {
                 return nil
             }
             return untracked.injectedText

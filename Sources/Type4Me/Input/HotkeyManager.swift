@@ -1969,7 +1969,7 @@ final class HotkeyManager: NSObject {
             // Must set non-empty NowPlaying info with playbackState=.playing —
             // mediaremoted on macOS 15 ignores apps with empty nowPlayingInfo.
             let nowPlayingInfo: [String: Any] = [
-                MPMediaItemPropertyTitle: "Type4Me Voice Input",
+                MPMediaItemPropertyTitle: "Type4U Voice Input",
                 MPNowPlayingInfoPropertyPlaybackRate: 1.0,
                 MPNowPlayingInfoPropertyElapsedPlaybackTime: 0.0,
             ]

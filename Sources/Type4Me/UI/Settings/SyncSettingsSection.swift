@@ -50,8 +50,8 @@ struct SyncSettingsSection: View, SettingsCardHelpers {
         settingsOptionRow(
             L("iCloud 同步", "iCloud Sync"),
             subtitle: L(
-                "让多台 Mac 的历史记录和设置保持一致。数据存在你自己的 iCloud 里，不经过 Type4Me 服务器。",
-                "Keeps history and settings the same on all your Macs. Data is stored in your own iCloud, never on a Type4Me server."
+                "让多台 Mac 的历史记录和设置保持一致。数据存在你自己的 iCloud 里，不经过 Type4U 服务器。",
+                "Keeps history and settings the same on all your Macs. Data is stored in your own iCloud, never on a Type4U server."
             )
         ) {
             Button(L("开启", "Set Up")) { showsSetup = true }
@@ -197,8 +197,8 @@ enum SyncStatusText {
             L("找不到 iCloud 云盘。请在系统设置里登录 Apple 账户并打开 iCloud 云盘。",
               "iCloud Drive was not found. Sign in to your Apple Account in System Settings and turn on iCloud Drive.")
         case .accessDenied:
-            L("没有权限访问 iCloud 云盘。请在“系统设置 › 隐私与安全性 › 文件与文件夹”里允许 Type4Me。",
-              "Type4Me cannot access iCloud Drive. Allow it in System Settings › Privacy & Security › Files & Folders.")
+            L("没有权限访问 iCloud 云盘。请在“系统设置 › 隐私与安全性 › 文件与文件夹”里允许 Type4U。",
+              "Type4U cannot access iCloud Drive. Allow it in System Settings › Privacy & Security › Files & Folders.")
         case .vaultMissing:
             L("iCloud 里的同步数据不见了。可以断开后重新设置。",
               "The synced data is no longer in iCloud. Disconnect, then set up sync again.")
@@ -210,8 +210,8 @@ enum SyncStatusText {
         case .vaultDownloading:
             L("iCloud 还在下载同步数据，请稍后再试。", "iCloud is still downloading the synced data. Try again shortly.")
         case .unsupportedVersion:
-            L("同步数据来自更新版本的 Type4Me，请先更新这台 Mac 上的应用。",
-              "The synced data comes from a newer Type4Me. Update the app on this Mac first.")
+            L("同步数据来自更新版本的 Type4U，请先更新这台 Mac 上的应用。",
+              "The synced data comes from a newer Type4U. Update the app on this Mac first.")
         case .keychainUnavailable:
             L("无法把密钥存进 iCloud 钥匙串，请稍后再试。",
               "The key could not be saved to iCloud Keychain. Try again later.")

@@ -64,17 +64,26 @@ enum VoiceprintMath {
     }
 
     /// Calibrates the accept threshold from how similar the enrollment chunks
-    /// are to each other: the tightest pair's similarity minus a margin.
+    /// are to each other: uses the median pairwise similarity minus a margin
+    /// (instead of the single worst outlier pair) with a safe floor of 0.42 so
+    /// one noisy segment cannot drop the gate too loose.
     static func calibratedThreshold(for embeddings: [[Float]]) -> Float {
         guard embeddings.count >= 2 else { return 0.45 }
-        var minimum = Float.greatestFiniteMagnitude
+        var pairs: [Float] = []
+        pairs.reserveCapacity(embeddings.count * (embeddings.count - 1) / 2)
         for i in 0..<embeddings.count {
             for j in (i + 1)..<embeddings.count {
-                minimum = min(minimum, cosine(embeddings[i], embeddings[j]))
+                pairs.append(cosine(embeddings[i], embeddings[j]))
             }
         }
-        guard minimum.isFinite else { return 0.45 }
-        return max(0.30, min(0.55, minimum - 0.20))
+        guard !pairs.isEmpty else { return 0.45 }
+        pairs.sort()
+        let mid = pairs.count / 2
+        let median: Float = pairs.count.isMultiple(of: 2)
+            ? (pairs[mid - 1] + pairs[mid]) * 0.5
+            : pairs[mid]
+        guard median.isFinite else { return 0.45 }
+        return max(0.42, min(0.62, median - 0.18))
     }
 
     /// Similarity against the centroid of the enrolled samples.

@@ -192,7 +192,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
     @State private var deletingAppBundleId: String? = nil
 
     // Built-in example snippet
-    private static let builtinExampleReplacement = "Type4Me"
+    private static let builtinExampleReplacement = "Type4U"
     private static let builtinExampleTriggers = ["typeform me", "typefrom me", "type for me", "typeform"]
 
     // Highlight & scroll

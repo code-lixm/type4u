@@ -74,6 +74,7 @@ final class SyncController {
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private var isFolderPrepared = false
+    @ObservationIgnored private var hasLoggedVaultMissing = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     struct Environment {
@@ -346,6 +347,7 @@ final class SyncController {
             } else {
                 status = .idle
             }
+            hasLoggedVaultMissing = false
             if report.applied + report.exported > 0 {
                 DebugFileLogger.log("sync: applied \(report.applied), sent \(report.exported)")
             }
@@ -355,7 +357,15 @@ final class SyncController {
             // iCloud may have been signed out of, or turned on since.
             if error as? SyncError == .folderUnavailable { isFolderPrepared = false }
             status = .failed(Self.syncError(error))
-            DebugFileLogger.log("sync failed: \(error)")
+            if error as? SyncError == .vaultMissing {
+                if !hasLoggedVaultMissing {
+                    hasLoggedVaultMissing = true
+                    DebugFileLogger.log("sync failed: vaultMissing (further repeats suppressed until vault is restored)")
+                }
+            } else {
+                hasLoggedVaultMissing = false
+                DebugFileLogger.log("sync failed: \(error)")
+            }
         }
     }
 

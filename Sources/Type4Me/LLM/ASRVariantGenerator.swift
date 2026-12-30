@@ -44,7 +44,7 @@ enum GenerationError: LocalizedError {
             return L("无法解析 LLM 返回结果", "Failed to parse LLM response")
         #if HAS_CLOUD_SUBSCRIPTION
         case .paidOnly:
-            return L("此功能需要 Type4Me Cloud 付费订阅", "This feature requires a paid Type4Me Cloud subscription")
+            return L("此功能需要 Type4U Cloud 付费订阅", "This feature requires a paid Type4U Cloud subscription")
         #endif
         }
     }

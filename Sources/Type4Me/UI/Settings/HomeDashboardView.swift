@@ -12,6 +12,12 @@ struct HomeDashboardView: View {
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
     @AppStorage("tf_homeModesExpanded") private var modesExpanded = false
     @AppStorage("tf_homeGrowthRange") private var growthRange = HomeGrowthRange.all
+    @AppStorage(VoiceprintSettings.enabledKey) private var voiceprintEnabled = false
+    @State private var reviseEnabled = ReviseSettingsStore.shared.load().enabled
+    @State private var voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
+    @State private var activeMicName = AudioInputDevicePreferenceStore.resolvedDevice(
+        devices: AudioInputDeviceDiscovery.availableInputDevices()
+    )?.name ?? L("系统默认", "System Default")
 
     @State private var statistics: HistoryStore.Statistics?
     @State private var history = HomeActivityHistory.empty
@@ -46,7 +52,9 @@ struct HomeDashboardView: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
+                    quickControlsStrip
+
                     modesCard
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                             if !modesExpanded { collapsedModesHeight = height }
@@ -59,7 +67,7 @@ struct HomeDashboardView: View {
                             .frame(width: 300)
                             .frame(maxHeight: .infinity)
                     }
-                    .frame(height: max(proxy.size.height - collapsedModesHeight - 16, lowerMinHeight))
+                    .frame(height: max(proxy.size.height - collapsedModesHeight - 72, lowerMinHeight))
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -107,6 +115,108 @@ struct HomeDashboardView: View {
             syncModes()
             refreshDashboard()
         }
+        .onReceive(NotificationCenter.default.publisher(for: VoiceprintStore.didChangeNotification)) { _ in
+            voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .reviseSettingsDidChange)) { _ in
+            reviseEnabled = ReviseSettingsStore.shared.load().enabled
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .audioInputDevicesDidChange)) { _ in
+            refreshQuickStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .audioInputDevicePreferenceDidChange)) { _ in
+            refreshQuickStatus()
+        }
+    }
+
+    private func refreshQuickStatus() {
+        reviseEnabled = ReviseSettingsStore.shared.load().enabled
+        voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
+        activeMicName = AudioInputDevicePreferenceStore.resolvedDevice(
+            devices: AudioInputDeviceDiscovery.availableInputDevices()
+        )?.name ?? L("系统默认", "System Default")
+    }
+
+    /// Single-row quick status & high-frequency toggles on Home so users can
+    /// inspect their mic and toggle Voiceprint / Revise in one click.
+    private var quickControlsStrip: some View {
+        HStack(spacing: 14) {
+            Button {
+                navigationModel.selectedTab = .preferences
+            } label: {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(TF.settingsAccentGreen)
+                        .frame(width: 7, height: 7)
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(TF.settingsAccentBlue)
+                    Text(activeMicName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TF.settingsText)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule().fill(TF.settingsControl)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("调整麦克风设置", "Adjust microphone settings"))
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 7) {
+                Image(systemName: "waveform.badge.magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(voiceprintEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                Text(voiceprintCount > 0
+                     ? L("声纹过滤", "Voiceprint")
+                     : L("声纹（未录）", "Voiceprint (Empty)"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(TF.settingsTextSecondary)
+                Toggle("", isOn: $voiceprintEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+            }
+
+            Rectangle()
+                .fill(TF.settingsBorder)
+                .frame(width: 1, height: 16)
+
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(reviseEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                Text(L("说完即改口", "Voice Revise"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(TF.settingsTextSecondary)
+                Toggle("", isOn: Binding(
+                    get: { reviseEnabled },
+                    set: { newValue in
+                        reviseEnabled = newValue
+                        var settings = ReviseSettingsStore.shared.load()
+                        settings.enabled = newValue
+                        _ = try? ReviseSettingsStore.shared.save(settings)
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
+                .fill(TF.settingsCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous)
+                .strokeBorder(TF.settingsBorder, lineWidth: 0.75)
+        )
     }
 
     private var feed: some View {

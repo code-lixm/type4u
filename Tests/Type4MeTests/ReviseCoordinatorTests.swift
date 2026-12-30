@@ -327,6 +327,44 @@ final class ReviseCoordinatorTests: XCTestCase {
         let disabledFallback = await coordinator.fallbackUntrackedTarget(forBundleIdentifier: "com.superlogical.rex")
         XCTAssertNil(disabledFallback)
     }
+
+    func testLastInjectedTextEnforcesBundleAndMaxAge() async throws {
+        let initial = "帮我把代码合并到 main 分支"
+        let fakeAX = FakeReviseAccessibilityClient(element: dummyElement, initialValue: initial)
+        let settingsFile = tempDirectory.appendingPathComponent("revise-settings.json")
+        let settingsStore = ReviseSettingsStore(fileURL: settingsFile, userDefaultsSuiteName: UUID().uuidString)
+        let coordinator = ReviseCoordinator(accessibilityClient: fakeAX, settingsStore: settingsStore)
+
+        let now = Date()
+        let registered = await coordinator.registerUntrackedTarget(
+            bundleIdentifier: "com.superlogical.rex",
+            injectedText: initial,
+            sourceRecordID: "rec_age"
+        )
+        XCTAssertTrue(registered)
+
+        // Same app within 60 s window succeeds; another app or expired maxAge returns nil.
+        let sameAppFresh = await coordinator.lastInjectedText(
+            forBundleIdentifier: "com.superlogical.rex",
+            maxAgeSeconds: 60,
+            now: now.addingTimeInterval(30)
+        )
+        XCTAssertEqual(sameAppFresh, initial)
+
+        let otherApp = await coordinator.lastInjectedText(
+            forBundleIdentifier: "com.apple.Notes",
+            maxAgeSeconds: 60,
+            now: now.addingTimeInterval(10)
+        )
+        XCTAssertNil(otherApp)
+
+        let stale = await coordinator.lastInjectedText(
+            forBundleIdentifier: "com.superlogical.rex",
+            maxAgeSeconds: 60,
+            now: now.addingTimeInterval(90)
+        )
+        XCTAssertNil(stale)
+    }
 }
 
 private extension Result {

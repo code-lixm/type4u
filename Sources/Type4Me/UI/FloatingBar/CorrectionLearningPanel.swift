@@ -291,7 +291,7 @@ private struct CorrectionLearningCardView: View {
 
     private var statusTitle: String {
         switch state.status {
-        case .candidate: return L("Type4Me 发现了一次纠正", "Type4Me detected a correction")
+        case .candidate: return L("Type4U 发现了一次纠正", "Type4U detected a correction")
         case .learned: return L("已学习", "Learned")
         case .saveFailed: return L("保存失败，请重试", "Couldn’t save. Try again")
         }

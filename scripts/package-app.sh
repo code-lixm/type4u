@@ -21,6 +21,7 @@ case "$APP_FLAVOR" in
         ;;
 esac
 
+APP_DISPLAY_NAME="${APP_DISPLAY_NAME:-Type4U}"
 APP_PATH="${APP_PATH:-$PROJECT_DIR/dist/${APP_NAME}.app}"
 APP_EXECUTABLE="${APP_EXECUTABLE:-Type4Me}"
 APP_ICON_NAME="${APP_ICON_NAME:-AppIcon}"
@@ -32,17 +33,17 @@ ARCH="${ARCH:-universal}"      # arm64 or universal
 # Base (development region: en) usage descriptions written to Info.plist.
 # Used on English systems and as fallback for other non-localized languages.
 # Can be overridden via environment variables.
-MICROPHONE_USAGE_DESCRIPTION="${MICROPHONE_USAGE_DESCRIPTION:-Type4Me needs microphone access to capture your voice for transcription.}"
-SPEECH_RECOGNITION_USAGE_DESCRIPTION="${SPEECH_RECOGNITION_USAGE_DESCRIPTION:-Type4Me needs speech recognition access to transcribe your voice into text.}"
-FILE_PROVIDER_USAGE_DESCRIPTION="${FILE_PROVIDER_USAGE_DESCRIPTION:-Type4Me stores its sync data in iCloud Drive to keep your Macs up to date.}"
-APPLE_EVENTS_USAGE_DESCRIPTION="${APPLE_EVENTS_USAGE_DESCRIPTION:-Type4Me needs permission to control other applications to perform automation actions.}"
+MICROPHONE_USAGE_DESCRIPTION="${MICROPHONE_USAGE_DESCRIPTION:-Type4U needs microphone access to capture your voice for transcription.}"
+SPEECH_RECOGNITION_USAGE_DESCRIPTION="${SPEECH_RECOGNITION_USAGE_DESCRIPTION:-Type4U needs speech recognition access to transcribe your voice into text.}"
+FILE_PROVIDER_USAGE_DESCRIPTION="${FILE_PROVIDER_USAGE_DESCRIPTION:-Type4U stores its sync data in iCloud Drive to keep your Macs up to date.}"
+APPLE_EVENTS_USAGE_DESCRIPTION="${APPLE_EVENTS_USAGE_DESCRIPTION:-Type4U needs permission to control other applications to perform automation actions.}"
 
 # Simplified Chinese (zh-Hans) usage descriptions written to zh-Hans.lproj/InfoPlist.strings.
 # Used on Chinese systems. Can be overridden via environment variables.
-ZH_HANS_MICROPHONE_USAGE_DESCRIPTION="${ZH_HANS_MICROPHONE_USAGE_DESCRIPTION:-${MICROPHONE_USAGE_DESCRIPTION_ZH_HANS:-Type4Me 需要访问麦克风以录制语音并将其转换为文本。}}"
-ZH_HANS_SPEECH_RECOGNITION_USAGE_DESCRIPTION="${ZH_HANS_SPEECH_RECOGNITION_USAGE_DESCRIPTION:-${SPEECH_RECOGNITION_USAGE_DESCRIPTION_ZH_HANS:-Type4Me 需要语音识别权限以将你的语音转写为文字。}}"
-ZH_HANS_FILE_PROVIDER_USAGE_DESCRIPTION="${ZH_HANS_FILE_PROVIDER_USAGE_DESCRIPTION:-Type4Me 会把同步数据存进 iCloud 云盘，让你的多台 Mac 保持一致。}"
-ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION="${ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION:-${APPLE_EVENTS_USAGE_DESCRIPTION_ZH_HANS:-Type4Me 需要控制其他应用程序以执行系统自动化操作。}}"
+ZH_HANS_MICROPHONE_USAGE_DESCRIPTION="${ZH_HANS_MICROPHONE_USAGE_DESCRIPTION:-${MICROPHONE_USAGE_DESCRIPTION_ZH_HANS:-Type4U 需要访问麦克风以录制语音并将其转换为文本。}}"
+ZH_HANS_SPEECH_RECOGNITION_USAGE_DESCRIPTION="${ZH_HANS_SPEECH_RECOGNITION_USAGE_DESCRIPTION:-${SPEECH_RECOGNITION_USAGE_DESCRIPTION_ZH_HANS:-Type4U 需要语音识别权限以将你的语音转写为文字。}}"
+ZH_HANS_FILE_PROVIDER_USAGE_DESCRIPTION="${ZH_HANS_FILE_PROVIDER_USAGE_DESCRIPTION:-Type4U 会把同步数据存进 iCloud 云盘，让你的多台 Mac 保持一致。}"
+ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION="${ZH_HANS_APPLE_EVENTS_USAGE_DESCRIPTION:-Type4U 需要控制其他应用程序以执行系统自动化操作。}}"
 INFO_PLIST="$APP_PATH/Contents/Info.plist"
 
 ENTITLEMENTS="$PROJECT_DIR/scripts/entitlements.plist"
@@ -168,7 +169,7 @@ cat >"$INFO_PLIST" <<EOF
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>${APP_NAME}</string>
+    <string>${APP_DISPLAY_NAME}</string>
     <key>CFBundleExecutable</key>
     <string>${APP_EXECUTABLE}</string>
     <key>CFBundleIconFile</key>
@@ -178,7 +179,7 @@ cat >"$INFO_PLIST" <<EOF
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>${APP_NAME}</string>
+    <string>${APP_DISPLAY_NAME}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

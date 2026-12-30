@@ -81,11 +81,11 @@ final class VoiceprintEmbedderSmokeTests: XCTestCase {
 final class VoiceprintCalibrationTests: XCTestCase {
     func testCalibratedThresholdFromSelfSimilarity() {
         let same = VoiceprintMath.calibratedThreshold(for: [[1, 0], [0.99, 0.1], [0.98, 0.2]])
-        XCTAssertGreaterThan(same, 0.3)
-        XCTAssertLessThanOrEqual(same, 0.55)
-        // Two identical samples calibrate to the ceiling; unrelated ones clamp at the floor.
-        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [1, 0]]), 0.55)
-        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [0, 1]]), 0.30)
+        XCTAssertGreaterThanOrEqual(same, 0.42)
+        XCTAssertLessThanOrEqual(same, 0.62)
+        // Identical samples calibrate to the ceiling; unrelated ones clamp at the 0.42 floor.
+        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [1, 0]]), 0.62)
+        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [0, 1]]), 0.42)
         XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0]]), 0.45)
     }
 
@@ -144,5 +144,17 @@ final class VoiceprintCalibrationTests: XCTestCase {
         XCTAssertEqual(SoundFeedback.startSoundDuckDelayMs(style: .off), 0)
         XCTAssertEqual(SoundFeedback.startSoundDuckDelayMs(style: .pluck), 120)
         XCTAssertLessThan(SoundFeedback.startSoundDuckDelayMs(style: .pluck), 200)
+    }
+
+    func testTrivialShortAcknowledgementBypassSafety() {
+        XCTAssertTrue(RecognitionSession.isTrivialShortAcknowledgement("好的。"))
+        XCTAssertTrue(RecognitionSession.isTrivialShortAcknowledgement("收到！"))
+        XCTAssertTrue(RecognitionSession.isTrivialShortAcknowledgement("OK"))
+        XCTAssertTrue(RecognitionSession.isTrivialShortAcknowledgement("没问题。"))
+        // Corrections, questions, and substantive phrases must never skip LLM.
+        XCTAssertFalse(RecognitionSession.isTrivialShortAcknowledgement("不对"))
+        XCTAssertFalse(RecognitionSession.isTrivialShortAcknowledgement("撤销"))
+        XCTAssertFalse(RecognitionSession.isTrivialShortAcknowledgement("帮我改一下"))
+        XCTAssertFalse(RecognitionSession.isTrivialShortAcknowledgement("请把这段话发给对方"))
     }
 }

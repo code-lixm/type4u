@@ -24,8 +24,8 @@ struct DebugSettingsTab: View, SettingsCardHelpers {
             label: "DEVELOPER",
             title: L("调试与诊断", "Debug & Diagnostics"),
             description: L(
-                "查看当前构建、运行环境、系统权限与实时日志，快速定位 Type4Me 的问题。",
-                "Inspect the current build, runtime, permissions, and recent logs while diagnosing Type4Me."
+                "查看当前构建、运行环境、系统权限与实时日志，快速定位 Type4U 的问题。",
+                "Inspect the current build, runtime, permissions, and recent logs while diagnosing Type4U."
             )
         )
 

@@ -21,8 +21,8 @@ struct MobileAppPage: View, SettingsCardHelpers {
                 label: L("手机版", "MOBILE"),
                 title: L("手机版", "Mobile"),
                 description: L(
-                    "在 iPhone 上用 Type4Me 键盘语音输入。识别服务、模型、模式和词汇可以从这台 Mac 同步过去。",
-                    "Dictate with the Type4Me keyboard on iPhone. Speech services, models, modes and vocabulary can sync over from this Mac."
+                    "在 iPhone 上用 Type4U 键盘语音输入。识别服务、模型、模式和词汇可以从这台 Mac 同步过去。",
+                    "Dictate with the Type4U keyboard on iPhone. Speech services, models, modes and vocabulary can sync over from this Mac."
                 )
             )
 

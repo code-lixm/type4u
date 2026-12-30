@@ -30,7 +30,7 @@ struct SetupWizardView: View {
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage ?? NSImage())
                     .resizable().frame(width: 32, height: 32)
-                Text("Type4Me").font(.system(size: 18, weight: .bold))
+                Text("Type4U").font(.system(size: 18, weight: .bold))
             }
             Text(L("设置引导", "SETUP"))
                 .font(.system(size: 11, weight: .semibold))
@@ -81,7 +81,7 @@ struct SetupWizardView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L("说出想法，即刻成文", "Speak your mind.\nMake it text."))
                         .font(.system(size: 28, weight: .bold))
-                    Text(L("简单几步，让 Type4Me 为你完成语音输入。", "A few simple steps to start writing with your voice."))
+                    Text(L("简单几步，让 Type4U 为你完成语音输入。", "A few simple steps to start writing with your voice."))
                         .font(.system(size: 13))
                         .foregroundStyle(TF.settingsTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)

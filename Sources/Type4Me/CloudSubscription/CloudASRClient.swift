@@ -9,8 +9,8 @@ enum CloudASRError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedProvider: return L("Type4Me Cloud 识别配置无效", "CloudASRClient requires CloudASRConfig")
-        case .notAuthenticated: return L("请先登录 Type4Me Cloud", "Please log in to Type4Me Cloud")
+        case .unsupportedProvider: return L("Type4U Cloud 识别配置无效", "CloudASRClient requires CloudASRConfig")
+        case .notAuthenticated: return L("请先登录 Type4U Cloud", "Please log in to Type4U Cloud")
         case .invalidRegion: return L("无法确定服务区域", "Could not determine region")
         }
     }

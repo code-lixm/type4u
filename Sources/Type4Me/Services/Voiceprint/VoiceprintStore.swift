@@ -149,6 +149,40 @@ final class LocalVoiceprintEmbedder: VoiceprintEmbeddingProviding, @unchecked Se
         return preferred
     }
 
+    /// Pre-loads the local ONNX speaker model in the background at app launch
+    /// when voiceprint filtering is enabled, eliminating first-utterance cold load.
+    func warmUpIfEnabled() {
+        #if HAS_SHERPA_ONNX
+        guard !AppDataLocation.isRunningTests,
+              VoiceprintSettings.isEnabled(),
+              VoiceprintStore.shared.hasProfile else { return }
+        let path = Self.modelPath
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let needsLoad = self.cachedPath != path || self.cachedExtractor == nil
+            if needsLoad {
+                var config = sherpaOnnxSpeakerEmbeddingExtractorConfig(
+                    model: path,
+                    numThreads: 2,
+                    debug: 0,
+                    provider: "cpu"
+                )
+                let extractor = withUnsafePointer(to: &config) {
+                    SherpaOnnxSpeakerEmbeddingExtractorWrapper(config: $0)
+                }
+                self.cachedExtractor = extractor
+                self.cachedPath = path
+            }
+            self.lock.unlock()
+            if needsLoad {
+                DebugFileLogger.log("voiceprint: local ONNX model prewarmed")
+            }
+        }
+        #endif
+    }
+
     func embedding(for samples: [Float], sampleRate: Int) async throws -> [Float] {
         guard sampleRate == 16_000 else { throw VoiceprintEmbeddingError.emptyAudio }
         guard !samples.isEmpty else { throw VoiceprintEmbeddingError.emptyAudio }
@@ -169,7 +203,7 @@ final class LocalVoiceprintEmbedder: VoiceprintEmbeddingProviding, @unchecked Se
         if cachedPath != modelPath || cachedExtractor == nil {
             var config = sherpaOnnxSpeakerEmbeddingExtractorConfig(
                 model: modelPath,
-                numThreads: 1,
+                numThreads: 2,
                 debug: 0,
                 provider: "cpu"
             )

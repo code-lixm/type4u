@@ -537,9 +537,9 @@ enum LLMError: Error, LocalizedError {
         case .magpieUnavailable:
             return L("Magpie 未运行，请打开 Magpie", "Magpie isn't running. Open Magpie and try again.")
         case .magpieRejected:
-            return L("Magpie 拒绝了请求，请在 Magpie 中检查 Type4Me 的接入", "Magpie refused the request. Check Type4Me's connection in Magpie.")
+            return L("Magpie 拒绝了请求，请在 Magpie 中检查 Type4U 的接入", "Magpie refused the request. Check Type4U's connection in Magpie.")
         case .magpieModelMissing:
-            return L("请先在 Type4Me 中为 Magpie 选择模型", "Pick a Magpie model in Type4Me first")
+            return L("请先在 Type4U 中为 Magpie 选择模型", "Pick a Magpie model in Type4U first")
         case .emptyResponse(let raw):
             if let raw {
                 return L("LLM 未返回内容: \(raw)", "LLM returned no content: \(raw)")

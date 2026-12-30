@@ -494,7 +494,7 @@ struct MenuBarControlCenterView: View {
         Button(L("打开 Type4Me", "Open Type4Me")) { actions.openType4Me() }
         Button(L("设置…", "Settings…")) { actions.openSettings() }
             .keyboardShortcut(",", modifiers: .command)
-        Button(L("退出 Type4Me", "Quit Type4Me")) {
+        Button(L("退出 Type4U", "Quit Type4U")) {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q", modifiers: .command)

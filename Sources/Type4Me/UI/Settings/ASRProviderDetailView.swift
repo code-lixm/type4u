@@ -294,8 +294,8 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
             )
         case .metaMuse:
             return L(
-                "实时语音识别，支持中英混输和关键词增强。Muse 的说话人分离与自动端点能力首版不用于控制 Type4Me 录音。",
-                "Realtime transcription with code-switching and keyword biasing. Muse diarization and automatic endpointing do not control Type4Me recording in the first release."
+                "实时语音识别，支持中英混输和关键词增强。Muse 的说话人分离与自动端点能力首版不用于控制 Type4U 录音。",
+                "Realtime transcription with code-switching and keyword biasing. Muse diarization and automatic endpointing do not control Type4U recording in the first release."
             )
         case .azure:
             if draftRecognitionMode == .batch {

@@ -126,7 +126,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            TF.settingsWindowBackground
+            TF.settingsBg
                 .ignoresSafeArea()
 
             if isContentMounted {
@@ -204,32 +204,69 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Single-Layer Top Toolbar (Classic macOS Preferences)
+    // MARK: - Consolidated 5-Module Top Toolbar
 
-    private var toolbarTabs: [SettingsTab] {
-        var tabs: [SettingsTab] = [.general, .preferences, .vocabulary, .history, .modes]
-        #if HAS_CLOUD_SUBSCRIPTION
-        if edition != .member {
-            tabs.append(.models)
+    private enum PrimaryModule: String, CaseIterable, Identifiable {
+        case home
+        case dictation
+        case vocabulary
+        case history
+        case engines
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .home:       return L("首页", "Home")
+            case .dictation:  return L("听写", "Dictation")
+            case .vocabulary: return L("词库", "Vocabulary")
+            case .history:    return L("历史", "History")
+            case .engines:    return L("引擎", "Engines")
+            }
         }
-        #else
-        tabs.append(.models)
-        #endif
-        tabs.append(contentsOf: [.askAnything, .appearance, .mobile, .about])
-        #if HAS_CLOUD_SUBSCRIPTION
-        if edition == .member {
-            tabs.append(.account)
+
+        var icon: String {
+            switch self {
+            case .home:       return "house"
+            case .dictation:  return "mic"
+            case .vocabulary: return "book.closed"
+            case .history:    return "clock.arrow.circlepath"
+            case .engines:    return "cpu"
+            }
         }
-        #endif
-        #if TYPE4ME_DEV_BUILD
-        tabs.append(.debug)
-        #endif
-        return tabs
+
+        var defaultTab: SettingsTab {
+            switch self {
+            case .home:       return .general
+            case .dictation:  return .preferences
+            case .vocabulary: return .vocabulary
+            case .history:    return .history
+            case .engines:    return .modes
+            }
+        }
+
+        func contains(_ tab: SettingsTab) -> Bool {
+            switch self {
+            case .home:       return tab == .general
+            case .dictation:  return tab == .preferences || tab == .appearance
+            case .vocabulary: return tab == .vocabulary
+            case .history:    return tab == .history || tab == .askAnything
+            case .engines:    return tab == .modes || tab == .models
+            }
+        }
+    }
+
+    private var activeModule: PrimaryModule? {
+        PrimaryModule.allCases.first { $0.contains(selectedTab) }
+    }
+
+    private var isOverflowTabActive: Bool {
+        activeModule == nil
     }
 
     private var topToolbarChrome: some View {
         VStack(spacing: 0) {
-            // Native title strip: macOS traffic lights occupy the leading area.
+            // Compact native title strip: macOS traffic lights occupy the leading area.
             ZStack {
                 HStack(spacing: 6) {
                     Text("Type4U")
@@ -243,57 +280,118 @@ struct SettingsView: View {
                         .foregroundStyle(TF.settingsTextSecondary)
                 }
 
-                HStack {
+                HStack(spacing: 10) {
                     Spacer()
                     #if HAS_CLOUD_SUBSCRIPTION
                     EditionSwitchLink()
-                        .padding(.trailing, 8)
                     #endif
                     Text(AppBuildInfo.current.compactLabel)
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(TF.settingsTextTertiary)
+                    overflowMenuButton
                 }
                 .padding(.horizontal, 18)
             }
-            .frame(height: 36)
+            .frame(height: 34)
 
-            // Single-row flat icon toolbar — direct 1-click access, zero nested sub-tabs.
-            HStack(spacing: 4) {
-                ForEach(toolbarTabs) { tab in
-                    toolbarTabButton(tab)
+            // 5 centered core modules — zero overflow at 900pt in both ZH and EN.
+            HStack(spacing: 8) {
+                ForEach(PrimaryModule.allCases) { module in
+                    moduleToolbarButton(module)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.top, 2)
             .padding(.bottom, 10)
         }
         .frame(maxWidth: .infinity)
-        .background(TF.settingsSidebar)
+        .background(TF.settingsWindowBackground)
     }
 
-    private func toolbarTabButton(_ tab: SettingsTab) -> some View {
-        let isActive = selectedTab == tab
-        let isHovered = hoveredTab == tab
-        let showUpdateDot = tab == .about && appState.hasUnseenUpdate
-        let showHotwordBadge = tab == .vocabulary && pendingHotwordCount > 0
+    private var overflowMenuButton: some View {
+        Menu {
+            Button {
+                requestNavigation(to: .mobile)
+            } label: {
+                Label(L("手机版同步", "Mobile App & Sync"), systemImage: "iphone")
+            }
+            Button {
+                requestNavigation(to: .about)
+            } label: {
+                Label(
+                    appState.hasUnseenUpdate
+                        ? L("关于 Type4U（有新版本）", "About Type4U (Update Available)")
+                        : L("关于 Type4U", "About Type4U"),
+                    systemImage: "info.circle"
+                )
+            }
+            #if HAS_CLOUD_SUBSCRIPTION
+            if edition == .member {
+                Divider()
+                Button {
+                    requestNavigation(to: .account)
+                } label: {
+                    Label(L("账户与订阅", "Account"), systemImage: "person.crop.circle")
+                }
+            }
+            #endif
+            #if TYPE4ME_DEV_BUILD
+            Divider()
+            Button {
+                requestNavigation(to: .debug)
+            } label: {
+                Label(L("调试诊断", "Debug"), systemImage: "ladybug")
+            }
+            #endif
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isOverflowTabActive ? TF.settingsAccentBlue : TF.settingsTextSecondary)
+                    .frame(width: 24, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
+                            .fill(isOverflowTabActive ? TF.settingsAccentBlue.opacity(0.12) : .clear)
+                    )
+                if appState.hasUnseenUpdate {
+                    Circle()
+                        .fill(TF.settingsAccentRed)
+                        .frame(width: 6, height: 6)
+                        .offset(x: -2, y: 2)
+                }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(L("更多页面", "More pages"))
+    }
+
+    private func moduleToolbarButton(_ module: PrimaryModule) -> some View {
+        let isActive = activeModule == module
+        let targetTab = module.defaultTab
+        let isHovered = hoveredTab == targetTab
+        let showHotwordBadge = module == .vocabulary && pendingHotwordCount > 0
 
         return Button {
-            requestNavigation(to: tab)
+            if !isActive {
+                requestNavigation(to: targetTab)
+            }
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 4) {
-                    Image(systemName: tab.icon)
+                    Image(systemName: module.icon)
                         .font(.system(size: 15, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(isActive ? TF.settingsAccentBlue : TF.settingsTextSecondary)
                         .frame(height: 18)
-                    Text(toolbarLabel(for: tab))
-                        .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+                    Text(module.title)
+                        .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(isActive ? TF.settingsAccentBlue : TF.settingsText)
                         .lineLimit(1)
                 }
-                .frame(minWidth: 64)
-                .padding(.horizontal, 10)
+                .frame(minWidth: 78)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
@@ -305,12 +403,7 @@ struct SettingsView: View {
                 )
                 .contentShape(Rectangle())
 
-                if showUpdateDot {
-                    Circle()
-                        .fill(TF.settingsAccentRed)
-                        .frame(width: 7, height: 7)
-                        .offset(x: -6, y: 4)
-                } else if showHotwordBadge {
+                if showHotwordBadge {
                     Text("\(min(pendingHotwordCount, 99))")
                         .font(.system(size: 9.5, weight: .bold))
                         .monospacedDigit()
@@ -318,27 +411,45 @@ struct SettingsView: View {
                         .padding(.horizontal, 4)
                         .frame(minWidth: 15, minHeight: 15)
                         .background(Capsule().fill(TF.settingsAccentBlue))
-                        .offset(x: -4, y: 2)
+                        .offset(x: -5, y: 2)
                 }
             }
         }
         .buttonStyle(SidebarNavButtonStyle())
-        .accessibilityLabel(tab.displayName)
+        .accessibilityLabel(module.title)
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.12)) {
-                hoveredTab = hovering ? tab : nil
+                hoveredTab = hovering ? targetTab : nil
             }
         }
     }
 
-    private func toolbarLabel(for tab: SettingsTab) -> String {
-        switch tab {
-        case .preferences: return L("通用", "General")
-        default: return tab.displayName
+    private func inlineSubtabBar(_ tabs: [(tab: SettingsTab, label: String, icon: String)]) -> some View {
+        HStack {
+            LiquidGlassTabPicker(
+                items: tabs.map(\.tab),
+                selection: selectedTab,
+                onSelectionChange: { requestNavigation(to: $0) }
+            ) { tab, isSelected, _ in
+                let meta = tabs.first(where: { $0.tab == tab })
+                HStack(spacing: 6) {
+                    if let icon = meta?.icon {
+                        Image(systemName: icon)
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    Text(meta?.label ?? tab.displayName)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                }
+                .foregroundStyle(isSelected ? TF.settingsText : TF.settingsTextSecondary)
+                .padding(.horizontal, 14)
+                .frame(height: 28)
+            }
+            .fixedSize()
+            Spacer()
         }
     }
 
-    // MARK: - Single-Layer Content
+    // MARK: - Single-Layer Content (5 Consolidated Modules + Overflow Pages)
 
     @ViewBuilder
     private var content: some View {
@@ -356,28 +467,89 @@ struct SettingsView: View {
                     .padding(.trailing, 28)
                     .padding(.bottom, TF.spacingXL)
             }
-        case .preferences:
-            tabPage { GeneralSettingsTab(showsHeader: false) }
+
+        case .preferences, .appearance:
+            VStack(alignment: .leading, spacing: 0) {
+                inlineSubtabBar([
+                    (.preferences, L("录音与功能", "Recording & Features"), "mic"),
+                    (.appearance, L("外观与浮条", "Appearance & Bar"), "paintbrush"),
+                ])
+                .frame(maxWidth: 760, alignment: .leading)
+                .padding(.horizontal, 36)
+                .padding(.top, 18)
+                .padding(.bottom, 6)
+                .frame(maxWidth: .infinity, alignment: .center)
+
+                if selectedTab == .preferences {
+                    tabPage(topPadding: 12) { GeneralSettingsTab(showsHeader: false) }
+                } else {
+                    tabPage(topPadding: 12) { AppearanceSettingsTab() }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(TF.settingsBg)
+
         case .vocabulary:
             fixedPage { VocabularyTab() }
-        case .history:
-            fixedPage { HistoryTab(isActive: selectedTab == .history) }
-        case .modes:
-            fixedPage { ModesSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
-        case .models:
-            #if HAS_CLOUD_SUBSCRIPTION
-            if edition != .member {
-                fixedPage { ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
-            } else {
-                tabPage { GeneralSettingsTab(showsHeader: false) }
+
+        case .history, .askAnything:
+            VStack(alignment: .leading, spacing: 0) {
+                inlineSubtabBar([
+                    (.history, L("听写记录", "Dictation History"), "clock.arrow.circlepath"),
+                    (.askAnything, L("随便问", "Ask Anything"), "text.bubble"),
+                ])
+                .padding(.horizontal, 32)
+                .padding(.top, 18)
+                .padding(.bottom, 6)
+
+                if selectedTab == .history {
+                    fixedPage(topPadding: 10) { HistoryTab(isActive: selectedTab == .history) }
+                } else {
+                    fixedPage(topPadding: 10) { AskAnythingPage(isActive: selectedTab == .askAnything) }
+                }
             }
-            #else
-            fixedPage { ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
-            #endif
-        case .askAnything:
-            fixedPage { AskAnythingPage(isActive: selectedTab == .askAnything) }
-        case .appearance:
-            tabPage { AppearanceSettingsTab() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(TF.settingsBg)
+
+        case .modes, .models:
+            VStack(alignment: .leading, spacing: 0) {
+                #if HAS_CLOUD_SUBSCRIPTION
+                if edition != .member {
+                    inlineSubtabBar([
+                        (.modes, L("处理模式", "Processing Modes"), "slider.horizontal.3"),
+                        (.models, L("模型引擎", "ASR & LLM Engines"), "cpu"),
+                    ])
+                    .padding(.horizontal, 32)
+                    .padding(.top, 18)
+                    .padding(.bottom, 6)
+                }
+                #else
+                inlineSubtabBar([
+                    (.modes, L("处理模式", "Processing Modes"), "slider.horizontal.3"),
+                    (.models, L("模型引擎", "ASR & LLM Engines"), "cpu"),
+                ])
+                .padding(.horizontal, 32)
+                .padding(.top, 18)
+                .padding(.bottom, 6)
+                #endif
+
+                if selectedTab == .models {
+                    #if HAS_CLOUD_SUBSCRIPTION
+                    if edition != .member {
+                        fixedPage(topPadding: 10) { ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+                    } else {
+                        fixedPage(topPadding: 10) { ModesSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+                    }
+                    #else
+                    fixedPage(topPadding: 10) { ModelSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+                    #endif
+                } else {
+                    fixedPage(topPadding: 10) { ModesSettingsTab(showsHeader: false, draftCoordinator: draftCoordinator) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(TF.settingsBg)
+
         case .mobile:
             tabPage { MobileAppPage() }
         case .about:
@@ -395,31 +567,34 @@ struct SettingsView: View {
         }
     }
 
-    /// Scrollable single-layer page centered cleanly for comfortable reading.
-    private func tabPage<V: View>(@ViewBuilder content: () -> V) -> some View {
+    /// Scrollable single-layer page on soft neutral canvas (`TF.settingsBg`)
+    /// so crisp white cards (`TF.settingsCard`) stand out with Apple-native contrast.
+    private func tabPage<V: View>(topPadding: CGFloat = 22, @ViewBuilder content: () -> V) -> some View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
             .frame(maxWidth: 760, alignment: .leading)
             .padding(.horizontal, 36)
-            .padding(.vertical, 24)
+            .padding(.top, topPadding)
+            .padding(.bottom, 28)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(TF.settingsWindowBackground)
+        .background(TF.settingsBg)
     }
 
     /// Fixed-height single-layer tab page (content manages its own internal scroll).
-    private func fixedPage<V: View>(@ViewBuilder content: () -> V) -> some View {
+    private func fixedPage<V: View>(topPadding: CGFloat = 20, @ViewBuilder content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
         .padding(.horizontal, 32)
-        .padding(.vertical, 22)
+        .padding(.top, topPadding)
+        .padding(.bottom, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TF.settingsWindowBackground)
+        .background(TF.settingsBg)
     }
 
     private func requestNavigation(

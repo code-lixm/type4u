@@ -207,7 +207,7 @@ struct AppearanceSettingsTab: View, SettingsCardHelpers {
             settingsGroupCard(L("窗口外观", "Window Appearance"), icon: "paintpalette") {
                 settingsOptionRow(
                     L("窗口主题", "Window Theme"),
-                    subtitle: L("应用于 Type4Me 窗口；录音浮条主题独立设置。", "Applies to Type4Me windows. The recording bar has its own theme."),
+                    subtitle: L("应用于 Type4U 窗口；录音浮条主题独立设置。", "Applies to Type4U windows. The recording bar has its own theme."),
                     controlWidth: themeControlWidth
                 ) {
                     settingsInlineIconSegmentedPicker(

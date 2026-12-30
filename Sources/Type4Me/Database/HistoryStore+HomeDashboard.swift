@@ -129,7 +129,7 @@ extension HistoryStore {
         var pending: [(id: String, appName: String)] = []
         while sqlite3_step(select) == SQLITE_ROW {
             let name = column(select, 1)
-            if !name.isEmpty, name != "Type4Me" { pending.append((column(select, 0), name)) }
+            if !name.isEmpty, name != "Type4Me" && name != "Type4U" { pending.append((column(select, 0), name)) }
         }
         sqlite3_finalize(select)
         guard !pending.isEmpty else { return }

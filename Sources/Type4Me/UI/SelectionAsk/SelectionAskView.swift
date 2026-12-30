@@ -65,7 +65,7 @@ struct SelectionAskView: View {
         .padding(8)
         .overlay(alignment: .topTrailing) {
             if isOpenInType4MeHovered {
-                SettingsTooltipBubble(text: L("在 Type4Me 中打开", "Open in Type4Me"))
+                SettingsTooltipBubble(text: L("在 Type4U 中打开", "Open in Type4U"))
                     .padding(.top, 58)
                     .padding(.trailing, 50)
                     .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .topTrailing)))
@@ -111,7 +111,7 @@ struct SelectionAskView: View {
             }
             .buttonStyle(.plain)
             .onHover { isOpenInType4MeHovered = $0 }
-            .accessibilityLabel(L("在 Type4Me 中打开", "Open in Type4Me"))
+            .accessibilityLabel(L("在 Type4U 中打开", "Open in Type4U"))
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
