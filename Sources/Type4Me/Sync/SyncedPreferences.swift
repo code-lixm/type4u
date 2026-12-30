@@ -15,6 +15,7 @@ enum SyncedPreferences {
         "tf_hotwordMemoryEnabled", "tf_hotwordMemoryHalfLifeDays", "tf_hotwordMemoryIntervalMinutes",
         "tf_hotwordMemorySceneScoped", "tf_hotwordMemoryLLMProvider", "tf_hotwordMemoryLLMModel",
         "tf_appAutoModeEnabled", "tf_voiceScratchpadEnabled",
+        "tf_disabledPluginIDs", "tf_skydiveDefaultMode", "tf_skydiveRequireConfirm",
         // Text output
         "tf_clipboardOutputPolicy", "tf_cjkSpacingMode", "tf_stripTrailingPunctuation", "tf_useCornerQuotes",
         // Models

@@ -45,13 +45,18 @@ var targets: [Target] = [
         swiftSettings: swiftDefines
     ),
     .target(
+        name: "Type4UPluginCore",
+        path: "Sources/Type4UPluginCore",
+        swiftSettings: swiftDefines
+    ),
+    .target(
         name: "Type4MeUI",
         path: "Sources/Type4MeUI",
         swiftSettings: swiftDefines
     ),
     .executableTarget(
         name: "Type4Me",
-        dependencies: ["Type4MeIntelliSenseCore", "Type4MeReviseCore", "Type4MeTransferCore"]
+        dependencies: ["Type4MeIntelliSenseCore", "Type4MeReviseCore", "Type4MeTransferCore", "Type4UPluginCore"]
             + (hasSherpaFramework ? ["SherpaOnnxLib"] : [])
             + (hasCppJiebaBridge ? ["CppJiebaBridge"] : []),
         path: "Sources/Type4Me",
@@ -74,7 +79,7 @@ var targets: [Target] = [
     ),
     .testTarget(
         name: "Type4MeTests",
-        dependencies: ["TestBootstrap", "Type4Me", "Type4MeIntelliSenseCore", "Type4MeReviseCore", "Type4MeTransferCore", "Type4MeCorrectionCore"],
+        dependencies: ["TestBootstrap", "Type4Me", "Type4MeIntelliSenseCore", "Type4MeReviseCore", "Type4MeTransferCore", "Type4MeCorrectionCore", "Type4UPluginCore"],
         path: "Tests/Type4MeTests",
         swiftSettings: swiftDefines
     ),
@@ -110,6 +115,7 @@ let package = Package(
         .library(name: "Type4MeReviseCore", targets: ["Type4MeReviseCore"]),
         .library(name: "Type4MeTransferCore", targets: ["Type4MeTransferCore"]),
         .library(name: "Type4MeCorrectionCore", targets: ["Type4MeCorrectionCore"]),
+        .library(name: "Type4UPluginCore", targets: ["Type4UPluginCore"]),
     ],
     dependencies: [],
     targets: targets

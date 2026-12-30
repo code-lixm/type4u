@@ -23,6 +23,8 @@ enum ActionRegistry {
         OpenVocabularyAction(),
         PrepareSnippetFromSelectionAction(),
         AddSelectedHotwordAction(),
+        SkydiveDesktopGuideAction(),
+        SkydiveDesktopActAction(),
     ]
 
     /// Renders the JSON tool list block injected into the LLM system prompt.

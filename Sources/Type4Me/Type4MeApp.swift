@@ -202,6 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppAutoModeSettings.registerDefaults()
         VoiceScratchpadSettings.registerDefaults()
         WhisperBoostSettings.registerDefaults()
+        SkydiveSettings.registerDefaults()
+        PluginHost.shared.reloadAll()
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -2028,6 +2030,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        SkydiveDesktopPlugin.shared.stop(clearOverlay: true)
+        PluginHost.shared.stopAllExternalProcesses()
         appUpdater.appWillTerminate()
         SyncController.shared.stop()
         hotkeyManager.stop()

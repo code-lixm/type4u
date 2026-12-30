@@ -2646,6 +2646,25 @@ actor RecognitionSession {
                 return
             }
 
+            // Live voice steering: if the Skydive desktop agent is actively running,
+            // spoken utterances steer, confirm, or abort it instead of injecting text.
+            if case .input = recordingPurpose,
+               !isManualInput,
+               !isAutomationTarget,
+               await MainActor.run(body: { SkydiveDesktopPlugin.shared.handleVoiceUtterance(rawText) }) {
+                DebugFileLogger.log("skydive: intercepted utterance as live voice steering chars=\(rawText.count)")
+                onASREvent?(.processingResult(text: ""))
+                onASREvent?(.completed)
+                if sessionGeneration == myGeneration, state != .idle {
+                    state = .idle
+                    hasEmittedReadyForCurrentSession = false
+                    currentTranscript = .empty
+                    warmUpASRConnection()
+                }
+                resetSessionLLMState()
+                SystemVolumeManager.restore()
+                return
+            }
             // A correction spoken through the dictation hotkey: when the
             // utterance reads as an instruction for the text that was just
             // injected, rewrite that text instead of inserting the instruction.

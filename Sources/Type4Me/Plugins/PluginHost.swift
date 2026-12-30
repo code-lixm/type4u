@@ -1,0 +1,440 @@
+import AppKit
+import Foundation
+import Type4UPluginCore
+
+/// Canonical IDs for Type4U's builtin plugins (dogfooding all 5 extension slots
+/// on top of the exact same `PluginManifest` and permission model as external plugins).
+enum BuiltinPluginIDs {
+    static let voiceprint = "com.type4u.builtin.voiceprint"
+    static let hotwordMemory = "com.type4u.builtin.hotword-memory"
+    static let semanticRevise = "com.type4u.builtin.semantic-revise"
+    static let autoMode = "com.type4u.builtin.auto-mode"
+    static let scratchpad = "com.type4u.builtin.scratchpad"
+    static let macActions = "com.type4u.builtin.mac-actions"
+    static let skydiveDesktop = "com.type4u.builtin.skydive-desktop"
+}
+
+/// Unified runtime descriptor for both builtin (in-process) and external (out-of-process) plugins.
+struct RegisteredPlugin: Identifiable, Equatable {
+    let manifest: PluginManifest
+    var isEnabled: Bool
+    var health: PluginHealthState
+    let directoryURL: URL?
+
+    var id: String { manifest.id }
+
+    var localizedName: String {
+        if AppLanguage.current == .zh, let zh = manifest.localizedNameZH, !zh.isEmpty {
+            return zh
+        }
+        return manifest.name
+    }
+
+    var localizedSummary: String {
+        if AppLanguage.current == .zh, let zh = manifest.localizedSummaryZH, !zh.isEmpty {
+            return zh
+        }
+        return manifest.summary
+    }
+}
+
+/// Central microkernel Plugin Host coordinating builtin capabilities and external
+/// out-of-process plugins through one manifest, permission, and lifecycle registry.
+@MainActor
+@Observable
+final class PluginHost {
+    static let shared = PluginHost()
+    static let disabledPluginIDsKey = "tf_disabledPluginIDs"
+
+    private(set) var plugins: [RegisteredPlugin] = []
+    private var externalProcesses: [String: ExternalPluginProcess] = [:]
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        reloadAll()
+    }
+
+    func reloadAll() {
+        let disabledSet = disabledIDSet()
+        var list: [RegisteredPlugin] = Self.builtinManifests.map { manifest in
+            let enabled = resolveInitialEnabled(for: manifest.id, disabledSet: disabledSet)
+            return RegisteredPlugin(
+                manifest: manifest,
+                isEnabled: enabled,
+                health: enabled ? .ready : .disabled,
+                directoryURL: nil
+            )
+        }
+
+        let installedExternal = PluginInstallManager.scanInstalled()
+        for item in installedExternal {
+            let enabled = !disabledSet.contains(item.manifest.id)
+            list.append(
+                RegisteredPlugin(
+                    manifest: item.manifest,
+                    isEnabled: enabled,
+                    health: enabled ? .idle : .disabled,
+                    directoryURL: item.directoryURL
+                )
+            )
+        }
+
+        plugins = list
+    }
+
+    var builtinPlugins: [RegisteredPlugin] {
+        plugins.filter { !$0.manifest.runtime.isExternal }
+    }
+
+    var externalPlugins: [RegisteredPlugin] {
+        plugins.filter { $0.manifest.runtime.isExternal }
+    }
+
+    var enabledCount: Int {
+        plugins.filter(\.isEnabled).count
+    }
+
+    func plugin(id: String) -> RegisteredPlugin? {
+        plugins.first(where: { $0.id == id })
+    }
+
+    func isEnabled(_ pluginID: String) -> Bool {
+        plugin(id: pluginID)?.isEnabled ?? false
+    }
+
+    func setEnabled(_ enabled: Bool, for pluginID: String) {
+        guard let idx = plugins.firstIndex(where: { $0.id == pluginID }) else { return }
+        plugins[idx].isEnabled = enabled
+        plugins[idx].health = enabled ? .ready : .disabled
+
+        // Keep builtin plugin toggles in two-way sync with their underlying feature settings.
+        switch pluginID {
+        case BuiltinPluginIDs.voiceprint:
+            defaults.set(enabled, forKey: VoiceprintSettings.enabledKey)
+        case BuiltinPluginIDs.hotwordMemory:
+            defaults.set(enabled, forKey: HotwordMemorySettings.enabledKey)
+        case BuiltinPluginIDs.semanticRevise:
+            var settings = ReviseSettingsStore.shared.load()
+            settings.enabled = enabled
+            _ = try? ReviseSettingsStore.shared.save(settings)
+        case BuiltinPluginIDs.autoMode:
+            defaults.set(enabled, forKey: AppAutoModeSettings.enabledKey)
+        case BuiltinPluginIDs.scratchpad:
+            defaults.set(enabled, forKey: VoiceScratchpadSettings.enabledKey)
+        default:
+            var disabled = disabledIDSet()
+            if enabled {
+                disabled.remove(pluginID)
+            } else {
+                disabled.insert(pluginID)
+            }
+            saveDisabledIDSet(disabled)
+        }
+
+        if !enabled, let proc = externalProcesses.removeValue(forKey: pluginID) {
+            Task { await proc.stop() }
+        }
+    }
+
+    /// Starts (or reuses) an external stdio plugin process and invokes a JSON-RPC method on it.
+    func invokeExternal(
+        pluginID: String,
+        method: String,
+        params: JSONValue? = nil,
+        timeoutSeconds: Double = 10
+    ) async throws -> JSONValue? {
+        guard let entry = plugin(id: pluginID),
+              entry.isEnabled,
+              let dir = entry.directoryURL else {
+            throw ExternalPluginError.processNotRunning
+        }
+
+        let proc: ExternalPluginProcess
+        if let existing = externalProcesses[pluginID] {
+            proc = existing
+        } else {
+            let created = ExternalPluginProcess(
+                manifest: entry.manifest,
+                pluginDirectory: dir,
+                capabilityHandler: { [weak self] manifest, req in
+                    guard let self else {
+                        return PluginRPCResponse(id: req.id ?? "", error: .methodNotFound)
+                    }
+                    return await self.dispatchHostCapability(from: manifest, request: req)
+                }
+            )
+            externalProcesses[pluginID] = created
+            proc = created
+        }
+
+        do {
+            try await proc.start()
+            updateHealth(.running, for: pluginID)
+            let result = try await proc.call(method: method, params: params, timeoutSeconds: timeoutSeconds)
+            updateHealth(.ready, for: pluginID)
+            return result
+        } catch {
+            updateHealth(.error(error.localizedDescription), for: pluginID)
+            throw error
+        }
+    }
+
+    func installExternalFromDirectory(_ sourceURL: URL) throws {
+        _ = try PluginInstallManager.installFromDirectory(sourceURL)
+        reloadAll()
+    }
+
+    func uninstallExternal(pluginID: String) throws {
+        if let proc = externalProcesses.removeValue(forKey: pluginID) {
+            Task { await proc.stop() }
+        }
+        try PluginInstallManager.uninstall(pluginID: pluginID)
+        reloadAll()
+    }
+
+    func stopAllExternalProcesses() {
+        let running = externalProcesses.values
+        externalProcesses.removeAll()
+        for proc in running {
+            Task { await proc.stop() }
+        }
+    }
+
+    /// Permission-checked Host Kernel capability router for external plugins.
+    func dispatchHostCapability(
+        from manifest: PluginManifest,
+        request: PluginRPCRequest
+    ) async -> PluginRPCResponse {
+        let id = request.id ?? ""
+        let enabled = isEnabled(manifest.id)
+
+        func require(_ permission: PluginPermission) -> PluginRPCResponse? {
+            switch PluginCapabilityAuthorizer.authorize(manifest: manifest, isEnabled: enabled, required: permission) {
+            case .success:
+                return nil
+            case .failure(let err):
+                return PluginRPCResponse(
+                    id: id,
+                    error: PluginRPCError(code: -32001, message: "Unauthorized: \(err)")
+                )
+            }
+        }
+
+        switch request.method {
+        case "host.ax.snapshot":
+            if let denied = require(.accessibilityRead) { return denied }
+            guard let snap = HostAXInspector.captureFrontmostSnapshot() else {
+                return PluginRPCResponse(id: id, result: .null)
+            }
+            return PluginRPCResponse(id: id, result: .string(snap.compactPromptSummary()))
+
+        case "host.screen.capture":
+            if let denied = require(.screenCapture) { return denied }
+            guard let shot = HostScreenCaptureProvider.capture() else {
+                return PluginRPCResponse(
+                    id: id,
+                    error: PluginRPCError(code: -32010, message: "Screen capture unavailable or permission not granted")
+                )
+            }
+            return PluginRPCResponse(
+                id: id,
+                result: .object([
+                    "base64JPEG": .string(shot.base64JPEG),
+                    "pixelWidth": .int(Int64(shot.pixelWidth)),
+                    "pixelHeight": .int(Int64(shot.pixelHeight)),
+                ])
+            )
+
+        case "host.overlay.clear":
+            if let denied = require(.overlayDraw) { return denied }
+            DesktopOverlayController.shared.clear()
+            return PluginRPCResponse(id: id, result: .bool(true))
+
+        case "host.overlay.show":
+            if let denied = require(.overlayDraw) { return denied }
+            let obj = request.params?.objectValue ?? [:]
+            let banner = obj["banner"]?.stringValue
+            let label = obj["label"]?.stringValue
+            var annotations: [OverlayAnnotation] = []
+            if let x = obj["x"]?.doubleValue,
+               let y = obj["y"]?.doubleValue,
+               let w = obj["width"]?.doubleValue,
+               let h = obj["height"]?.doubleValue {
+                annotations.append(
+                    OverlayAnnotation(
+                        kind: .highlightRect,
+                        rect: ScreenRect(x: x, y: y, width: w, height: h),
+                        label: label
+                    )
+                )
+            }
+            DesktopOverlayController.shared.show(annotations: annotations, statusBanner: banner, autoDismissAfter: .seconds(6))
+            return PluginRPCResponse(id: id, result: .bool(true))
+
+        case "host.input.actuate":
+            if let denied = require(.inputActuate) { return denied }
+            guard let obj = request.params?.objectValue,
+                  let kindRaw = obj["kind"]?.stringValue,
+                  let kind = InputActionKind(rawValue: kindRaw) else {
+                return PluginRPCResponse(id: id, error: .invalidParams)
+            }
+            let action = InputActionRequest(
+                kind: kind,
+                elementRef: obj["elementRef"]?.stringValue,
+                x: obj["x"]?.doubleValue,
+                y: obj["y"]?.doubleValue,
+                deltaY: obj["deltaY"]?.intValue,
+                text: obj["text"]?.stringValue,
+                key: obj["key"]?.stringValue,
+                modifiers: obj["modifiers"]?.arrayValue?.compactMap(\.stringValue),
+                targetLabel: obj["targetLabel"]?.stringValue
+            )
+            let verdict = HostInputActuator.shared.execute(action, requireConfirmation: true)
+            switch verdict {
+            case .allowed:
+                return PluginRPCResponse(id: id, result: .string("allowed"))
+            case .blockedSensitive(let reason), .requiresConfirmation(let reason):
+                return PluginRPCResponse(id: id, error: PluginRPCError(code: -32002, message: reason))
+            case .emergencyStopped:
+                return PluginRPCResponse(id: id, error: PluginRPCError(code: -32003, message: "Emergency stop active"))
+            }
+
+        case "host.llm.complete":
+            if let denied = require(.llmProxy) { return denied }
+            let obj = request.params?.objectValue ?? [:]
+            let system = obj["system"]?.stringValue ?? "You are a helpful assistant."
+            let user = obj["user"]?.stringValue ?? ""
+            do {
+                let text = try await HostLLMProxy.shared.complete(systemPrompt: system, userText: user)
+                return PluginRPCResponse(id: id, result: .string(text))
+            } catch {
+                return PluginRPCResponse(id: id, error: PluginRPCError(code: -32020, message: error.localizedDescription))
+            }
+
+        default:
+            return PluginRPCResponse(id: id, error: .methodNotFound)
+        }
+    }
+
+    private func updateHealth(_ health: PluginHealthState, for pluginID: String) {
+        if let idx = plugins.firstIndex(where: { $0.id == pluginID }) {
+            plugins[idx].health = health
+        }
+    }
+
+    private func resolveInitialEnabled(for pluginID: String, disabledSet: Set<String>) -> Bool {
+        switch pluginID {
+        case BuiltinPluginIDs.voiceprint:
+            return VoiceprintSettings.isEnabled(defaults)
+        case BuiltinPluginIDs.hotwordMemory:
+            return HotwordMemorySettings.isEnabled(defaults: defaults)
+        case BuiltinPluginIDs.semanticRevise:
+            return ReviseSettingsStore.shared.load().enabled
+        case BuiltinPluginIDs.autoMode:
+            return AppAutoModeSettings.isEnabled(defaults)
+        case BuiltinPluginIDs.scratchpad:
+            return VoiceScratchpadSettings.isEnabled(defaults)
+        default:
+            return !disabledSet.contains(pluginID)
+        }
+    }
+
+    private func disabledIDSet() -> Set<String> {
+        let arr = defaults.stringArray(forKey: Self.disabledPluginIDsKey) ?? []
+        return Set(arr)
+    }
+
+    private func saveDisabledIDSet(_ set: Set<String>) {
+        defaults.set(Array(set).sorted(), forKey: Self.disabledPluginIDsKey)
+    }
+
+    // MARK: - Builtin Plugin Manifests (Dogfooding All 5 Slots)
+
+    static let builtinManifests: [PluginManifest] = [
+        PluginManifest(
+            id: BuiltinPluginIDs.skydiveDesktop,
+            name: "Skydive Desktop Agent",
+            localizedNameZH: "Skydive 桌面看屏引导与操控",
+            version: "1.0.0",
+            summary: "AX + screen perception, click-through desktop highlight guides, guarded autonomous execution, Esc/mouse kill-switch, and live voice steering.",
+            localizedSummaryZH: "基于内核 6 组原语的桌面操控与屏幕指路插件：支持只画框指路（Guide）与受护栏保护的实操（Act）、Esc/移鼠硬急停与语音中途转向。",
+            iconSymbol: "cursorarrow.rays",
+            slots: [.agent],
+            permissions: [.voiceEvents, .accessibilityRead, .screenCapture, .overlayDraw, .inputActuate, .llmProxy],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.voiceprint,
+            name: "Bypass Voiceprint Gate",
+            localizedNameZH: "零延迟旁路声纹过滤",
+            version: "1.0.0",
+            summary: "Streams PCM to ASR with 0ms lag while verifying speaker identity in parallel via CAM++ or cloud endpoint.",
+            localizedSummaryZH: "说话时 0ms 直通 ASR，停录并行完成整段声纹比对，支持本地 CAM++ 与云端回退。",
+            iconSymbol: "person.wave.2.fill",
+            slots: [.audioGate],
+            permissions: [.audioRead, .storage],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.semanticRevise,
+            name: "Inline Semantic Revision",
+            localizedNameZH: "单次 LLM 语义改口",
+            version: "1.0.0",
+            summary: "Detects spoken corrections inside the same IntelliSense LLM call with terminal-safe minimal Backspace patching.",
+            localizedSummaryZH: "在同一次智能感知调用中识别改口与撤销，终端自动走最小退格替换且绝不触发 Cmd+A。",
+            iconSymbol: "arrow.triangle.2.circlepath",
+            slots: [.pipeline],
+            permissions: [.voiceEvents, .accessibilityRead, .inputActuate, .llmProxy],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.hotwordMemory,
+            name: "Forgetting-Curve Hotword Memory",
+            localizedNameZH: "遗忘曲线热词记忆",
+            version: "1.0.0",
+            summary: "Tracks per-app and global correction weights with exponential half-life decay and user-confirmed promotion.",
+            localizedSummaryZH: "按半衰期动态衰减并分层记录高频专有名词，达到阈值后提示一键晋升正式热词。",
+            iconSymbol: "brain.head.profile",
+            slots: [.pipeline],
+            permissions: [.voiceEvents, .llmProxy, .storage],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.autoMode,
+            name: "Auto-Mode by App",
+            localizedNameZH: "按前台应用自动切模式",
+            version: "1.0.0",
+            summary: "Keeps a single dictation hotkey and switches processing modes automatically based on the active macOS app.",
+            localizedSummaryZH: "始终只按同一个录音键，按终端、聊天、邮件等前台应用自动套用对应处理模式。",
+            iconSymbol: "app.badge.checkmark",
+            slots: [.pipeline],
+            permissions: [.accessibilityRead, .storage],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.scratchpad,
+            name: "Voice Scratchpad Inbox",
+            localizedNameZH: "无输入框语音速记箱",
+            version: "1.0.0",
+            summary: "Captures spoken thoughts into Home's Scratchpad whenever no editable text field is focused.",
+            localizedSummaryZH: "光标不在输入框时自动将灵感收入首页速记箱，避免下次复制冲掉剪贴板。",
+            iconSymbol: "tray.full.fill",
+            slots: [.destination],
+            permissions: [.voiceEvents, .storage],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.macActions,
+            name: "Native Mac Actions",
+            localizedNameZH: "原生 macOS 语音系统控制",
+            version: "1.0.0",
+            summary: "18 built-in voice commands for launching apps, volume, brightness, dark mode, reminders, and screenshots.",
+            localizedSummaryZH: "18 项原生语音操作：打开应用、调音量亮度、深色模式、提醒事项与快捷截图。",
+            iconSymbol: "macwindow.badge.plus",
+            slots: [.agent],
+            permissions: [.voiceEvents, .inputActuate, .llmProxy],
+            runtime: .builtin
+        ),
+    ]
+}

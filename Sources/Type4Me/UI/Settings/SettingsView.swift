@@ -8,6 +8,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
     case models
     case vocabulary
     case modes
+    case plugins
     case history
     case mobile
     case preferences
@@ -38,6 +39,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .models:      return L("模型", "Models")
         case .vocabulary:  return L("词汇", "Vocabulary")
         case .modes:       return L("模式", "Modes")
+        case .plugins:     return L("插件", "Plugins")
         case .history:     return L("历史", "History")
         case .mobile:      return L("手机版", "Mobile")
         case .preferences: return L("设置", "Settings")
@@ -57,6 +59,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .models:      return L("语音识别与 LLM 引擎", "ASR & LLM engines")
         case .vocabulary:  return L("热词与片段替换", "Hotwords & snippets")
         case .modes:       return L("推理与默认行为", "Processing & defaults")
+        case .plugins:     return L("微内核插件与桌面操控", "Plugins & Skydive desktop")
         case .history:     return L("会话与日志保留", "Sessions & logs")
         case .mobile:      return L("下载手机版与同步配置", "Get the mobile app & sync setup")
         case .preferences: return L("偏好与系统权限", "Preferences & permissions")
@@ -76,6 +79,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .models:      return "cpu"
         case .vocabulary:  return "book.closed"
         case .modes:       return "slider.horizontal.3"
+        case .plugins:     return "puzzlepiece.extension"
         case .history:     return "clock.arrow.circlepath"
         case .mobile:      return "iphone"
         case .preferences: return "gearshape"
@@ -212,6 +216,7 @@ struct SettingsView: View {
         case vocabulary
         case history
         case engines
+        case plugins
 
         var id: String { rawValue }
 
@@ -222,6 +227,7 @@ struct SettingsView: View {
             case .vocabulary: return L("词库", "Vocabulary")
             case .history:    return L("历史", "History")
             case .engines:    return L("引擎", "Engines")
+            case .plugins:    return L("插件", "Plugins")
             }
         }
 
@@ -232,6 +238,7 @@ struct SettingsView: View {
             case .vocabulary: return "book.closed"
             case .history:    return "clock.arrow.circlepath"
             case .engines:    return "cpu"
+            case .plugins:    return "puzzlepiece.extension"
             }
         }
 
@@ -242,6 +249,7 @@ struct SettingsView: View {
             case .vocabulary: return .vocabulary
             case .history:    return .history
             case .engines:    return .modes
+            case .plugins:    return .plugins
             }
         }
 
@@ -252,6 +260,7 @@ struct SettingsView: View {
             case .vocabulary: return tab == .vocabulary
             case .history:    return tab == .history || tab == .askAnything
             case .engines:    return tab == .modes || tab == .models
+            case .plugins:    return tab == .plugins
             }
         }
     }
@@ -545,6 +554,8 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(TF.settingsBg)
 
+        case .plugins:
+            tabPage(topPadding: 18) { PluginsSettingsTab() }
         case .mobile:
             tabPage { MobileAppPage() }
         case .about:
