@@ -637,7 +637,7 @@ enum KeychainService {
     /// Providers that only make sense on the Mac they run on: bundled models
     /// (their credentials are local paths) and the local Magpie gateway.
     private static let syncableStorageKeys: [String] =
-        ASRProvider.allCases.filter { ![.sherpa, .apple].contains($0) }.map(asrStorageKey(for:))
+        ASRProvider.allCases.filter { ![.sherpa, .apple, .tinyasr].contains($0) }.map(asrStorageKey(for:))
         + LLMProvider.allCases.filter { !["localQwen", "magpie"].contains($0.rawValue) }.map(llmStorageKey(for:))
 
     /// Throws when the Keychain cannot be read (a locked Mac, for example).

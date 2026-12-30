@@ -282,6 +282,11 @@ enum ASRProviderRegistry {
                     try await BatchASRHTTP.validate(with: CustomHTTPBatchTranscriber(), config: config, options: options)
                 }
             ),
+            .tinyasr: ProviderEntry(
+                configType: TinyASRConfig.self,
+                createClient: { ExternalPluginASRClient() },
+                capabilities: .streaming()
+            ),
         ]
         #if HAS_SHERPA_ONNX
         dict[.sherpa] = ProviderEntry(

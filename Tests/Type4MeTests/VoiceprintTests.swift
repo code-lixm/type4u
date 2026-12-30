@@ -157,4 +157,56 @@ final class VoiceprintCalibrationTests: XCTestCase {
         XCTAssertFalse(RecognitionSession.isTrivialShortAcknowledgement("帮我改一下"))
         XCTAssertFalse(RecognitionSession.isTrivialShortAcknowledgement("请把这段话发给对方"))
     }
+
+    func testWindowedBypassGateIsolatesMixedOwnerAndImpostorSpeech() async {
+        // Simulates owner speaking for the first 2 seconds, followed by a TV/impostor
+        // speaking for the next 4 seconds inside the same held hotkey recording.
+        final class SequenceEmbedder: VoiceprintEmbeddingProviding, @unchecked Sendable {
+            private let lock = NSLock()
+            private var callCount = 0
+            func embedding(for samples: [Float], sampleRate: Int) async throws -> [Float] {
+                lock.lock()
+                let idx = callCount
+                callCount += 1
+                lock.unlock()
+                // Window 0 matches enrolled owner; windows 1 & 2 are non-owner voices.
+                return idx == 0 ? [0.95, 0.1, 0] : [0.05, 0.99, 0]
+            }
+        }
+
+        let profile = VoiceprintProfile(embeddings: [[1, 0, 0]], threshold: 0.54)
+        let sixSeconds = (0..<(16_000 * 6)).map { 0.25 * Float(sin(Double($0) * 0.05)) }
+        let gate = VoiceprintAudioGate(profile: profile, embedder: SequenceEmbedder())
+        for chunk in VoiceprintAudioGate.pcmChunks(from: sixSeconds, chunkSamples: 3200) {
+            gate.capture(chunk)
+        }
+        let outcome = await gate.verifyRecordedSpeech()
+        if case .mixedSpeaker(let ownerPCM, let acceptedMs, let rejectedMs, let minSim) = outcome {
+            XCTAssertGreaterThan(ownerPCM.count, 0)
+            XCTAssertGreaterThanOrEqual(acceptedMs, 1800)
+            XCTAssertGreaterThanOrEqual(rejectedMs, 3500)
+            XCTAssertLessThan(minSim, 0.2)
+        } else {
+            XCTFail("Expected mixedSpeaker isolation, got \(outcome)")
+        }
+    }
+
+    func testVoiceprintStoreAutoRecalibratesLegacyLowThresholdOnLoad() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("VoiceprintLegacy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("voiceprint.json")
+
+        let legacy = VoiceprintProfile(
+            embeddings: [[1, 0, 0], [0.96, 0.28, 0], [0.94, 0.34, 0]],
+            threshold: 0.3258
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(legacy).write(to: file)
+
+        let store = VoiceprintStore(fileURL: file)
+        let loadedThreshold = store.currentProfile?.threshold ?? 0
+        XCTAssertGreaterThanOrEqual(loadedThreshold, 0.42, "Legacy <0.42 threshold must be auto-upgraded on load")
+    }
 }

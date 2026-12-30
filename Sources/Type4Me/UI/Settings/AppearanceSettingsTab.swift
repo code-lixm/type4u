@@ -41,6 +41,9 @@ struct AppearanceSettingsTab: View, SettingsCardHelpers {
     @AppStorage(RecordingIndicatorStyle.storageKey)
     private var indicatorStyle = RecordingIndicatorStyle.defaultValue
 
+    @AppStorage(DynamicIslandSettings.enabledKey)
+    private var dynamicIslandEnabled = false
+
     @AppStorage(RecordingVisualStyle.storageKey)
     private var visualStyle = RecordingVisualStyle.defaultValue
 
@@ -289,6 +292,15 @@ struct AppearanceSettingsTab: View, SettingsCardHelpers {
 
                 SettingsDivider()
                 indicatorPositionRow
+                SettingsDivider()
+                settingsToggleRow(
+                    L("灵动岛模式（刘海 HUD）", "Dynamic Island Mode"),
+                    subtitle: L(
+                        "在 MacBook 刘海屏无缝融合顶部物理刘海展开 3D 音波与字幕，外接屏自动顶部居中悬浮，并承载 Skydive 桌面操控急停条",
+                        "Fuses seamlessly into the MacBook notch with 3D wave & live captions, floats top-center on external monitors, and hosts the Skydive live HUD"
+                    ),
+                    isOn: $dynamicIslandEnabled
+                )
             }
             .animation(TF.springGentle, value: isCompact)
             .animation(TF.springGentle, value: value(\.showsTooltips))

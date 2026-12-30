@@ -83,9 +83,9 @@ enum ModelSettingsHelpers {
     static let recommendedASRProviders: [ASRProvider] = [.volcano, .mimo, .bailian, .soniox]
 
     #if HAS_SHERPA_ONNX
-    static let localASRProviders: [ASRProvider] = ModelManager.isQwen3ASRBundled ? [.apple, .sherpa] : [.apple]
+    static let localASRProviders: [ASRProvider] = ModelManager.isQwen3ASRBundled ? [.apple, .tinyasr, .sherpa] : [.apple, .tinyasr]
     #else
-    static let localASRProviders: [ASRProvider] = [.apple]
+    static let localASRProviders: [ASRProvider] = [.apple, .tinyasr]
     #endif
 
     static func availableASRProviders() -> [ASRProvider] {
@@ -127,6 +127,9 @@ enum ModelSettingsHelpers {
     static func hasConfiguredCredentials(for provider: ASRProvider) -> Bool {
         if provider == .apple {
             return true
+        }
+        if provider == .tinyasr {
+            return TinyASRConfig.isPluginInstalled
         }
         if provider == .sherpa {
             return ModelManager.isQwen3ASRBundled
@@ -193,6 +196,7 @@ enum ModelSettingsHelpers {
         switch provider {
         case .apple:       return "apple.logo"
         case .sherpa:      return "cpu"
+        case .tinyasr:     return "waveform.circle.fill"
         case .volcano:     return "flame.fill"
         case .soniox:      return "waveform.path.badge.plus"
         case .deepgram:    return "waveform.badge.waveform"

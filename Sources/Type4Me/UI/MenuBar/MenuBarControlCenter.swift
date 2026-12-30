@@ -17,12 +17,14 @@ enum MenuBarApplicationDestination: Equatable {
     case home
     case settings
     case models
+    case plugins
 
     var settingsTab: SettingsTab {
         switch self {
         case .home: .general
         case .settings: .preferences
         case .models: .models
+        case .plugins: .plugins
         }
     }
 }
@@ -377,6 +379,10 @@ final class MenuBarActionCoordinator {
         openApplication(.models)
     }
 
+
+    func openPlugins() {
+        openApplication(.plugins)
+    }
     func openASRSettings() {
         appDelegate.navigationModel.pendingModelCategory = .asr
         openModels()
@@ -437,19 +443,35 @@ enum MenuBarSelectionState {
     }
 }
 
+/// Redesigned macOS Control Center-style Menu Bar popover for Type4U.
+/// Organizes controls into 4 scannable zones:
+/// 1. Live status header + primary dictation / stop CTA
+/// 2. 2×2 high-frequency toggle tiles (Voiceprint / Revise / Whisper / Live Captions)
+/// 3. Inline audio & engine selectors (Microphone / ASR / LLM)
+/// 4. Quick jump grid + clean footer bar
 struct MenuBarControlCenterView: View {
     @Environment(AppState.self) private var appState
     @Environment(AppUpdater.self) private var appUpdater
     @Environment(MenuBarActionCoordinator.self) private var actions
     @Environment(MenuBarControlCenterModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
+
     @AppStorage(LiveTranscriptDisplayPreference.storageKey)
     private var liveTranscriptEnabled = LiveTranscriptDisplayPreference.defaultValue
+    @AppStorage(VoiceprintSettings.enabledKey)
+    private var voiceprintEnabled = false
+    @AppStorage(WhisperBoostSettings.enabledKey)
+    private var whisperBoostEnabled = false
     @AppStorage(ClipboardOutputPolicy.storageKey)
     private var clipboardOutputPolicyRaw = ClipboardOutputPolicy.defaultValue.rawValue
-    @AppStorage(CJKSpacingMode.storageKey) private var cjkSpacingRaw = CJKSpacingMode.defaultValue
-    @AppStorage(CornerQuotePreference.storageKey) private var useCornerQuotes = CornerQuotePreference.defaultValue
+    @AppStorage(CJKSpacingMode.storageKey)
+    private var cjkSpacingRaw = CJKSpacingMode.defaultValue
+    @AppStorage(CornerQuotePreference.storageKey)
+    private var useCornerQuotes = CornerQuotePreference.defaultValue
+    @AppStorage(DynamicIslandSettings.enabledKey) private var dynamicIslandEnabled = false
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
+    @AppStorage("tf_settingsTheme") private var settingsTheme = SettingsTheme.system.rawValue
     @AppStorage(KeychainService.selectedASRProviderKey)
     private var selectedASRProviderRaw = ""
     @AppStorage(KeychainService.selectedLLMProviderKey)
@@ -458,6 +480,9 @@ struct MenuBarControlCenterView: View {
     private var microphonePreferenceModeRaw = AudioInputDevicePreferenceMode.systemDefault.rawValue
     @AppStorage(AudioInputDevicePreferenceStore.priorityEntriesKey)
     private var microphonePriorityEntriesRaw = ""
+
+    @State private var reviseEnabled = ReviseSettingsStore.shared.load().enabled
+    @State private var skydive = SkydiveDesktopPlugin.shared
 
     private var currentASRProvider: ASRProvider {
         MenuBarSelectionState.resolvedASRProvider(raw: selectedASRProviderRaw, fallback: model.selectedASRProvider)
@@ -472,323 +497,630 @@ struct MenuBarControlCenterView: View {
     }
 
     var body: some View {
-        switch appState.barPhase {
-        case .preparing, .recording:
-            activeRecordingActions
-        case .finishing, .processing, .recovering:
-            processingActions
-        case .error:
-            errorFeedback
-            Divider()
-            readyActions
-        case .hidden, .done:
-            readyActions
-        }
+        VStack(alignment: .leading, spacing: 11) {
+            headerSection
 
-        Divider()
-        runtimeControls
-        Divider()
-        workspaceActions
-        conditionalSystemActions
-        Divider()
-        Button(L("打开 Type4U", "Open Type4U")) { actions.openType4Me() }
-        Button(L("设置…", "Settings…")) { actions.openSettings() }
-            .keyboardShortcut(",", modifiers: .command)
-        Button(L("退出 Type4U", "Quit Type4U")) {
-            NSApplication.shared.terminate(nil)
-        }
-        .keyboardShortcut("q", modifiers: .command)
+            if let issue = model.permissionIssue {
+                alertStrip(
+                    icon: "exclamationmark.triangle.fill",
+                    color: TF.settingsAccentAmber,
+                    text: issue.title,
+                    actionTitle: L("去授权", "Fix")
+                ) {
+                    dismiss()
+                    actions.openPermissionGuide()
+                }
+            } else if appState.barPhase == .error, !appState.feedbackMessage.isEmpty {
+                alertStrip(
+                    icon: "exclamationmark.circle.fill",
+                    color: TF.settingsAccentRed,
+                    text: appState.feedbackMessage,
+                    actionTitle: nil,
+                    action: {}
+                )
+            } else if shouldShowUpdate {
+                alertStrip(
+                    icon: "arrow.down.circle.fill",
+                    color: TF.settingsAccentBlue,
+                    text: updateActionTitle,
+                    actionTitle: L("更新", "Update")
+                ) {
+                    dismiss()
+                    actions.performUpdateAction()
+                }
+            }
 
-        let _ = registerGlobalOpenActions()
+            quickToggleGrid
+
+            audioAndEngineCard
+
+            quickWorkspaceGrid
+
+            footerBar
+        }
+        .padding(12)
+        .frame(width: 318)
+        .background(TF.settingsBg)
+        .preferredColorScheme(SettingsTheme.resolve(settingsTheme).colorScheme)
+        .id(language)
+        .onAppear {
+            registerGlobalOpenActions()
+            model.refresh()
+            reviseEnabled = ReviseSettingsStore.shared.load().enabled
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .reviseSettingsDidChange)) { _ in
+            reviseEnabled = ReviseSettingsStore.shared.load().enabled
+        }
+    }
+
+    // MARK: - 1. Header & Primary CTA
+
+    private var headerSection: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(appState.barPhase == .recording ? TF.settingsAccentRed : TF.settingsAccentBlue)
+                    )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text("Type4U")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundStyle(TF.settingsText)
+                        statusPill
+                    }
+                    Text(localizedModeName(appState.currentMode))
+                        .font(.system(size: 11))
+                        .foregroundStyle(TF.settingsTextTertiary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            primaryHeaderControl
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).fill(TF.settingsCard))
+        .overlay(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
+    }
+
+    private var statusPill: some View {
+        let info: (text: String, color: Color) = {
+            if skydive.isRunning {
+                return (L("桌面操控中", "Skydive"), TF.settingsAccentBlue)
+            }
+            switch appState.barPhase {
+            case .preparing, .recording:
+                return (L("录音中", "Live"), TF.settingsAccentRed)
+            case .finishing, .processing, .recovering:
+                return (L("处理中", "Busy"), TF.settingsAccentBlue)
+            case .error:
+                return (L("异常", "Error"), TF.settingsAccentRed)
+            case .hidden, .done:
+                return (L("待命", "Ready"), TF.settingsAccentGreen)
+            }
+        }()
+
+        return HStack(spacing: 4) {
+            Circle()
+                .fill(info.color)
+                .frame(width: 5.5, height: 5.5)
+            Text(info.text)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(info.color)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(info.color.opacity(0.12)))
     }
 
     @ViewBuilder
-    private var readyActions: some View {
-        startDictationMenu
-        if appState.latestReviseUndoTicketID != nil {
-            Button(L("撤销刚才的改口", "Undo last revision")) {
-                actions.undoLatestRevise()
+    private var primaryHeaderControl: some View {
+        if skydive.isRunning {
+            Button(L("急停", "Stop")) {
+                skydive.stop(clearOverlay: true)
+                dismiss()
             }
-        } else if model.canStartRevise {
-            Button(L("改口上一条…", "Revise last result…")) {
-                actions.startRevise()
+            .buttonStyle(.tf(.destructive, size: .small))
+        } else if appState.barPhase == .preparing || appState.barPhase == .recording {
+            HStack(spacing: 5) {
+                Button(L("取消", "Cancel")) {
+                    actions.cancelRecording()
+                    dismiss()
+                }
+                .buttonStyle(.tf(.ghost, size: .small))
+
+                Button(L("完成", "Done")) {
+                    actions.finishRecording()
+                    dismiss()
+                }
+                .buttonStyle(.tf(.primary, size: .small))
             }
-        }
-    }
-
-    @ViewBuilder
-    private var activeRecordingActions: some View {
-        Button(L("完成录音", "Finish Recording")) {
-            actions.finishRecording()
-        }
-        Button(L("取消录音", "Cancel Recording")) {
-            actions.cancelRecording()
-        }
-    }
-
-    private var processingActions: some View {
-        Label(
-            appState.effectiveProcessingLabel,
-            systemImage: appState.barPhase == .recovering
-                ? "arrow.triangle.2.circlepath"
-                : "circle.dotted"
-        )
-        .foregroundStyle(.secondary)
-    }
-
-    private var errorFeedback: some View {
-        Label(appState.feedbackMessage, systemImage: "exclamationmark.triangle.fill")
-            .foregroundStyle(TF.settingsAccentRed)
-    }
-
-    private var startDictationMenu: some View {
-        Menu(L("开始口述", "Start Dictation")) {
-            ForEach(appState.availableModes) { mode in
+        } else {
+            HStack(spacing: 4) {
                 Button {
-                    actions.startRecording(modeID: mode.id)
+                    let modeID = appState.currentMode.id
+                    dismiss()
+                    actions.startRecording(modeID: modeID)
                 } label: {
-                    HStack {
-                        Text(modeMenuTitle(mode))
-                        Spacer()
-                        if let summary = hotkeySummary(for: mode) {
-                            Text(summary).foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(L("开始听写", "Dictate"))
+                    }
+                }
+                .buttonStyle(.tf(.primary, size: .small))
+                .disabled(!canStartRecording)
+
+                Menu {
+                    ForEach(appState.availableModes) { mode in
+                        Button {
+                            dismiss()
+                            actions.startRecording(modeID: mode.id)
+                        } label: {
+                            if let summary = hotkeySummary(for: mode) {
+                                Text("\(modeMenuTitle(mode))  (\(summary))")
+                            } else {
+                                Text(modeMenuTitle(mode))
+                            }
+                        }
+                    }
+                    Divider()
+                    Button(L("管理模式…", "Manage Modes…")) {
+                        dismiss()
+                        actions.openModes()
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                        .frame(width: 24, height: 26)
+                        .background(RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous).fill(TF.settingsControl))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(!canStartRecording)
+                .accessibilityLabel(L("选择模式开始听写", "Choose mode to dictate"))
+            }
+        }
+    }
+
+    // MARK: - 2. 2×2 Quick Toggle Tiles (Apple Control Center Rhythm)
+
+    private var quickToggleGrid: some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+            spacing: 8
+        ) {
+            quickToggleTile(
+                icon: "person.wave.2.fill",
+                title: L("声纹过滤", "Voiceprint"),
+                subtitle: voiceprintEnabled ? L("仅识别本人", "Owner only") : L("已关闭", "Off"),
+                isOn: voiceprintEnabled
+            ) {
+                voiceprintEnabled.toggle()
+            }
+
+            quickToggleTile(
+                icon: "arrow.triangle.2.circlepath",
+                title: L("说完改口", "Voice Revise"),
+                subtitle: reviseEnabled ? L("语义纠错开", "Inline on") : L("已关闭", "Off"),
+                isOn: reviseEnabled
+            ) {
+                let next = !reviseEnabled
+                reviseEnabled = next
+                var settings = ReviseSettingsStore.shared.load()
+                settings.enabled = next
+                _ = try? ReviseSettingsStore.shared.save(settings)
+            }
+
+            quickToggleTile(
+                icon: "moon.stars.fill",
+                title: L("深夜轻声", "Whisper Boost"),
+                subtitle: whisperBoostEnabled ? L("轻声增益开", "Boosted") : L("标准音量", "Normal"),
+                isOn: whisperBoostEnabled
+            ) {
+                whisperBoostEnabled.toggle()
+            }
+
+            quickToggleTile(
+                icon: "macwindow.on.rectangle",
+                title: L("灵动岛", "Dynamic Island"),
+                subtitle: dynamicIslandEnabled ? L("顶部刘海 HUD", "Notch HUD") : L("底部浮条", "Bottom bar"),
+                isOn: dynamicIslandEnabled
+            ) {
+                dynamicIslandEnabled.toggle()
+                if !dynamicIslandEnabled {
+                    DynamicIslandController.shared.hideImmediately()
+                }
+            }
+        }
+    }
+
+    private func quickToggleTile(
+        icon: String,
+        title: String,
+        subtitle: String,
+        isOn: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(isOn ? .white : TF.settingsTextSecondary)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        Circle().fill(isOn ? TF.settingsAccentBlue : TF.settingsControl)
+                    )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(TF.settingsText)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(isOn ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                    .fill(TF.settingsCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
+                    .strokeBorder(
+                        isOn ? TF.settingsAccentBlue.opacity(0.32) : TF.settingsBorder,
+                        lineWidth: 0.75
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 3. Audio & Engine Card (Inline Active Values)
+
+    private var audioAndEngineCard: some View {
+        let _ = microphonePriorityEntriesRaw
+        return VStack(spacing: 0) {
+            selectorRow(
+                icon: "mic.fill",
+                label: L("麦克风", "Microphone"),
+                value: activeMicrophoneSummary
+            ) {
+                menuSelectionToggle(systemDefaultMicrophoneTitle, isSelected: currentMicrophoneMode == .systemDefault) {
+                    actions.setMicrophone(.systemDefault)
+                }
+                if !model.inputDevices.isEmpty {
+                    Divider()
+                    ForEach(model.inputDevices) { device in
+                        menuSelectionToggle(device.name, isSelected: model.selectedPriorityMicrophoneUID == device.uid) {
+                            actions.setMicrophone(.device(device))
+                        }
+                    }
+                }
+                Divider()
+                Button(L("管理麦克风设置…", "Microphone Settings…")) {
+                    dismiss()
+                    actions.openSettings()
+                }
+            }
+
+            SettingsDivider()
+
+            selectorRow(
+                icon: "waveform.and.mic",
+                label: L("语音识别", "Speech Engine"),
+                value: currentASRProvider.displayName
+            ) {
+                if model.configuredASRProviders.isEmpty {
+                    Text(L("未配置识别引擎", "No ASR configured"))
+                } else {
+                    ForEach(model.configuredASRProviders) { item in
+                        menuSelectionToggle(item.title, isSelected: item.provider == currentASRProvider) {
+                            actions.setASRProvider(item.provider)
+                        }
+                    }
+                }
+                Divider()
+                Button(L("配置识别引擎…", "Configure ASR…")) {
+                    dismiss()
+                    actions.openASRSettings()
+                }
+            }
+
+            SettingsDivider()
+
+            selectorRow(
+                icon: "sparkles",
+                label: L("文本模型", "LLM Engine"),
+                value: currentLLMProvider.displayName
+            ) {
+                if model.configuredLLMProviders.isEmpty {
+                    Text(L("未配置文本模型", "No LLM configured"))
+                } else {
+                    ForEach(model.configuredLLMProviders) { item in
+                        menuSelectionToggle(item.title, isSelected: item.provider == currentLLMProvider) {
+                            actions.setLLMProvider(item.provider)
+                        }
+                    }
+                }
+                Divider()
+                Button(L("配置文本模型…", "Configure LLM…")) {
+                    dismiss()
+                    actions.openProcessingEngineSettings()
+                }
+            }
+
+            if appState.currentMode.id == ProcessingMode.translationModeId,
+               let target = model.translationTarget {
+                SettingsDivider()
+                selectorRow(
+                    icon: "globe",
+                    label: L("翻译目标", "Translate To"),
+                    value: target.displayName
+                ) {
+                    ForEach(TranslationLanguage.allCases) { lang in
+                        menuSelectionToggle(lang.displayName, isSelected: lang == target) {
+                            actions.setTranslationTarget(lang)
                         }
                     }
                 }
             }
-            Divider()
-            Button(L("管理模式…", "Manage Modes…")) {
-                actions.openModes()
-            }
         }
-        .disabled(!canStartRecording)
-    }
-
-    @ViewBuilder
-    private var runtimeControls: some View {
-        microphoneMenu
-        asrProviderMenu
-        processingEngineMenu
-        if model.translationMode != nil {
-            translationTargetMenu
-        }
-        Toggle(
-            L("实时展示文本", "Live Transcript"),
-            isOn: Binding(
-                get: { liveTranscriptEnabled },
-                set: { actions.setLiveTranscript($0) }
-            )
-        )
-        Toggle(
-            L("深夜轻声模式", "Whisper Boost"),
-            isOn: Binding(
-                get: { WhisperBoostSettings.isEnabled() },
-                set: { WhisperBoostSettings.setEnabled($0) }
-            )
-        )
-        outputFormattingMenu
-    }
-
-    private var microphoneMenu: some View {
-        let _ = microphonePriorityEntriesRaw
-        return Menu(L("麦克风", "Microphone")) {
-            menuSelectionToggle(
-                systemDefaultMicrophoneTitle,
-                isSelected: currentMicrophoneMode == .systemDefault
-            ) {
-                actions.setMicrophone(.systemDefault)
-            }
-            if currentMicrophoneMode == .priority,
-               let effectiveInputDevice = model.effectiveInputDevice {
-                Label(
-                    L(
-                        "当前使用：\(effectiveInputDevice.name)",
-                        "Currently using: \(effectiveInputDevice.name)"
-                    ),
-                    systemImage: "waveform"
-                )
-                .foregroundStyle(.secondary)
-            }
-            if !model.inputDevices.isEmpty {
-                Divider()
-                ForEach(model.inputDevices) { device in
-                    menuSelectionToggle(
-                        device.name,
-                        isSelected: model.selectedPriorityMicrophoneUID == device.uid
-                    ) {
-                        actions.setMicrophone(.device(device))
-                    }
-                }
-            }
-            Divider()
-            Button(L("管理麦克风优先级…", "Manage Microphone Priority…")) {
-                actions.openSettings()
-            }
-        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).fill(TF.settingsCard))
+        .overlay(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
         .disabled(runtimeSettingsLocked)
     }
+
+    private func selectorRow<MenuContent: View>(
+        icon: String,
+        label: String,
+        value: String,
+        @ViewBuilder menuContent: () -> MenuContent
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(TF.settingsAccentBlue)
+                .frame(width: 18)
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(TF.settingsText)
+            Spacer(minLength: 6)
+            Menu {
+                menuContent()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(value)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 148, alignment: .trailing)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(TF.settingsTextTertiary)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TF.settingsControl))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var activeMicrophoneSummary: String {
+        if currentMicrophoneMode == .priority, let active = model.effectiveInputDevice {
+            return active.name
+        }
+        if let sys = model.systemDefaultInputDevice {
+            return sys.name
+        }
+        return L("跟随系统", "System")
+    }
+
+    // MARK: - 4. Quick Workspace Actions
+
+    private var quickWorkspaceGrid: some View {
+        VStack(spacing: 6) {
+            if let feedback = model.lastActionFeedback {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(TF.settingsAccentGreen)
+                    Text(feedback)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 4)
+            }
+
+            HStack(spacing: 6) {
+                compactActionChip(
+                    icon: "doc.on.doc",
+                    title: L("复制上条", "Copy Last"),
+                    disabled: !model.canCopyLatestResult
+                ) {
+                    actions.copyLatestResult()
+                }
+
+                compactActionChip(
+                    icon: "puzzlepiece.extension",
+                    title: L("插件 / Skydive", "Plugins"),
+                    disabled: false
+                ) {
+                    dismiss()
+                    actions.openPlugins()
+                }
+
+                compactActionChip(
+                    icon: "book.closed",
+                    title: L("词库", "Vocab"),
+                    disabled: false
+                ) {
+                    dismiss()
+                    actions.openVocabulary()
+                }
+
+                compactActionChip(
+                    icon: "clock.arrow.circlepath",
+                    title: L("历史", "History"),
+                    disabled: false
+                ) {
+                    dismiss()
+                    actions.openHistory()
+                }
+            }
+        }
+    }
+
+    private func compactActionChip(
+        icon: String,
+        title: String,
+        disabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(disabled ? TF.settingsTextTertiary : TF.settingsAccentBlue)
+                Text(title)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(disabled ? TF.settingsTextTertiary : TF.settingsText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(TF.settingsCard))
+            .overlay(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+    }
+
+    // MARK: - 5. Footer Bar (Output Format + Main Window + Quit)
+
+    private var footerBar: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Menu(L("剪贴板保留", "Clipboard Retention")) {
+                    ForEach(ClipboardOutputPolicy.allCases) { policy in
+                        menuSelectionToggle(policy.displayName, isSelected: policy.rawValue == clipboardOutputPolicyRaw) {
+                            actions.setClipboardOutputPolicy(policy)
+                        }
+                    }
+                }
+                if appState.currentMode.supportsOutputFormatting {
+                    Menu(L("当前模式标点", "Punctuation")) {
+                        ForEach(ModePunctuationMode.allCases, id: \.self) { mode in
+                            menuSelectionToggle(punctuationTitle(mode), isSelected: mode == appState.currentMode.punctuationMode) {
+                                actions.setPunctuationMode(mode)
+                            }
+                        }
+                    }
+                }
+                Menu(L("中英文间距", "CJK Spacing")) {
+                    ForEach(CJKSpacingMode.allCases, id: \.rawValue) { mode in
+                        menuSelectionToggle(cjkSpacingTitle(mode), isSelected: mode.rawValue == cjkSpacingRaw) {
+                            actions.setCJKSpacing(mode)
+                        }
+                    }
+                }
+                Toggle(
+                    L("直角引号「」", "Corner Quotes 「」"),
+                    isOn: Binding(get: { useCornerQuotes }, set: { actions.setCornerQuotes($0) })
+                )
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "textformat")
+                        .font(.system(size: 10.5, weight: .medium))
+                    Text(L("格式", "Format"))
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundStyle(TF.settingsTextSecondary)
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TF.settingsControl))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(runtimeSettingsLocked)
+
+            Spacer()
+
+            Button(L("打开设置", "Settings")) {
+                dismiss()
+                actions.openSettings()
+            }
+            .buttonStyle(.tf(.ghost, size: .small))
+            .keyboardShortcut(",", modifiers: .command)
+
+            Button(L("退出", "Quit")) {
+                NSApplication.shared.terminate(nil)
+            }
+            .buttonStyle(.tf(.ghost, size: .small))
+            .keyboardShortcut("q", modifiers: .command)
+        }
+    }
+
+    private func alertStrip(
+        icon: String,
+        color: Color,
+        text: String,
+        actionTitle: String?,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(color)
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(TF.settingsText)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            if let actionTitle {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.tf(.secondary, size: .small))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(color.opacity(0.11)))
+        .overlay(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).strokeBorder(color.opacity(0.28), lineWidth: 0.75))
+    }
+
+    // MARK: - Helpers
 
     private var systemDefaultMicrophoneTitle: String {
         guard let device = model.systemDefaultInputDevice else {
             return L("跟随系统", "Follow System")
         }
-        return L(
-            "跟随系统（当前：\(device.name)）",
-            "Follow System (Current: \(device.name))"
-        )
-    }
-
-    private var asrProviderMenu: some View {
-        Menu(L("识别引擎", "Speech Recognition")) {
-            if model.configuredASRProviders.isEmpty {
-                Text(L("没有已配置的识别引擎", "No configured recognition engine"))
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(model.configuredASRProviders) { item in
-                    menuSelectionToggle(
-                        item.title,
-                        isSelected: item.provider == currentASRProvider
-                    ) {
-                        actions.setASRProvider(item.provider)
-                    }
-                }
-            }
-            Divider()
-            Button(L("配置识别引擎…", "Configure Recognition…")) {
-                actions.openASRSettings()
-            }
-        }
-        .disabled(runtimeSettingsLocked)
-    }
-
-    private var processingEngineMenu: some View {
-        Menu(L("处理引擎", "Processing Engine")) {
-            if model.configuredLLMProviders.isEmpty {
-                Text(L("没有已配置的处理引擎", "No configured processing engine"))
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(model.configuredLLMProviders) { item in
-                    menuSelectionToggle(
-                        item.title,
-                        isSelected: item.provider == currentLLMProvider
-                    ) {
-                        actions.setLLMProvider(item.provider)
-                    }
-                }
-            }
-            Divider()
-            Button(L("配置处理引擎…", "Configure Processing Engine…")) {
-                actions.openProcessingEngineSettings()
-            }
-        }
-        .disabled(runtimeSettingsLocked)
-    }
-
-    private var translationTargetMenu: some View {
-        Menu(L("翻译目标", "Translation Target")) {
-            ForEach(TranslationLanguage.allCases) { language in
-                menuSelectionToggle(
-                    language.displayName,
-                    isSelected: language == model.translationTarget
-                ) {
-                    actions.setTranslationTarget(language)
-                }
-            }
-        }
-        .disabled(runtimeSettingsLocked)
-    }
-
-    private var outputFormattingMenu: some View {
-        Menu(L("输出格式", "Output Formatting")) {
-            Menu(L("剪贴板保留", "Clipboard Retention")) {
-                ForEach(ClipboardOutputPolicy.allCases) { policy in
-                    menuSelectionToggle(
-                        policy.displayName,
-                        isSelected: policy.rawValue == clipboardOutputPolicyRaw
-                    ) {
-                        actions.setClipboardOutputPolicy(policy)
-                    }
-                }
-            }
-            if appState.currentMode.supportsOutputFormatting {
-                punctuationMenu
-            }
-            Menu(L("中英文间距", "CJK Spacing")) {
-                ForEach(CJKSpacingMode.allCases, id: \.rawValue) { mode in
-                    menuSelectionToggle(
-                        cjkSpacingTitle(mode),
-                        isSelected: mode.rawValue == cjkSpacingRaw
-                    ) {
-                        actions.setCJKSpacing(mode)
-                    }
-                }
-            }
-            Toggle(
-                L("使用直角引号「」", "Use Corner Quotes 「」"),
-                isOn: Binding(
-                    get: { useCornerQuotes },
-                    set: { actions.setCornerQuotes($0) }
-                )
-            )
-            Divider()
-            Button(L("更多输出设置…", "More Output Settings…")) {
-                actions.openSettings()
-            }
-        }
-        .disabled(runtimeSettingsLocked)
-    }
-
-    private var punctuationMenu: some View {
-        Menu(L("当前模式标点", "Current Mode Punctuation")) {
-            ForEach(ModePunctuationMode.allCases, id: \.rawValue) { mode in
-                menuSelectionToggle(
-                    punctuationTitle(mode),
-                    isSelected: mode == appState.currentMode.punctuationMode
-                ) {
-                    actions.setPunctuationMode(mode)
-                }
-            }
-        }
-    }
-
-    private var workspaceActions: some View {
-        Group {
-            if let feedback = model.lastActionFeedback {
-                Label(feedback, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            }
-            Button(L("复制上一条结果", "Copy Last Result")) {
-                actions.copyLatestResult()
-            }
-            .disabled(!model.canCopyLatestResult)
-            Button(L("打开随便问…", "Open Ask Anything…")) {
-                actions.openAskAnything()
-            }
-            Button(L("词汇…", "Vocabulary…")) {
-                actions.openVocabulary()
-            }
-            Button(L("历史记录…", "History…")) {
-                actions.openHistory()
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var conditionalSystemActions: some View {
-        if let issue = model.permissionIssue {
-            Divider()
-            Button {
-                actions.openPermissionGuide()
-            } label: {
-                Label(issue.title, systemImage: "exclamationmark.triangle.fill")
-            }
-        }
-        if shouldShowUpdate {
-            Divider()
-            Button(updateActionTitle) {
-                actions.performUpdateAction()
-            }
-        }
+        return L("跟随系统（当前：\(device.name)）", "Follow System (Current: \(device.name))")
     }
 
     private var canStartRecording: Bool {
@@ -811,21 +1143,19 @@ struct MenuBarControlCenterView: View {
         switch appUpdater.state {
         case .idle:
             if let release = appState.availableUpdates.first {
-                return L("有新版本 \(release.version)…", "Update \(release.version)…")
+                return L("发现新版本 \(release.version)", "Update \(release.version) Available")
             }
             return L("检查更新…", "Check for Updates…")
         case .downloading(let progress):
-            return L("取消更新下载（\(Int(progress * 100))%）", "Cancel Update Download (\(Int(progress * 100))%)")
+            return L("下载更新中 \(Int(progress * 100))%", "Downloading \(Int(progress * 100))%")
         case .verifying:
             return L("正在验证更新…", "Verifying Update…")
         case .readyToInstall:
-            return L("安装更新并重启", "Install Update and Restart")
+            return L("更新就绪，点击重启", "Install & Restart")
         case .installing:
             return L("正在安装更新…", "Installing Update…")
         case .failed:
-            return appUpdater.canRetry(latest: appState.availableUpdates.first)
-                ? L("重试更新下载", "Retry Update Download")
-                : L("手动下载更新…", "Download Update Manually…")
+            return L("更新下载失败，重试", "Retry Update Download")
         }
     }
 
@@ -837,8 +1167,6 @@ struct MenuBarControlCenterView: View {
     }
 
     private func localizedModeName(_ mode: ProcessingMode) -> String {
-        // MenuBarExtra can remain visible while language changes in Settings;
-        // reading the preference makes its labels refresh without a relaunch.
         _ = language
         return mode.localizedDisplayName
     }
@@ -850,11 +1178,6 @@ struct MenuBarControlCenterView: View {
             .joined(separator: " / ")
     }
 
-    /// macOS menu items only render Text/Label-shaped content, so a custom
-    /// HStack checkmark is dropped. `Toggle` is the native checked-item API.
-    /// In a radio menu, clicking any row always selects that option.
-    /// Exclusivity and no-op reselection are handled by binding `get` to the
-    /// active state and guarding against redundant work in action handlers.
     private func menuSelectionToggle(
         _ title: String,
         isSelected: Bool,
@@ -862,9 +1185,7 @@ struct MenuBarControlCenterView: View {
     ) -> some View {
         Toggle(title, isOn: Binding(
             get: { isSelected },
-            set: { _ in
-                select()
-            }
+            set: { _ in select() }
         ))
     }
 
@@ -887,10 +1208,6 @@ struct MenuBarControlCenterView: View {
     }
 
     private func registerGlobalOpenActions() {
-        // `presentSettings()` invokes these as a fallback after its standard
-        // AppKit action. They must open the SwiftUI scene directly rather than
-        // route back through the coordinator, or the fallback recursively
-        // re-enters `presentSettings()`.
         AppDelegate.openSettingsAction = { [openWindow] in
             openWindow(id: "settings")
         }

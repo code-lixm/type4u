@@ -286,6 +286,11 @@ final class FloatingBarController {
 
     func show() {
         guard !isSuppressedForManualInput else { return }
+        if DynamicIslandSettings.isEnabled() && !AppDataLocation.isRunningTests {
+            panel.orderOut(nil)
+            DynamicIslandController.shared.showOrUpdate(for: state.barPhase)
+            return
+        }
         let wasHiding = isHiding
         isHiding = false
         _ = dragLifecycle.showRequested()
@@ -342,6 +347,9 @@ final class FloatingBarController {
     }
 
     func hide(style: FloatingBarHideStyle = .standard) {
+        if DynamicIslandSettings.isEnabled() && !AppDataLocation.isRunningTests {
+            DynamicIslandController.shared.showOrUpdate(for: state.barPhase)
+        }
         let action = dragLifecycle.hideRequested()
         chrome.isRetainedForDrag = dragLifecycle.isRetainedForDrag
         if action == .retainForDrag {

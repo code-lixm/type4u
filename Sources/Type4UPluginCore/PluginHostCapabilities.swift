@@ -256,6 +256,9 @@ public struct SkydivePlanDecision: Codable, Equatable, Sendable {
     public let message: String
     public let targetRef: String?
     public let highlightRect: ScreenRect?
+    /// Normalized `[0..1]` visual bounding box relative to the attached window screenshot
+    /// (used when AX tree is sparse, e.g. Electron, Canvas, WebView, or Figma).
+    public let visualBox: ScreenRect?
     public let action: InputActionRequest?
 
     public init(
@@ -263,13 +266,36 @@ public struct SkydivePlanDecision: Codable, Equatable, Sendable {
         message: String,
         targetRef: String? = nil,
         highlightRect: ScreenRect? = nil,
+        visualBox: ScreenRect? = nil,
         action: InputActionRequest? = nil
     ) {
         self.status = status
         self.message = message
         self.targetRef = targetRef
         self.highlightRect = highlightRect
+        self.visualBox = visualBox
         self.action = action
+    }
+
+    /// Converts normalized `[0..1]` `visualBox` into global macOS screen coordinates
+    /// using the captured window frame, falling back to an explicit `highlightRect`.
+    public func resolvedScreenRect(in captureFrame: ScreenRect?) -> ScreenRect? {
+        if let highlightRect {
+            return highlightRect
+        }
+        guard let vb = visualBox, let cf = captureFrame,
+              vb.x >= 0, vb.y >= 0, vb.x <= 1, vb.y <= 1,
+              vb.width > 0, vb.height > 0 else {
+            return nil
+        }
+        let clampedW = min(1.0 - vb.x, vb.width)
+        let clampedH = min(1.0 - vb.y, vb.height)
+        return ScreenRect(
+            x: cf.x + vb.x * cf.width,
+            y: cf.y + vb.y * cf.height,
+            width: max(14, clampedW * cf.width),
+            height: max(14, clampedH * cf.height)
+        )
     }
 
     /// Parses a JSON plan decision from raw model output (tolerating markdown code fences).

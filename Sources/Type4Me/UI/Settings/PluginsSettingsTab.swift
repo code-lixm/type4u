@@ -32,6 +32,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
     @AppStorage(SkydiveSettings.defaultModeKey) private var skydiveModeRaw = SkydiveExecutionMode.guide.rawValue
     @AppStorage(SkydiveSettings.requireConfirmKey) private var skydiveRequireConfirm = true
+    @AppStorage(SkydiveSettings.alwaysUseVisionKey) private var skydiveAlwaysVision = false
 
     @State private var host = PluginHost.shared
     @State private var skydive = SkydiveDesktopPlugin.shared
@@ -308,6 +309,16 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                             "Pauses on destructive, payment, or terminal Enter actions for confirmation; password fields are always blocked"
                         ),
                         isOn: $skydiveRequireConfirm
+                    )
+                    SettingsDivider()
+
+                    settingsToggleRow(
+                        L("始终附带窗口视觉截图（VLM 定位）", "Always Attach Window Screenshot (VLM)"),
+                        subtitle: L(
+                            "关闭时仅在 AX 控件树稀疏（Electron / 画布 / WebView）时按需截屏；开启后每步均结合视觉模型精确定位",
+                            "When off, screenshots attach on demand for sparse AX trees (Electron/Canvas); when on, every step uses VLM vision grounding"
+                        ),
+                        isOn: $skydiveAlwaysVision
                     )
 
                     SettingsDivider()

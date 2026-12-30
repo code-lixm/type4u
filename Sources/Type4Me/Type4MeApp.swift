@@ -15,6 +15,7 @@ struct Type4MeApp: App {
         } label: {
             MenuBarIcon.label(isRecording: appDelegate.appState.barPhase == .recording)
         }
+        .menuBarExtraStyle(.window)
 
         Window(L("Type4U 设置", "Type4U Settings"), id: "settings") {
             SettingsView()
@@ -204,6 +205,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WhisperBoostSettings.registerDefaults()
         SkydiveSettings.registerDefaults()
         PluginHost.shared.reloadAll()
+        DynamicIslandSettings.registerDefaults()
+        DynamicIslandController.shared.attach(appState: appState)
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -479,6 +482,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.safeResetHotkeyState()
                     }
                     self.processingWatchdog?.observe(phase: appState.barPhase)
+                    if DynamicIslandSettings.isEnabled() {
+                        DynamicIslandController.shared.showOrUpdate(for: appState.barPhase)
+                    }
             }
         }
 
@@ -2032,6 +2038,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         SkydiveDesktopPlugin.shared.stop(clearOverlay: true)
         PluginHost.shared.stopAllExternalProcesses()
+        Task { await ExternalASRPluginRuntimePool.shared.stopAll() }
         appUpdater.appWillTerminate()
         SyncController.shared.stop()
         hotkeyManager.stop()

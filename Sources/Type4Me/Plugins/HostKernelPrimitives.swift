@@ -434,13 +434,30 @@ actor HostLLMProxy {
     static let shared = HostLLMProxy()
     private var cache = LLMClientCache()
 
-    func complete(systemPrompt: String, userText: String) async throws -> String {
+    func complete(
+        systemPrompt: String,
+        userText: String,
+        imageBase64JPEG: String? = nil
+    ) async throws -> String {
         guard let resolved = LLMRuntime.resolve(cache: &cache) else {
             throw NSError(
                 domain: "Type4U.PluginHost",
                 code: -1,
                 userInfo: [NSLocalizedDescriptionKey: L("未配置可用的 LLM 模型，请先在「引擎 → 模型」中配置。", "No LLM model configured. Configure one under Engines → Models first.")]
             )
+        }
+        if let imageB64 = imageBase64JPEG, !imageB64.isEmpty {
+            do {
+                return try await completeVision(
+                    providerID: resolved.runtime.providerID,
+                    config: resolved.runtime.config,
+                    systemPrompt: systemPrompt,
+                    userText: userText,
+                    imageBase64JPEG: imageB64
+                )
+            } catch {
+                DebugFileLogger.log("skydive: vision call failed (\(error.localizedDescription)), falling back to AX text-only")
+            }
         }
         let prompt = "\(systemPrompt)\n\n{text}"
         return try await resolved.runtime.client.process(
@@ -449,5 +466,113 @@ actor HostLLMProxy {
             config: resolved.runtime.config,
             inputBoundary: .cachedSystemPrefix(systemPrompt)
         )
+    }
+
+    /// Sends a multimodal (text + JPEG screenshot) chat request directly to the
+    /// configured provider endpoint (OpenAI-compatible / Magpie / Gemini / Ollama or Claude).
+    private func completeVision(
+        providerID: String,
+        config: LLMConfig,
+        systemPrompt: String,
+        userText: String,
+        imageBase64JPEG: String
+    ) async throws -> String {
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        if ProxyBypassMode.current.bypassLLM {
+            sessionConfig.connectionProxyDictionary = [:]
+        }
+        sessionConfig.timeoutIntervalForRequest = 30
+        let session = URLSession(configuration: sessionConfig)
+        defer { session.invalidateAndCancel() }
+
+        let isClaude = (providerID == LLMProvider.claude.rawValue)
+        let endpointPath = isClaude ? "/messages" : "/chat/completions"
+        let trimmedBase = config.baseURL.hasSuffix("/") ? String(config.baseURL.dropLast()) : config.baseURL
+        guard let url = URL(string: "\(trimmedBase)\(endpointPath)") else {
+            throw LLMError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 30
+
+        let payload: [String: Any]
+        if isClaude {
+            request.setValue(config.apiKey, forHTTPHeaderField: "x-api-key")
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            payload = [
+                "model": config.model,
+                "max_tokens": 1024,
+                "system": systemPrompt,
+                "messages": [[
+                    "role": "user",
+                    "content": [
+                        [
+                            "type": "image",
+                            "source": [
+                                "type": "base64",
+                                "media_type": "image/jpeg",
+                                "data": imageBase64JPEG,
+                            ],
+                        ],
+                        [
+                            "type": "text",
+                            "text": userText,
+                        ],
+                    ],
+                ]],
+            ]
+        } else {
+            if !config.apiKey.isEmpty {
+                request.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization")
+            }
+            if providerID == LLMProvider.magpie.rawValue {
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+                request.setValue("Type4Me/\(version)", forHTTPHeaderField: "User-Agent")
+            }
+            payload = [
+                "model": config.model,
+                "stream": false,
+                "messages": [
+                    ["role": "system", "content": systemPrompt],
+                    [
+                        "role": "user",
+                        "content": [
+                            ["type": "text", "text": userText],
+                            [
+                                "type": "image_url",
+                                "image_url": [
+                                    "url": "data:image/jpeg;base64,\(imageBase64JPEG)",
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ]
+        }
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+            let detail = String(data: data.prefix(240), encoding: .utf8) ?? ""
+            throw LLMError.requestFailedWithDetail(code, detail)
+        }
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw LLMError.emptyResponse("invalid json")
+        }
+        if isClaude,
+           let content = json["content"] as? [[String: Any]],
+           let text = content.compactMap({ $0["text"] as? String }).first {
+            return text.strippingThinkTags()
+        }
+        if let choices = json["choices"] as? [[String: Any]],
+           let msg = choices.first?["message"] as? [String: Any],
+           let text = msg["content"] as? String {
+            return text.strippingThinkTags()
+        }
+        throw LLMError.emptyResponse("no text content in vision response")
     }
 }

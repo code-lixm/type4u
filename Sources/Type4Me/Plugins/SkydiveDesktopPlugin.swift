@@ -6,11 +6,13 @@ import Type4UPluginCore
 enum SkydiveSettings {
     static let defaultModeKey = "tf_skydiveDefaultMode"
     static let requireConfirmKey = "tf_skydiveRequireConfirm"
+    static let alwaysUseVisionKey = "tf_skydiveAlwaysUseVision"
 
     static func registerDefaults(_ defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
             defaultModeKey: SkydiveExecutionMode.guide.rawValue,
             requireConfirmKey: true,
+            alwaysUseVisionKey: false,
         ])
     }
 
@@ -22,6 +24,10 @@ enum SkydiveSettings {
     static func requireConfirmation(_ defaults: UserDefaults = .standard) -> Bool {
         if defaults.object(forKey: requireConfirmKey) == nil { return true }
         return defaults.bool(forKey: requireConfirmKey)
+    }
+
+    static func alwaysUseVision(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: alwaysUseVisionKey)
     }
 }
 
@@ -160,11 +166,14 @@ final class SkydiveDesktopPlugin {
         defer {
             isRunning = false
             HostInputActuator.shared.disarmKillSwitch()
+            DynamicIslandController.shared.showOrUpdate(for: .hidden, skydive: self)
         }
 
+        DynamicIslandController.shared.showOrUpdate(for: .hidden, skydive: self)
         let effectiveMax = mode == .guide ? 1 : max(1, min(maxSteps, 10))
         var activeGoal = goal
         var historyLines: [String] = []
+        var lastStepMissedTarget = false
 
         for stepIdx in 1...effectiveMax {
             guard !Task.isCancelled, !HostInputActuator.shared.isEmergencyStopped else { return }
@@ -177,7 +186,7 @@ final class SkydiveDesktopPlugin {
                 historyLines.append("User live steer: \(steers)")
             }
 
-            // 1. OBSERVE: AX-first element tree (+ optional window frame).
+            // 1. OBSERVE: AX-first element tree + on-demand VLM window screenshot when AX is sparse.
             guard let snapshot = HostAXInspector.captureFrontmostSnapshot() else {
                 let msg = L("无法读取当前窗口控件树，请检查辅助功能权限。", "Could not inspect active window. Check Accessibility permission.")
                 steps.append(SkydiveSessionStep(stepIndex: stepIdx, status: .blocked, message: msg))
@@ -186,21 +195,30 @@ final class SkydiveDesktopPlugin {
                 return
             }
 
+            let wantsVision = (snapshot.elements.count < 12)
+                || SkydiveSettings.alwaysUseVision()
+                || lastStepMissedTarget
+            let screenshot: ScreenCaptureResult? = (wantsVision && HostScreenCaptureProvider.hasScreenRecordingPermission)
+                ? HostScreenCaptureProvider.capture(request: ScreenCaptureRequest(target: .frontmostWindow, maxDimension: 1280, jpegQuality: 0.72))
+                : nil
+
             // Draw subtle blue border around target window while operating.
             var frameAnnotations: [OverlayAnnotation] = []
-            if let winFrame = snapshot.windowFrame {
+            if let winFrame = snapshot.windowFrame ?? screenshot?.frame {
                 frameAnnotations.append(OverlayAnnotation(kind: .windowBorder, rect: winFrame))
             }
+            let bannerText = mode == .guide
+                ? (screenshot != nil ? L("Skydive 视觉+AX 分析中…", "Skydive Guide (VLM+AX): analyzing…") : L("Skydive 指路中：分析界面…", "Skydive Guide: inspecting window…"))
+                : (screenshot != nil ? L("Skydive 第 \(stepIdx) 步：视觉定位中…", "Skydive Step \(stepIdx) (VLM): planning…") : L("Skydive 第 \(stepIdx) 步：规划动作…", "Skydive Step \(stepIdx): planning…"))
             DesktopOverlayController.shared.show(
                 annotations: frameAnnotations,
-                statusBanner: mode == .guide
-                    ? L("Skydive 指路中：分析界面…", "Skydive Guide: inspecting window…")
-                    : L("Skydive 第 \(stepIdx) 步：规划动作…", "Skydive Step \(stepIdx): planning…"),
+                statusBanner: bannerText,
                 mode: mode
             )
+            DynamicIslandController.shared.showOrUpdate(for: .hidden, skydive: self)
 
-            // 2. PLAN via Host LLM Proxy (reuses configured Magpie / Gemini / OpenAI / Claude / Ollama).
-            let systemPrompt = Self.plannerSystemPrompt(mode: mode)
+            // 2. PLAN via Host LLM Proxy (multimodal when screenshot is attached, AX-only otherwise).
+            let systemPrompt = Self.plannerSystemPrompt(mode: mode, hasScreenshot: screenshot != nil)
             var userPayload = """
             Goal: \(activeGoal)
             Mode: \(mode.rawValue)
@@ -209,13 +227,20 @@ final class SkydiveDesktopPlugin {
             Active Window AX Tree:
             \(snapshot.compactPromptSummary())
             """
+            if let sc = screenshot {
+                userPayload += "\n\nAttached Window Screenshot: \(sc.pixelWidth)x\(sc.pixelHeight) px covering frame x=\(Int(sc.frame.x)) y=\(Int(sc.frame.y)) w=\(Int(sc.frame.width)) h=\(Int(sc.frame.height)). If the desired control is missing from the AX tree, return normalized `visual_box` (x, y, width, height in 0..1)."
+            }
             if !historyLines.isEmpty {
                 userPayload += "\n\nPrevious Steps:\n" + historyLines.joined(separator: "\n")
             }
 
             let rawReply: String
             do {
-                rawReply = try await HostLLMProxy.shared.complete(systemPrompt: systemPrompt, userText: userPayload)
+                rawReply = try await HostLLMProxy.shared.complete(
+                    systemPrompt: systemPrompt,
+                    userText: userPayload,
+                    imageBase64JPEG: screenshot?.base64JPEG
+                )
             } catch {
                 let msg = L("规划模型调用失败：\(error.localizedDescription)", "Planner LLM failed: \(error.localizedDescription)")
                 steps.append(SkydiveSessionStep(stepIndex: stepIdx, status: .blocked, message: msg))
@@ -240,7 +265,10 @@ final class SkydiveDesktopPlugin {
                 snapshot.elements.first(where: { $0.ref == ref })
             }
 
-            let highlightBox = targetElement?.frame ?? plan.highlightRect
+            let visualRect = plan.resolvedScreenRect(in: screenshot?.frame ?? snapshot.windowFrame)
+            let highlightBox = targetElement?.frame ?? visualRect
+            lastStepMissedTarget = (highlightBox == nil)
+
             var overlayItems = frameAnnotations
             if let box = highlightBox {
                 overlayItems.append(
@@ -256,6 +284,7 @@ final class SkydiveDesktopPlugin {
             steps.append(SkydiveSessionStep(stepIndex: stepIdx, status: plan.status, message: plan.message))
             lastSummary = plan.message
             historyLines.append("Step \(stepIdx) [\(plan.status.rawValue)]: \(plan.message)")
+            DynamicIslandController.shared.showOrUpdate(for: .hidden, skydive: self)
 
             // 3. GUIDE MODE or DONE / BLOCKED: render clear click-through overlay and finish.
             if mode == .guide || plan.status == .guide || plan.status == .done || plan.status == .blocked {
@@ -269,7 +298,7 @@ final class SkydiveDesktopPlugin {
             }
 
             // 4. ACT MODE: run kernel safety policy & guarded actuation.
-            guard let action = plan.action else {
+            guard var action = plan.action else {
                 DesktopOverlayController.shared.show(
                     annotations: overlayItems,
                     statusBanner: plan.message,
@@ -277,6 +306,21 @@ final class SkydiveDesktopPlugin {
                     autoDismissAfter: .seconds(5)
                 )
                 return
+            }
+
+            // When VLM grounded the target via `visual_box` without an AX ref, inject its center point.
+            if targetElement == nil, action.x == nil, action.y == nil, let box = visualRect {
+                action = InputActionRequest(
+                    kind: action.kind,
+                    elementRef: action.elementRef,
+                    x: box.centerX,
+                    y: box.centerY,
+                    deltaY: action.deltaY,
+                    text: action.text,
+                    key: action.key,
+                    modifiers: action.modifiers,
+                    targetLabel: action.targetLabel
+                )
             }
 
             DesktopOverlayController.shared.show(
@@ -338,28 +382,33 @@ final class SkydiveDesktopPlugin {
         pendingConfirmation = confirmation
         DesktopOverlayController.shared.show(
             annotations: DesktopOverlayController.shared.state.annotations,
-            statusBanner: L("高危确认：\(confirmation.reason)（说「确认」或在插件页点击放行）", "Confirm: \(confirmation.reason) (say 'confirm' or approve in Plugins)"),
+            statusBanner: L("高危确认：\(confirmation.reason)（说「确认」或在灵动岛/插件页点击放行）", "Confirm: \(confirmation.reason) (say 'confirm' or allow in Island/Plugins)"),
             mode: .act
         )
+        DynamicIslandController.shared.showOrUpdate(for: .hidden, skydive: self)
         return await withCheckedContinuation { cont in
             confirmationContinuation = cont
         }
     }
 
-    static func plannerSystemPrompt(mode: SkydiveExecutionMode) -> String {
+    static func plannerSystemPrompt(mode: SkydiveExecutionMode, hasScreenshot: Bool = false) -> String {
         let modeGuidance = mode == .guide
-            ? "You are in GUIDE mode. NEVER emit an executable input action. Pick the single best AX element `target_ref` (e.g. \"e4\") to highlight on screen and explain concisely in Chinese what the user should click or do."
-            : "You are in ACT mode. Pick ONE precise next step using an AX `element_ref` (preferred) or screen coordinates. Stop with status \"done\" once the goal is satisfied, or \"blocked\" if impossible or unsafe."
+            ? "You are in GUIDE mode. NEVER emit an executable input action. Pick the single best AX element `target_ref` (e.g. \"e4\") or normalized `visual_box` to highlight on screen and explain concisely in Chinese what the user should click or do."
+            : "You are in ACT mode. Pick ONE precise next step using an AX `element_ref` (preferred) or normalized `visual_box` (when using the attached screenshot). Stop with status \"done\" once the goal is satisfied, or \"blocked\" if impossible or unsafe."
+        let visionGuidance = hasScreenshot
+            ? "5. A screenshot of the active window is attached. When the target is inside a Canvas/Electron/WebView element missing from the AX tree, return `\"visual_box\":{\"x\":0.0..1.0,\"y\":0.0..1.0,\"width\":0.0..1.0,\"height\":0.0..1.0}` relative to the screenshot."
+            : "5. Prefer referencing exact `eN` refs from the provided AX tree instead of guessing pixel coordinates."
         return """
         You are Type4U's Skydive macOS desktop agent planner.
         \(modeGuidance)
         Output STRICTLY one single-line JSON object matching:
-        {"status":"guide"|"act"|"done"|"blocked","message":"简明中文说明","target_ref":"e1","action":{"kind":"click"|"double_click"|"right_click"|"scroll"|"type_text"|"hotkey"|"press_key","element_ref":"e1","text":null,"key":null,"modifiers":null,"delta_y":null,"target_label":"按钮名"}}
+        {"status":"guide"|"act"|"done"|"blocked","message":"简明中文说明","target_ref":"e1","visual_box":null,"action":{"kind":"click"|"double_click"|"right_click"|"scroll"|"type_text"|"hotkey"|"press_key","element_ref":"e1","text":null,"key":null,"modifiers":null,"delta_y":null,"target_label":"按钮名"}}
         Rules:
-        1. Prefer referencing exact `eN` refs from the provided AX tree instead of guessing pixel coordinates.
+        1. Prefer referencing exact `eN` refs from the provided AX tree when available.
         2. Never attempt to read or type into `[SECURE]` password fields.
         3. Omit `action` or set it to null when status is `guide`, `done`, or `blocked`.
         4. No markdown fences, no commentary outside the JSON object.
+        \(visionGuidance)
         """
     }
 }

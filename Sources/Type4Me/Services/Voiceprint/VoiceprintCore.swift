@@ -83,7 +83,7 @@ enum VoiceprintMath {
             ? (pairs[mid - 1] + pairs[mid]) * 0.5
             : pairs[mid]
         guard median.isFinite else { return 0.45 }
-        return max(0.42, min(0.62, median - 0.18))
+        return max(0.42, min(0.62, median - 0.20))
     }
 
     /// Similarity against the centroid of the enrolled samples.
@@ -101,7 +101,7 @@ struct VoiceprintGateConfig: Equatable, Sendable {
     var rejectMargin: Float
     var minSpeechDurationMs: Int
 
-    init(threshold: Float = 0.45, rejectMargin: Float = 0.08, minSpeechDurationMs: Int = 500) {
+    init(threshold: Float = 0.48, rejectMargin: Float = 0.06, minSpeechDurationMs: Int = 500) {
         self.threshold = threshold
         self.rejectMargin = rejectMargin
         self.minSpeechDurationMs = minSpeechDurationMs

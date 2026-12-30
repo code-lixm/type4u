@@ -109,7 +109,17 @@ final class VoiceprintStore: @unchecked Sendable {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(VoiceprintProfile.self, from: data)
+        guard var profile = try? decoder.decode(VoiceprintProfile.self, from: data) else {
+            return nil
+        }
+        // Automatically upgrade legacy profiles whose stored threshold was calibrated
+        // with the old min-pair formula below the 0.42 safety floor.
+        if profile.embeddings.count >= 2,
+           let stored = profile.threshold,
+           stored < 0.42 {
+            profile.threshold = VoiceprintMath.calibratedThreshold(for: profile.embeddings)
+        }
+        return profile
     }
 }
 

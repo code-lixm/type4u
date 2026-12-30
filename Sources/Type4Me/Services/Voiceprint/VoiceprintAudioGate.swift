@@ -1,8 +1,12 @@
 import Foundation
 
-/// Outcome of a whole-utterance bypass voiceprint check.
+/// Outcome of a bypass voiceprint check (whole-utterance or windowed).
 enum VoiceprintVerificationOutcome: Equatable, Sendable {
     case accepted(similarity: Float?, speechMs: Int)
+    /// Recording contained both the enrolled owner and a non-owner voice (e.g. TV
+    /// or someone else talking while the hotkey was held). `ownerPCM` holds only
+    /// the verified owner speech windows for clean re-transcription.
+    case mixedSpeaker(ownerPCM: Data, acceptedMs: Int, rejectedMs: Int, minSimilarity: Float)
     case rejected(similarity: Float, speechMs: Int, threshold: Float)
 }
 
@@ -98,14 +102,102 @@ final class VoiceprintAudioGate: @unchecked Sendable {
         }
 
         do {
-            let embedding = try await embedder.embedding(for: verifySlice, sampleRate: config.sampleRate)
             let gate = VoiceprintGate(profile: profile, config: config.gateConfig)
+            let threshold = gate.effectiveThreshold
+
+            // For utterances >= 2.6s, verify in ~2.0s windows so a mixed-speaker
+            // recording (e.g. owner speaks first, then TV/colleague speaks while Fn
+            // is still held) cannot slip past a blended whole-utterance embedding.
+            let windowSamples = config.sampleRate * 2
+            let minTailSamples = config.sampleRate
+            if speech.count >= Int(Double(config.sampleRate) * 2.6) {
+                var windows: [ArraySlice<Float>] = []
+                var offset = 0
+                while offset < speech.count {
+                    let remaining = speech.count - offset
+                    if remaining < windowSamples + minTailSamples {
+                        windows.append(speech[offset..<speech.count])
+                        break
+                    }
+                    windows.append(speech[offset..<(offset + windowSamples)])
+                    offset += windowSamples
+                }
+
+                var ownerSlices: [ArraySlice<Float>] = []
+                var acceptedMs = 0
+                var rejectedMs = 0
+                var minSim: Float = 1.0
+                var maxSim: Float = -1.0
+                var activeWindowCount = 0
+
+                let silenceFloor: Float = WhisperBoostSettings.isEnabled() ? 0.002 : 0.004
+                for slice in windows {
+                    let sliceArr = Array(slice)
+                    let sliceMs = sliceArr.count * 1000 / config.sampleRate
+                    if Self.rms(sliceArr) < silenceFloor {
+                        // Silent pause between phrases: keep with owner context only if needed
+                        continue
+                    }
+                    activeWindowCount += 1
+                    let emb = try await embedder.embedding(for: sliceArr, sampleRate: config.sampleRate)
+                    let sim = max(
+                        VoiceprintMath.centroidSimilarity(emb, profile: profile),
+                        VoiceprintMath.bestSimilarity(emb, profile: profile)
+                    )
+                    minSim = min(minSim, sim)
+                    maxSim = max(maxSim, sim)
+                    if gate.decide(similarity: sim) == .reject {
+                        rejectedMs += sliceMs
+                    } else {
+                        acceptedMs += sliceMs
+                        ownerSlices.append(slice)
+                    }
+                }
+
+                if activeWindowCount > 0 {
+                    if ownerSlices.isEmpty {
+                        DebugFileLogger.log(
+                            String(
+                                format: "voiceprint: windowed reject speechMs=%d windows=%d maxSim=%.3f threshold=%.2f",
+                                speechMs, activeWindowCount, maxSim, threshold
+                            )
+                        )
+                        return .rejected(similarity: maxSim, speechMs: speechMs, threshold: threshold)
+                    }
+                    if rejectedMs > 0 {
+                        var ownerSamples: [Float] = []
+                        ownerSamples.reserveCapacity(ownerSlices.reduce(0) { $0 + $1.count })
+                        for s in ownerSlices { ownerSamples.append(contentsOf: s) }
+                        let ownerPCM = Self.pcmData(from: ownerSamples)
+                        DebugFileLogger.log(
+                            String(
+                                format: "voiceprint: mixed speaker isolated acceptedMs=%d rejectedMs=%d minSim=%.3f maxSim=%.3f threshold=%.2f",
+                                acceptedMs, rejectedMs, minSim, maxSim, threshold
+                            )
+                        )
+                        return .mixedSpeaker(
+                            ownerPCM: ownerPCM,
+                            acceptedMs: acceptedMs,
+                            rejectedMs: rejectedMs,
+                            minSimilarity: minSim
+                        )
+                    }
+                    DebugFileLogger.log(
+                        String(
+                            format: "voiceprint: windowed accept speechMs=%d windows=%d minSim=%.3f threshold=%.2f",
+                            speechMs, activeWindowCount, minSim, threshold
+                        )
+                    )
+                    return .accepted(similarity: minSim, speechMs: speechMs)
+                }
+            }
+
+            let embedding = try await embedder.embedding(for: verifySlice, sampleRate: config.sampleRate)
             let similarity = max(
                 VoiceprintMath.centroidSimilarity(embedding, profile: profile),
                 VoiceprintMath.bestSimilarity(embedding, profile: profile)
             )
             let decision = gate.decide(similarity: similarity)
-            let threshold = gate.effectiveThreshold
             DebugFileLogger.log(
                 String(
                     format: "voiceprint: bypass speechMs=%d similarity=%.3f threshold=%.2f verdict=%@",
@@ -123,6 +215,16 @@ final class VoiceprintAudioGate: @unchecked Sendable {
             DebugFileLogger.log("voiceprint: embedding unavailable (\(error)), accepting utterance")
             return .accepted(similarity: nil, speechMs: speechMs)
         }
+    }
+
+    static func pcmData(from samples: [Float]) -> Data {
+        var data = Data(capacity: samples.count * 2)
+        for sample in samples {
+            let clamped = max(-1, min(1, sample))
+            var value = Int16(clamped * 32767).littleEndian
+            withUnsafeBytes(of: &value) { data.append(contentsOf: $0) }
+        }
+        return data
     }
 
     // MARK: - PCM helpers

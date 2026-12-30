@@ -263,4 +263,62 @@ final class PluginArchitectureTests: XCTestCase {
         host.setEnabled(true, for: BuiltinPluginIDs.skydiveDesktop)
         XCTAssertTrue(host.isEnabled(BuiltinPluginIDs.skydiveDesktop))
     }
+
+    // MARK: - 7. Dynamic Island Geometry, VLM VisualBox & TinyASR Provider
+
+    func testDynamicIslandNotchAndExternalMonitorGeometry() {
+        let notched = DynamicIslandGeometry.NotchMetrics(
+            hasPhysicalNotch: true,
+            notchWidth: 220,
+            notchHeight: 38,
+            screenFrame: CGRect(x: 0, y: 0, width: 1800, height: 1169),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1131)
+        )
+        let notchedFrame = DynamicIslandGeometry.panelFrame(for: notched, islandWidth: 388, islandHeight: 38, shadowInset: 16)
+        XCTAssertEqual(notchedFrame.maxY, 1169, accuracy: 1.0, "Notched display must fuse flush to physical top edge")
+        XCTAssertEqual(notchedFrame.midX, 900, accuracy: 1.0)
+
+        let external = DynamicIslandGeometry.NotchMetrics(
+            hasPhysicalNotch: false,
+            notchWidth: 180,
+            notchHeight: 34,
+            screenFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1055)
+        )
+        let extFrame = DynamicIslandGeometry.panelFrame(for: external, islandWidth: 388, islandHeight: 38, shadowInset: 16)
+        XCTAssertEqual(extFrame.maxY, 1049, accuracy: 1.0, "External display must float 6pt below menu bar")
+        XCTAssertEqual(extFrame.midX, 1920 + 960, accuracy: 1.0)
+    }
+
+    func testSkydiveVLMVisualBoxResolvesToExactScreenCoordinates() {
+        let raw = """
+        {"status":"guide","message":"点击右上角导出按钮","target_ref":null,"visual_box":{"x":0.8,"y":0.1,"width":0.15,"height":0.08},"action":null}
+        """
+        let decision = SkydivePlanDecision.parse(raw)
+        XCTAssertEqual(decision?.status, .guide)
+        XCTAssertNotNil(decision?.visualBox)
+
+        let windowFrame = ScreenRect(x: 100, y: 200, width: 1000, height: 500)
+        let resolved = decision?.resolvedScreenRect(in: windowFrame)
+        XCTAssertNotNil(resolved)
+        XCTAssertEqual(resolved!.x, 900, accuracy: 0.5)
+        XCTAssertEqual(resolved!.y, 250, accuracy: 0.5)
+        XCTAssertEqual(resolved!.width, 150, accuracy: 0.5)
+        XCTAssertEqual(resolved!.height, 40, accuracy: 0.5)
+    }
+
+    func testTinyASRProviderRegistryAndHotwordPrioritization() {
+        XCTAssertNotNil(ASRProviderRegistry.entry(for: .tinyasr))
+        XCTAssertTrue(ASRProviderRegistry.capabilities(for: .tinyasr).supportsRealtimeRecognition)
+
+        let cfg = TinyASRConfig(credentials: ["language": "zh"])
+        XCTAssertEqual(cfg?.language, "zh")
+
+        // Filters out noisy dictionary entries and caps cleanly at 32 phrases.
+        let noisy = (1...40).map { "专有术语\($0)" } + ["情况；分支", "a", "最佳的（best practice）"]
+        let top = ExternalPluginASRClient.prioritizedHotwords(from: noisy, limit: 32)
+        XCTAssertEqual(top.count, 32)
+        XCTAssertFalse(top.contains("情况；分支"))
+        XCTAssertFalse(top.contains("a"))
+    }
 }

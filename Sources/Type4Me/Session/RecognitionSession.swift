@@ -2509,7 +2509,7 @@ actor RecognitionSession {
         )
 
         // Combine confirmed segments + any trailing unconfirmed partial.
-        let effectiveText = currentTranscript.displayText
+        var effectiveText = currentTranscript.displayText
         archiveASRSampleIfEnabled(
             rawText: effectiveText,
             provider: provider,
@@ -2518,11 +2518,55 @@ actor RecognitionSession {
                 ? "cancelled"
                 : (needsBatchFallback ? "batch_fallback" : "completed")
         )
+        let configForVoiceprintIsolation = currentConfig
         currentConfig = nil
 
         if let voiceprintVerifyTask {
             let outcome = await voiceprintVerifyTask.value
-            if case .rejected(let similarity, let speechMs, let threshold) = outcome {
+            switch outcome {
+            case .accepted:
+                break
+            case .mixedSpeaker(let ownerPCM, let acceptedMs, let rejectedMs, _):
+                DebugFileLogger.log(
+                    "voiceprint: re-transcribing isolated owner speech acceptedMs=\(acceptedMs) rejectedMs=\(rejectedMs) bytes=\(ownerPCM.count)"
+                )
+                if !ownerPCM.isEmpty,
+                   let config = configForVoiceprintIsolation,
+                   let isolated = await attemptBatchFallback(
+                       audio: ownerPCM,
+                       config: config,
+                       options: currentRequestOptions,
+                       provider: activeProvider
+                   ),
+                   !isolated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    currentTranscript = RecognitionTranscript(
+                        confirmedSegments: [isolated],
+                        partialText: "",
+                        authoritativeText: isolated,
+                        isFinal: true
+                    )
+                    effectiveText = isolated
+                    DebugFileLogger.log("voiceprint: isolated owner transcript chars=\(isolated.count)")
+                } else {
+                    DebugFileLogger.log("voiceprint: mixed speaker isolation produced empty text, skipping output")
+                    if case .revise(let prepared) = recordingPurpose {
+                        await ReviseCoordinator.shared.cancel(transactionID: prepared.transactionID)
+                        cleanupSessionAfterRevise(myGeneration: myGeneration)
+                        return
+                    }
+                    onASREvent?(.processingResult(text: ""))
+                    onASREvent?(.completed)
+                    if sessionGeneration == myGeneration, state != .idle {
+                        state = .idle
+                        hasEmittedReadyForCurrentSession = false
+                        currentTranscript = .empty
+                        warmUpASRConnection()
+                    }
+                    resetSessionLLMState()
+                    SystemVolumeManager.restore()
+                    return
+                }
+            case .rejected(let similarity, let speechMs, let threshold):
                 DebugFileLogger.log(
                     String(
                         format: "voiceprint: rejected utterance speechMs=%d similarity=%.3f threshold=%.2f, skipping output",
