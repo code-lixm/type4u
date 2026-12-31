@@ -1484,6 +1484,9 @@ struct VocabularyTab: View, SettingsCardHelpers {
         let toRemove = selectedHotwords
         hotwords.removeAll { toRemove.contains($0) }
         HotwordStorage.save(hotwords)
+        for word in toRemove {
+            HotwordMemoryStore.shared.dismissAcrossScopes(word: word)
+        }
         selectedHotwords.removeAll()
         confirmBulkDeleteArmed = false
         isSelectionMode = false
@@ -1493,9 +1496,17 @@ struct VocabularyTab: View, SettingsCardHelpers {
 
     private func applyAnomalyCleanup() {
         let partitioned = HotwordHealthAnalyzer.partitionAnomalies(in: hotwords)
-        guard !partitioned.anomalies.isEmpty else { return }
-        hotwords = partitioned.clean
-        HotwordStorage.save(hotwords)
+        let memoryAnomalies = HotwordMemoryStore.shared.activePromotedEntries()
+            .map(\.word)
+            .filter { HotwordHealthAnalyzer.isAnomaly($0) }
+        guard !partitioned.anomalies.isEmpty || !memoryAnomalies.isEmpty else { return }
+        if !partitioned.anomalies.isEmpty {
+            hotwords = partitioned.clean
+            HotwordStorage.save(hotwords)
+        }
+        for word in Set(partitioned.anomalies + memoryAnomalies) {
+            HotwordMemoryStore.shared.dismissAcrossScopes(word: word)
+        }
         if selectedBucket == .anomalies {
             selectedBucket = .all
         }

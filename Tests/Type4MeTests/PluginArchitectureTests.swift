@@ -1,6 +1,7 @@
 import XCTest
 @testable import Type4Me
 @testable import Type4UPluginCore
+@testable import Type4MeIntelliSenseCore
 
 final class PluginArchitectureTests: XCTestCase {
     private var tempDir: URL!
@@ -505,5 +506,106 @@ final class PluginArchitectureTests: XCTestCase {
         // 4. Local-only sync keys registered properly.
         XCTAssertTrue(SyncedPreferences.localOnly.contains(SkydiveSettings.backendKey))
         XCTAssertTrue(SyncedPreferences.localOnly.contains(SkydiveSettings.freefallBrainURLKey))
+    }
+
+    // MARK: - 10. Regression Guards for Today's 10-Bug Audit
+
+    func testNonChineseLocaleIntelliSensePromptHitsCachedSystemPrefix() {
+        let request = IntelliSenseRequest(
+            text: "schedule a standup tomorrow at 9am",
+            context: .appOnly(TargetApplicationContext(processIdentifier: nil, bundleIdentifier: "com.apple.Notes", displayName: "Notes")),
+            settings: IntelliSenseSettings(),
+            expressionProfile: nil,
+            vocabularyHints: ["Type4U"]
+        )
+        let prompt = IntelliSensePromptBuilder.build(request: request, locale: .ja)
+        let expectedPrefix = IntelliSensePromptBuilder.staticSystemPrefix(for: .ja)
+        let prepared = LLMPreparedPrompt.make(
+            text: request.text,
+            prompt: prompt,
+            inputBoundary: .cachedSystemPrefix(expectedPrefix)
+        )
+        XCTAssertEqual(prepared.system, IntelliSensePromptBuilder.internationalStaticSystemPrefix)
+        XCTAssertTrue(prepared.user.contains("# Dictation to Refine"))
+        XCTAssertTrue(prepared.user.contains("schedule a standup tomorrow at 9am"))
+        XCTAssertFalse(prepared.user.contains("# 角色与边界"))
+    }
+
+    func testMouseYankKillSwitchGraceWindowAndDistanceThreshold() {
+        let now = ContinuousClock.now
+        let expected = CGPoint(x: 500, y: 300)
+
+        // Synthetic jump > 64pt inside 250ms grace window must NEVER self-trigger emergency stop.
+        XCTAssertFalse(HostInputActuator.shouldTriggerMouseYank(
+            currentCGPoint: CGPoint(x: 100, y: 100),
+            expectedCGPoint: expected,
+            now: now,
+            suppressUntil: now + .milliseconds(200)
+        ))
+
+        // After grace window expires, real physical mouse movement > 64pt triggers emergency stop.
+        XCTAssertTrue(HostInputActuator.shouldTriggerMouseYank(
+            currentCGPoint: CGPoint(x: 620, y: 300),
+            expectedCGPoint: expected,
+            now: now + .milliseconds(300),
+            suppressUntil: now + .milliseconds(200)
+        ))
+
+        // Small jitter <= 64pt after grace window does not trigger emergency stop.
+        XCTAssertFalse(HostInputActuator.shouldTriggerMouseYank(
+            currentCGPoint: CGPoint(x: 530, y: 320),
+            expectedCGPoint: expected,
+            now: now + .milliseconds(300),
+            suppressUntil: now + .milliseconds(200)
+        ))
+    }
+
+    func testDesktopOverlayMultiDisplayCGFrameConversion() {
+        let primaryHeight: CGFloat = 982
+        // 1. Primary MacBook screen (AppKit bottom-left 0,0 -> CG top-left 0,0)
+        let primaryCG = DesktopOverlayController.cgFrame(
+            forAppKitFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            primaryScreenHeight: primaryHeight
+        )
+        XCTAssertEqual(primaryCG, CGRect(x: 0, y: 0, width: 1512, height: 982))
+
+        // 2. External display stacked ABOVE primary (AppKit y=982..2422 -> CG y=-1440..0)
+        let aboveCG = DesktopOverlayController.cgFrame(
+            forAppKitFrame: CGRect(x: 0, y: 982, width: 3440, height: 1440),
+            primaryScreenHeight: primaryHeight
+        )
+        XCTAssertEqual(aboveCG, CGRect(x: 0, y: -1440, width: 3440, height: 1440))
+
+        // 3. External display to the RIGHT with taller height (AppKit y=0..1080 -> CG y=-98..982)
+        let rightCG = DesktopOverlayController.cgFrame(
+            forAppKitFrame: CGRect(x: 1512, y: 0, width: 1920, height: 1080),
+            primaryScreenHeight: primaryHeight
+        )
+        XCTAssertEqual(rightCG, CGRect(x: 1512, y: -98, width: 1920, height: 1080))
+    }
+
+    func testFreefallDisplayDescriptorMatchesStrictProtocolV1Schema() {
+        let display = FreefallBridgeManager.makeDisplayDescriptor(
+            id: "main",
+            widthPt: 1512,
+            heightPt: 982,
+            scale: 2.0,
+            originX: 0,
+            originY: 0
+        )
+        XCTAssertEqual(Set(display.keys), ["id", "width_pt", "height_pt", "scale", "origin"])
+        XCTAssertEqual(display["id"] as? String, "main")
+        XCTAssertEqual(display["width_pt"] as? Double, 1512)
+        XCTAssertEqual(display["height_pt"] as? Double, 982)
+        XCTAssertEqual(display["scale"] as? Double, 2.0)
+        XCTAssertEqual(display["origin"] as? [Double], [0, 0])
+    }
+
+    func testSceneControlledTogglesStayLocalOnlyToPreventCrossMacOverwrite() {
+        XCTAssertTrue(SyncedPreferences.localOnly.contains(ScenePresetSettings.activePresetIDKey))
+        XCTAssertTrue(SyncedPreferences.localOnly.contains(DynamicIslandSettings.enabledKey))
+        XCTAssertTrue(SyncedPreferences.localOnly.contains(AppAutoModeSettings.enabledKey))
+        XCTAssertFalse(SyncedPreferences.synced.contains(DynamicIslandSettings.enabledKey))
+        XCTAssertFalse(SyncedPreferences.synced.contains(AppAutoModeSettings.enabledKey))
     }
 }

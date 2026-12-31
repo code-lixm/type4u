@@ -301,10 +301,30 @@ final class HostInputActuator {
     private(set) var isEmergencyStopped = false
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
-    private var lastSyntheticPoint: CGPoint?
+    /// Last target point (in CoreGraphics global top-left coordinates) posted synthetically.
+    private var lastSyntheticCGPoint: CGPoint?
+    /// Short grace window while WindowServer delivers the asynchronous synthetic `.mouseMoved`
+    /// event so the actuator never trips its own physical mouse-yank kill-switch.
+    private var suppressMouseYankUntil: ContinuousClock.Instant?
     private var onEmergencyStopCallback: (@MainActor () -> Void)?
 
     private init() {}
+
+    /// Pure physical mouse-yank detector in unified CoreGraphics coordinates (unit-tested).
+    nonisolated static func shouldTriggerMouseYank(
+        currentCGPoint: CGPoint,
+        expectedCGPoint: CGPoint?,
+        now: ContinuousClock.Instant,
+        suppressUntil: ContinuousClock.Instant?,
+        threshold: CGFloat = 64
+    ) -> Bool {
+        if let suppressUntil, now < suppressUntil {
+            return false
+        }
+        guard let expected = expectedCGPoint else { return false }
+        let dist = hypot(currentCGPoint.x - expected.x, currentCGPoint.y - expected.y)
+        return dist > threshold
+    }
 
     func armKillSwitch(onTriggered: @escaping @MainActor () -> Void) {
         disarmKillSwitch()
@@ -320,11 +340,17 @@ final class HostInputActuator {
             }
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
-            let current = NSEvent.mouseLocation
+            guard let currentCG = CGEvent(source: nil)?.location else { return }
+            let now = ContinuousClock.now
             Task { @MainActor in
-                guard let self, let expected = self.lastSyntheticPoint else { return }
-                let dist = hypot(current.x - expected.x, current.y - expected.y)
-                if dist > 64 {
+                guard let self else { return }
+                if Self.shouldTriggerMouseYank(
+                    currentCGPoint: currentCG,
+                    expectedCGPoint: self.lastSyntheticCGPoint,
+                    now: now,
+                    suppressUntil: self.suppressMouseYankUntil
+                ) {
+                    let dist = self.lastSyntheticCGPoint.map { hypot(currentCG.x - $0.x, currentCG.y - $0.y) } ?? 0
                     self.tripEmergencyStop(reason: "Physical mouse yank (\(Int(dist))pt)")
                 }
             }
@@ -336,7 +362,8 @@ final class HostInputActuator {
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         keyMonitor = nil
         mouseMonitor = nil
-        lastSyntheticPoint = nil
+        lastSyntheticCGPoint = nil
+        suppressMouseYankUntil = nil
         onEmergencyStopCallback = nil
     }
 
@@ -433,7 +460,8 @@ final class HostInputActuator {
     }
 
     private func postMouse(_ type: CGEventType, at pt: CGPoint) {
-        lastSyntheticPoint = NSEvent.mouseLocation
+        lastSyntheticCGPoint = pt
+        suppressMouseYankUntil = ContinuousClock.now + .milliseconds(250)
         let ev = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: .left)
         ev?.post(tap: .cghidEventTap)
     }
@@ -442,10 +470,11 @@ final class HostInputActuator {
         let downType: CGEventType = right ? .rightMouseDown : .leftMouseDown
         let upType: CGEventType = right ? .rightMouseUp : .leftMouseUp
         let button: CGMouseButton = right ? .right : .left
+        lastSyntheticCGPoint = pt
+        suppressMouseYankUntil = ContinuousClock.now + .milliseconds(250)
         if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: button) {
             move.post(tap: .cghidEventTap)
         }
-        lastSyntheticPoint = NSEvent.mouseLocation
         if let down = CGEvent(mouseEventSource: nil, mouseType: downType, mouseCursorPosition: pt, mouseButton: button),
            let up = CGEvent(mouseEventSource: nil, mouseType: upType, mouseCursorPosition: pt, mouseButton: button) {
             down.setIntegerValueField(.mouseEventClickState, value: clickCount)

@@ -159,9 +159,13 @@ final class PluginHost {
         }
 
         let proc: ExternalPluginProcess
-        if let existing = externalProcesses[pluginID] {
+        if let existing = externalProcesses[pluginID],
+           existing.extraEnvironment == extraEnvironment {
             proc = existing
         } else {
+            if let stale = externalProcesses.removeValue(forKey: pluginID) {
+                await stale.stop()
+            }
             let created = ExternalPluginProcess(
                 manifest: entry.manifest,
                 pluginDirectory: dir,

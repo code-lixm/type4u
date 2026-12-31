@@ -15,9 +15,9 @@ enum SyncedPreferences {
         "tf_autoCorrectionLearningEnabled", "tf_cppJiebaExperimentEnabled", "tf_saveASRSamples",
         "tf_hotwordMemoryEnabled", "tf_hotwordMemoryHalfLifeDays", "tf_hotwordMemoryIntervalMinutes",
         "tf_hotwordMemorySceneScoped", "tf_hotwordMemoryLLMProvider", "tf_hotwordMemoryLLMModel",
-        "tf_appAutoModeEnabled", "tf_voiceScratchpadEnabled",
+        "tf_voiceScratchpadEnabled",
         "tf_disabledPluginIDs", "tf_skydiveDefaultMode", "tf_skydiveRequireConfirm",
-        "tf_dynamicIslandEnabled", "tf_skydiveAlwaysUseVision", "tf_skydiveLLMProvider", "tf_skydiveLLMModel",
+        "tf_skydiveAlwaysUseVision", "tf_skydiveLLMProvider", "tf_skydiveLLMModel",
         "tf_voiceMBTIEnabled", "tf_voiceMBTIPromptInjectEnabled", "tf_scenePresetFocusAutoSwitch", "tf_scenePresetKeyboardAutoSwitch",
         "tf_dictationLocaleMode",
         // Text output
@@ -76,8 +76,8 @@ enum SyncedPreferences {
         "tf_voiceprintCloudEndpoint", "tf_voiceprintCloudAPIKey", "tf_voiceprintCloudModel",
         // Per-Mac microphone blacklist and quiet-room software gain
         "tf_blacklistedMicrophoneUIDs", "tf_whisperBoostEnabled", "tf_whisperBoostMode",
-        // Each Mac independently retains which synced Scene Preset is active on that machine
-        "tf_activeScenePresetID",
+        // Each Mac independently retains its active Scene Preset and scene-controlled local toggles
+        "tf_activeScenePresetID", "tf_dynamicIslandEnabled", "tf_appAutoModeEnabled",
         // Per-Mac external Freefall Brain plugin selection & local daemon URL
         "tf_skydiveBackend", "tf_freefallBrainURL",
     ]

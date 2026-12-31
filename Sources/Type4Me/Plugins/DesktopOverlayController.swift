@@ -10,6 +10,9 @@ final class DesktopOverlayState {
     var statusBanner: String? = nil
     var mode: SkydiveExecutionMode = .guide
     var isActive: Bool = false
+    /// Target display's bounding rect in CoreGraphics global top-left coordinates
+    /// (matching `AXUIElement` and `CGWindowList` coordinates across multi-monitor setups).
+    var targetScreenCGFrame: CGRect = CGRect(x: 0, y: 0, width: 1440, height: 900)
 }
 
 /// Full-screen mouse-transparent `NSPanel` that renders live highlights,
@@ -24,6 +27,20 @@ final class DesktopOverlayController {
     private var autoDismissTask: Task<Void, Never>?
 
     private init() {}
+
+    /// Converts an AppKit `NSScreen.frame` (primary display bottom-left origin, Y up)
+    /// into CoreGraphics global screen coordinates (primary display top-left origin, Y down).
+    nonisolated static func cgFrame(
+        forAppKitFrame appKitFrame: CGRect,
+        primaryScreenHeight: CGFloat
+    ) -> CGRect {
+        CGRect(
+            x: appKitFrame.minX,
+            y: primaryScreenHeight - appKitFrame.maxY,
+            width: appKitFrame.width,
+            height: appKitFrame.height
+        )
+    }
 
     func show(
         annotations: [OverlayAnnotation],
@@ -43,7 +60,7 @@ final class DesktopOverlayController {
         guard !AppDataLocation.isRunningTests else { return }
 
         if state.isActive {
-            ensurePanelVisible()
+            ensurePanelVisible(for: annotations)
             if let autoDismissAfter {
                 autoDismissTask = Task { @MainActor [weak self] in
                     try? await Task.sleep(for: autoDismissAfter)
@@ -65,11 +82,36 @@ final class DesktopOverlayController {
         hidePanel()
     }
 
-    private func ensurePanelVisible() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+    private func resolveTargetScreen(for annotations: [OverlayAnnotation]) -> (screen: NSScreen, cgFrame: CGRect)? {
+        let screens = NSScreen.screens
+        guard let primary = screens.first else { return nil }
+        let primaryHeight = primary.frame.height
+
+        if let first = annotations.first {
+            let probe = CGPoint(x: first.rect.centerX, y: first.rect.centerY)
+            for screen in screens {
+                let cg = Self.cgFrame(forAppKitFrame: screen.frame, primaryScreenHeight: primaryHeight)
+                if cg.contains(probe) {
+                    return (screen, cg)
+                }
+            }
+        }
+
+        let mouse = NSEvent.mouseLocation
+        if let underMouse = screens.first(where: { $0.frame.contains(mouse) }) {
+            return (underMouse, Self.cgFrame(forAppKitFrame: underMouse.frame, primaryScreenHeight: primaryHeight))
+        }
+        let fallback = NSScreen.main ?? primary
+        return (fallback, Self.cgFrame(forAppKitFrame: fallback.frame, primaryScreenHeight: primaryHeight))
+    }
+
+    private func ensurePanelVisible(for annotations: [OverlayAnnotation]) {
+        guard let target = resolveTargetScreen(for: annotations) else { return }
+        state.targetScreenCGFrame = target.cgFrame
+
         if panel == nil {
             let p = NSPanel(
-                contentRect: screen.frame,
+                contentRect: target.screen.frame,
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
@@ -80,12 +122,15 @@ final class DesktopOverlayController {
             p.hasShadow = false
             p.ignoresMouseEvents = true
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            let hosting = NSHostingView(rootView: DesktopOverlayCanvasView(state: state, screenFrame: screen.frame))
-            hosting.frame = CGRect(origin: .zero, size: screen.frame.size)
+            let hosting = NSHostingView(rootView: DesktopOverlayCanvasView(state: state))
+            hosting.sizingOptions = []
+            hosting.autoresizingMask = [.width, .height]
+            hosting.frame = CGRect(origin: .zero, size: target.screen.frame.size)
             p.contentView = hosting
             panel = p
         }
-        panel?.setFrame(screen.frame, display: true)
+        panel?.setFrame(target.screen.frame, display: true)
+        panel?.contentView?.frame = CGRect(origin: .zero, size: target.screen.frame.size)
         panel?.orderFrontRegardless()
     }
 
@@ -96,8 +141,7 @@ final class DesktopOverlayController {
 
 private struct DesktopOverlayCanvasView: View {
     let state: DesktopOverlayState
-    let screenFrame: CGRect
-
+    private var screenFrame: CGRect { state.targetScreenCGFrame }
     var body: some View {
         ZStack(alignment: .top) {
             Color.clear

@@ -441,7 +441,9 @@ actor AppleScheduleService {
         }
 
         var eventLines: [String] = []
-        if (try? await ensureCalendarAccess()) != nil {
+        var calendarError: Error? = nil
+        do {
+            try await ensureCalendarAccess()
             let predicate = store.predicateForEvents(withStart: rangeStart, end: rangeEnd, calendars: nil)
             let events = store.events(matching: predicate).sorted { $0.startDate < $1.startDate }
             for ev in events.prefix(12) {
@@ -449,10 +451,14 @@ actor AppleScheduleService {
                 let loc = (ev.location?.isEmpty == false) ? " @\(ev.location!)" : ""
                 eventLines.append("• \(t) \(ev.title ?? "")\(loc)")
             }
+        } catch {
+            calendarError = error
         }
 
         var reminderLines: [String] = []
-        if (try? await ensureRemindersAccess()) != nil {
+        var remindersError: Error? = nil
+        do {
+            try await ensureRemindersAccess()
             let pred = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: rangeEnd, calendars: nil)
             let reminders: [EKReminder] = await withCheckedContinuation { cont in
                 store.fetchReminders(matching: pred) { items in
@@ -467,6 +473,21 @@ actor AppleScheduleService {
                     reminderLines.append("• \(rem.title ?? "")")
                 }
             }
+        } catch {
+            remindersError = error
+        }
+
+        if calendarError != nil && remindersError != nil {
+            throw NSError(
+                domain: "Type4U.Schedule",
+                code: 5,
+                userInfo: [
+                    NSLocalizedDescriptionKey: L(
+                        "未授予日历和提醒事项权限，请在「系统设置 → 隐私与安全性」中允许 Type4U。",
+                        "Calendar and Reminders access denied. Enable Type4U in System Settings → Privacy & Security."
+                    ),
+                ]
+            )
         }
 
         var sections: [String] = []

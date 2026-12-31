@@ -35,10 +35,12 @@ actor ExternalPluginProcess {
     private var process: Process?
     private var stdinHandle: FileHandle?
     private var stdoutHandle: FileHandle?
+    private var stderrHandle: FileHandle?
     private var readTask: Task<Void, Never>?
+    private var stderrTask: Task<Void, Never>?
     private var pending: [String: CheckedContinuation<PluginRPCResponse, Error>] = [:]
     private let capabilityHandler: (@Sendable (PluginManifest, PluginRPCRequest) async -> PluginRPCResponse)?
-    private let extraEnvironment: [String: String]
+    let extraEnvironment: [String: String]
 
     init(
         manifest: PluginManifest,
@@ -99,6 +101,23 @@ actor ExternalPluginProcess {
         self.process = proc
         self.stdinHandle = inPipe.fileHandleForWriting
         self.stdoutHandle = outPipe.fileHandleForReading
+        self.stderrHandle = errPipe.fileHandleForReading
+
+        // Continuously drain stderr so a verbose external plugin can never block on the 64 KB pipe buffer.
+        let errReader = errPipe.fileHandleForReading
+        let pluginIDForLog = manifest.id
+        self.stderrTask = Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                let chunk = errReader.availableData
+                if chunk.isEmpty { break }
+                if let text = String(data: chunk, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !text.isEmpty {
+                    let preview = String(text.prefix(240))
+                    DebugFileLogger.log("plugin[\(pluginIDForLog)] stderr: \(preview)")
+                }
+            }
+        }
 
         let readerHandle = outPipe.fileHandleForReading
         self.readTask = Task.detached(priority: .utility) { [weak self] in
@@ -151,9 +170,12 @@ actor ExternalPluginProcess {
     func stop() {
         readTask?.cancel()
         readTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
         try? stdinHandle?.close()
         stdinHandle = nil
         stdoutHandle = nil
+        stderrHandle = nil
         if let proc = process, proc.isRunning {
             proc.terminate()
         }
@@ -194,9 +216,12 @@ actor ExternalPluginProcess {
     }
 
     private func handleTermination() {
+        stderrTask?.cancel()
+        stderrTask = nil
         process = nil
         stdinHandle = nil
         stdoutHandle = nil
+        stderrHandle = nil
         failAllPending(with: ExternalPluginError.processNotRunning)
     }
 

@@ -142,6 +142,10 @@ final class SkydiveDesktopPlugin {
         pendingConfirmation = nil
         isRunning = true
 
+        HostInputActuator.shared.armKillSwitch { [weak self] in
+            self?.handleEmergencyStop()
+        }
+
         // 0. Zero-LLM Instant Command fast-path (< 1 ms, skips model completely).
         if let instant = InstantDesktopCommandMatcher.match(trimmed, lastScrollDelta: lastScrollDelta) {
             runTask = Task { @MainActor [weak self] in
@@ -151,11 +155,6 @@ final class SkydiveDesktopPlugin {
         }
 
         lastSummary = Self.initialStatusBanner(for: chosenMode)
-
-        HostInputActuator.shared.armKillSwitch { [weak self] in
-            self?.handleEmergencyStop()
-        }
-
         // Optional external Freefall Brain bridge delegation when selected & ready.
         if SkydiveSettings.backend() == .freefallBridge,
            FreefallBridgeManager.shared.canHandleSession {
@@ -179,6 +178,7 @@ final class SkydiveDesktopPlugin {
         if clearOverlay {
             DesktopOverlayController.shared.clear()
         }
+        DynamicIslandController.shared.showOrUpdate(for: .hidden, skydive: self)
     }
 
     /// Receives live voice steering while a Skydive session is active.

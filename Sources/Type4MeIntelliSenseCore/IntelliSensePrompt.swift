@@ -112,9 +112,21 @@ public enum IntelliSensePromptBuilder {
     3. Normalize spoken numbers/dates/times naturally. Format 2+ distinct points as a clean numbered or bulleted list when clearly enumerated; keep single thoughts as plain sentences.
     """#
 
+    public static let internationalBaseTemplate = internationalStaticSystemPrefix + "\n\n# Dictation to Refine\n<user_dictation>{text}</user_dictation>"
+
     /// Selects the cached static system prefix best suited for the active locale.
     public static func staticSystemPrefix(for locale: SupportedLocaleRegion) -> String {
         locale.usesChinesePrompting ? staticSystemPrefix : internationalStaticSystemPrefix
+    }
+
+    /// Selects the base template matching `staticSystemPrefix(for: locale)` so upstream
+    /// prefix caching (`LLMInputBoundary.cachedSystemPrefix`) hits 100% for every locale.
+    public static func baseTemplate(for locale: SupportedLocaleRegion) -> String {
+        locale.usesChinesePrompting ? baseTemplate : internationalBaseTemplate
+    }
+
+    public static func dictationSectionMarker(for locale: SupportedLocaleRegion) -> String {
+        locale.usesChinesePrompting ? "# 待整理的口述内容" : "# Dictation to Refine"
     }
 
     /// Optional dynamic locale directive injected on the user side for non-default scripts.
@@ -126,11 +138,20 @@ public enum IntelliSensePromptBuilder {
         """
     }
 
-    public static func build(input: IntelliSensePromptInput) -> String {
-        build(input: input, text: nil)
+    public static func build(
+        input: IntelliSensePromptInput,
+        locale: SupportedLocaleRegion = .zhHans
+    ) -> String {
+        build(input: input, text: nil, locale: locale)
     }
 
-    private static func build(input: IntelliSensePromptInput, text: String?) -> String {
+    private static func build(
+        input: IntelliSensePromptInput,
+        text: String?,
+        locale: SupportedLocaleRegion
+    ) -> String {
+        let template = baseTemplate(for: locale)
+        let marker = dictationSectionMarker(for: locale)
         var additions: [String] = []
         let allowsEnhancedAwareness = input.context.availability != .blacklisted
             && input.context.availability != .sensitive
@@ -179,11 +200,11 @@ public enum IntelliSensePromptBuilder {
             additions.append(structureInstructions(for: structureIntent))
         }
 
-        guard !additions.isEmpty else { return baseTemplate }
+        guard !additions.isEmpty else { return template }
         let block = additions.joined(separator: "\n\n") + "\n\n"
-        return baseTemplate.replacingOccurrences(
-            of: "# 待整理的口述内容",
-            with: block + "# 待整理的口述内容"
+        return template.replacingOccurrences(
+            of: marker,
+            with: block + marker
         )
     }
 
@@ -210,13 +231,16 @@ public enum IntelliSensePromptBuilder {
         }
         return trimmed
     }
-    public static func build(request: IntelliSenseRequest) -> String {
+    public static func build(
+        request: IntelliSenseRequest,
+        locale: SupportedLocaleRegion = .zhHans
+    ) -> String {
         build(input: IntelliSensePromptInput(
             context: request.context,
             settings: request.settings,
             expressionProfile: request.expressionProfile,
             vocabularyHints: request.vocabularyHints
-        ), text: request.text).replacingOccurrences(of: "{text}", with: escapeData(request.text))
+        ), text: request.text, locale: locale).replacingOccurrences(of: "{text}", with: escapeData(request.text))
     }
 
     private static func vocabularyInstructions(_ hints: [String]) -> String {

@@ -435,7 +435,22 @@ actor RecognitionSession {
     }
 
     /// Pre-initialize audio subsystem so the first recording starts instantly.
-    func warmUp() { audioEngine.warmUp() }
+    func warmUp() {
+        syncAudioEngineDeviceSelection()
+        audioEngine.warmUp()
+    }
+
+    /// Synchronizes `audioEngine.selectedDeviceUID` with the active lid-aware / smart-Bluetooth-split
+    /// resolution so warm-up, pre-roll, and post-change preparation always target the exact same
+    /// microphone that `startRecording` will capture.
+    private func syncAudioEngineDeviceSelection() {
+        switch AudioInputDevicePreferenceStore.cachedCaptureResolution() {
+        case .explicitDevice(let uid):
+            audioEngine.selectedDeviceUID = uid
+        case .systemDefault:
+            audioEngine.selectedDeviceUID = nil
+        }
+    }
 
     /// Pre-warm TCP connection to the ASR endpoint so the next WebSocket
     /// connect skips the handshake. Called on app launch and after each recording.
@@ -4143,8 +4158,9 @@ actor RecognitionSession {
             }
             return expanded
         }
+        let activeLocale = LocaleRegionService.resolvedLocale()
         if intelliSenseCrossModeFallback {
-            return IntelliSensePromptBuilder.baseTemplate
+            return IntelliSensePromptBuilder.baseTemplate(for: activeLocale)
         }
         if let context = intelliSenseRequestContext,
            context.generation == sessionGeneration {
@@ -4155,7 +4171,7 @@ actor RecognitionSession {
                 settings: context.settings,
                 expressionProfile: context.expressionProfile,
                 vocabularyHints: hints
-            ))
+            ), locale: activeLocale)
             logIntelliSensePrompt(prompt, context: context.snapshot, hints: hints)
             let personalized = await promptWithVoiceMBTISection(prompt)
             return await promptWithSemanticRevisionSection(personalized, rawText: text)
@@ -4180,7 +4196,7 @@ actor RecognitionSession {
             ))
         }
         guard intelliSenseStartedModeID == ProcessingMode.intelliSenseId else {
-            return IntelliSensePromptBuilder.baseTemplate
+            return IntelliSensePromptBuilder.baseTemplate(for: activeLocale)
         }
         let expressionProfile: EffectiveExpressionProfile?
         if settings.expressionLearningEnabled,
@@ -4210,7 +4226,7 @@ actor RecognitionSession {
             settings: settings,
             expressionProfile: expressionProfile,
             vocabularyHints: hints
-        ))
+        ), locale: activeLocale)
         logIntelliSensePrompt(prompt, context: snapshot, hints: hints)
         let personalized = await promptWithVoiceMBTISection(prompt)
         return await promptWithSemanticRevisionSection(personalized, rawText: text)
@@ -4243,6 +4259,12 @@ actor RecognitionSession {
             return prompt.replacingOccurrences(
                 of: "# 待整理的口述内容",
                 with: section + "\n\n# 待整理的口述内容"
+            )
+        }
+        if prompt.contains("# Dictation to Refine") {
+            return prompt.replacingOccurrences(
+                of: "# Dictation to Refine",
+                with: section + "\n\n# Dictation to Refine"
             )
         }
         if prompt.contains("# 输入内容") {
@@ -5531,6 +5553,7 @@ actor RecognitionSession {
             return
         }
         guard preRoll.begin() else { return }
+        syncAudioEngineDeviceSelection()
         audioEngine.onAudioLevel = nil
         audioEngine.onFirstSample = nil
         let store = preRoll
@@ -5595,6 +5618,7 @@ actor RecognitionSession {
 
     func handleInputDeviceChange() {
         audioEngine.invalidatePrepared(reason: "input-device-changed")
+        syncAudioEngineDeviceSelection()
         audioEngine.prepareIfEligible()
     }
 

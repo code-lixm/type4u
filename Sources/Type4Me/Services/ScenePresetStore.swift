@@ -422,13 +422,9 @@ final class ScenePresetStore: @unchecked Sendable {
         defaults.set(preset.voiceprintEnabled, forKey: VoiceprintSettings.enabledKey)
         WhisperBoostSettings.setMode(preset.whisperBoostMode, defaults: defaults)
         defaults.set(preset.appAutoModeEnabled, forKey: AppAutoModeSettings.enabledKey)
-        defaults.set(preset.cjkSpacingMode, forKey: CJKSpacingMode.storageKey)
-
-        var revise = ReviseSettingsStore.shared.load()
-        if revise.enabled != preset.reviseEnabled {
-            revise.enabled = preset.reviseEnabled
-            _ = try? ReviseSettingsStore.shared.save(revise)
-        }
+        // Note: Global synced preferences (`tf_cjkSpacingMode`, `revise-settings.json`) are intentionally
+        // left untouched here so activating a local Scene Preset on one Mac never overwrites another Mac
+        // via iCloud Sync. Tone steering (`preset.toneOverride`) applies dynamically per-Mac at runtime.
 
         if let modeID = preset.defaultModeID,
            let resolvedAppState,

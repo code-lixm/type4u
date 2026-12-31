@@ -131,7 +131,7 @@ async def run_agent(goal, mode, preferred_url):
             "client": "type4u-freefall-bridge", "platform": "macos", "mode": mode,
             "modes": ["dry-run", "background", "drive", "guide"], "drive_consent": mode == "drive",
             "confirmations": True, "target_app": app_name,
-            "displays": [{"id": "main", "x": 0, "y": 0, "w": w, "h": h}], "capabilities": ["ink", "ax"],
+            "displays": [{"id": "main", "width_pt": w, "height_pt": h, "scale": 2.0, "origin": [0, 0]}], "capabilities": ["ink", "ax"],
         })
         session_id, deadline = None, time.time() + 35.0
         while time.time() < deadline:

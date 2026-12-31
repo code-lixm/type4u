@@ -150,6 +150,24 @@ final class FreefallBridgeManager {
         }
     }
 
+    /// Builds a strict Freefall Protocol v1 `Display` descriptor (`additionalProperties: false`).
+    nonisolated static func makeDisplayDescriptor(
+        id: String,
+        widthPt: Double,
+        heightPt: Double,
+        scale: Double,
+        originX: Double,
+        originY: Double
+    ) -> [String: Any] {
+        [
+            "id": id,
+            "width_pt": widthPt,
+            "height_pt": heightPt,
+            "scale": max(1.0, scale),
+            "origin": [originX, originY],
+        ]
+    }
+
     /// Maps Type4U's `SkydiveExecutionMode` to Freefall Protocol v1's wire `mode`.
     nonisolated static func freefallWireMode(for mode: SkydiveExecutionMode) -> String {
         switch mode {
@@ -283,9 +301,24 @@ final class FreefallBridgeManager {
         }
 
         let snapshot = HostAXInspector.captureFrontmostSnapshot()
-        let mainScreen = NSScreen.main ?? NSScreen.screens.first
+        let screens = NSScreen.screens
+        let primaryHeight = screens.first?.frame.height ?? 900
+        let mainScreen = NSScreen.main ?? screens.first
         let screenW = Int(mainScreen?.frame.width ?? 1440)
         let screenH = Int(mainScreen?.frame.height ?? 900)
+        let displayDescriptors: [[String: Any]] = screens.isEmpty
+            ? [Self.makeDisplayDescriptor(id: "main", widthPt: Double(screenW), heightPt: Double(screenH), scale: 2.0, originX: 0, originY: 0)]
+            : screens.enumerated().map { idx, screen in
+                let cg = DesktopOverlayController.cgFrame(forAppKitFrame: screen.frame, primaryScreenHeight: primaryHeight)
+                return Self.makeDisplayDescriptor(
+                    id: idx == 0 ? "main" : "display-\(idx)",
+                    widthPt: Double(cg.width),
+                    heightPt: Double(cg.height),
+                    scale: Double(screen.backingScaleFactor),
+                    originX: Double(cg.minX),
+                    originY: Double(cg.minY)
+                )
+            }
 
         // 1. Handshake: `session.create` (Freefall Protocol v1)
         try await sendEnvelope(
@@ -299,7 +332,7 @@ final class FreefallBridgeManager {
                 "drive_consent": mode == .act,
                 "confirmations": SkydiveSettings.requireConfirmation(),
                 "target_app": snapshot?.appName ?? NSNull(),
-                "displays": [["id": "main", "x": 0, "y": 0, "w": screenW, "h": screenH]],
+                "displays": displayDescriptors,
                 "capabilities": ["ink", "ax"],
             ]
         )
@@ -712,7 +745,7 @@ final class FreefallBridgeManager {
                 "drive_consent": mode == "drive",
                 "confirmations": True,
                 "target_app": app_name,
-                "displays": [{"id": "main", "x": 0, "y": 0, "w": w, "h": h}],
+                "displays": [{"id": "main", "width_pt": w, "height_pt": h, "scale": 2.0, "origin": [0, 0]}],
                 "capabilities": ["ink", "ax"],
             })
 

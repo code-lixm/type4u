@@ -143,7 +143,8 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
                 let directives = VoiceMBTIEngine.promptDirectives(
                     for: profile,
                     toneOverride: ScenePresetStore.shared.activePreset?.toneOverride ?? .followMBTI,
-                    locationTag: ScenePresetStore.shared.currentInferredLocationTag()
+                    locationTag: ScenePresetStore.shared.currentInferredLocationTag(),
+                    useChinese: isChinese
                 )
                 VStack(alignment: .leading, spacing: 5) {
                     Text(L("当前动态融入提示词的习惯指令（不影响上游 Prefix Cache）", "Active Dynamic Prompt Directives (Prefix-Cache Safe)"))
