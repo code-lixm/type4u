@@ -1,24 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
 <title>Type4U</title>
 <defs>
-  <radialGradient id="bgGlow" cx="62%" cy="62%" r="72%">
-    <stop offset="0%" stop-color="#1E56F0"/>
-    <stop offset="65%" stop-color="#0C2358"/>
-    <stop offset="100%" stop-color="#081229"/>
-  </radialGradient>
-  <linearGradient id="crystalBar" x1="128" y1="44" x2="128" y2="212" gradientUnits="userSpaceOnUse">
+  <linearGradient id="freshBg" x1="128" y1="0" x2="128" y2="256" gradientUnits="userSpaceOnUse">
     <stop offset="0%" stop-color="#FFFFFF"/>
-    <stop offset="55%" stop-color="#D7EAFF"/>
-    <stop offset="100%" stop-color="#8EC5FF"/>
+    <stop offset="100%" stop-color="#E6F3FF"/>
+  </linearGradient>
+  <linearGradient id="skyWing" x1="76" y1="40" x2="226" y2="176" gradientUnits="userSpaceOnUse">
+    <stop offset="0%" stop-color="#4CC9FF"/>
+    <stop offset="100%" stop-color="#007AFF"/>
+  </linearGradient>
+  <linearGradient id="skyFold" x1="124" y1="114" x2="210" y2="148" gradientUnits="userSpaceOnUse">
+    <stop offset="0%" stop-color="#0066EE"/>
+    <stop offset="100%" stop-color="#2294FF"/>
   </linearGradient>
 </defs>
-<rect width="256" height="256" rx="58" fill="url(#bgGlow)"/>
-<rect x="1.5" y="1.5" width="253" height="253" rx="56.5" stroke="#93C5FD" stroke-opacity="0.32" stroke-width="2"/>
-<g fill="url(#crystalBar)">
-  <rect x="44" y="104" width="22" height="48" rx="11" opacity="0.86"/>
-  <rect x="80" y="80" width="22" height="96" rx="11" opacity="0.94"/>
-  <rect x="117" y="52" width="22" height="152" rx="11"/>
-  <rect x="154" y="80" width="22" height="96" rx="11" opacity="0.94"/>
-  <rect x="190" y="104" width="22" height="48" rx="11" opacity="0.86"/>
-</g>
+<rect width="256" height="256" rx="58" fill="url(#freshBg)"/>
+<rect x="1.5" y="1.5" width="253" height="253" rx="56.5" stroke="#0B3B8C" stroke-opacity="0.10" stroke-width="2"/>
+<!-- Fresh azure paper airplane -->
+<path d="M226 44 L80 96 C75 98 75 105 80 108 L120 124 L132 166 C134 172 141 173 145 168 L164 146 L196 160 C202 163 209 159 211 153 L233 52 C234 47 230 43 226 44 Z" fill="url(#skyWing)"/>
+<path d="M226 44 L120 124 L132 166 L158 139 Z" fill="url(#skyFold)" opacity="0.88"/>
+<!-- Matching sky-blue microphone -->
+<rect x="48" y="120" width="34" height="56" rx="17" fill="url(#skyWing)"/>
+<path d="M36 158 C36 175 49 189 65 189 C81 189 94 175 94 158" stroke="#0A84FF" stroke-width="11" stroke-linecap="round" fill="none"/>
+<path d="M65 189 L65 210 M48 210 L82 210" stroke="#007AFF" stroke-width="11" stroke-linecap="round"/>
 </svg>

@@ -278,13 +278,19 @@ struct SettingsView: View {
         // horizontal module pills in the center, version & overflow menu on the right.
         ZStack {
             HStack(spacing: 6) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 11, weight: .bold))
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 21, height: 21)
                     .background(
-                        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                            .fill(TF.settingsAccentBlue)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(red: 0.24, green: 0.56, blue: 1.0), Color(red: 0.09, green: 0.29, blue: 0.86)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                     )
                 Text("Type4U")
                     .font(.system(size: 13.5, weight: .bold))

@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
 <title>Type4U</title>
-<g fill="currentColor">
-  <rect x="34" y="102" width="24" height="52" rx="12"/>
-  <rect x="74" y="76" width="24" height="104" rx="12"/>
-  <rect x="116" y="44" width="24" height="168" rx="12"/>
-  <rect x="158" y="76" width="24" height="104" rx="12"/>
-  <rect x="198" y="102" width="24" height="52" rx="12"/>
-</g>
+<!-- Fresh minimalist paper airplane (upper-right) + microphone (lower-left), ultra-crisp at 17pt -->
+<path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M235 28 L82 86 C75 89 75 99 82 102 L126 121 L139 166 C141 173 151 174 156 168 L175 144 L208 159 C215 162 223 158 225 150 L244 38 C245 31 240 26 235 28 Z M214 58 L142 118 L108 103 L214 58 Z"/>
+<!-- Compact vertical studio microphone at lower-left -->
+<rect x="42" y="122" width="38" height="62" rx="19" fill="currentColor"/>
+<path d="M28 164 C28 184 43 200 61 200 C79 200 94 184 94 164" stroke="currentColor" stroke-width="14" stroke-linecap="round" fill="none"/>
+<path d="M61 200 L61 224 M42 224 L80 224" stroke="currentColor" stroke-width="14" stroke-linecap="round"/>
 </svg>
