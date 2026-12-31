@@ -10,6 +10,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
         case personaScenes
         case external
         case skydive
+        case mail
 
         var id: String { rawValue }
 
@@ -19,6 +20,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
             case .personaScenes: return L("画像与场景", "MBTI & Scenes")
             case .external:      return L("外部插件与源", "External & Catalog")
             case .skydive:       return L("Skydive 桌面操控", "Skydive Desktop")
+            case .mail:          return L("邮件", "Mail")
             }
         }
 
@@ -28,6 +30,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
             case .personaScenes: return "person.crop.circle.badge.sparkles"
             case .external:      return "shippingbox"
             case .skydive:       return "cursorarrow.rays"
+            case .mail:          return "envelope.fill"
             }
         }
     }
@@ -130,6 +133,8 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                 externalPluginsSection
             case .skydive:
                 skydiveControlSection
+            case .mail:
+                MailSettingsSection()
             }
         }
         .id(language)

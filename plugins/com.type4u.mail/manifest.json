@@ -1,0 +1,14 @@
+{
+  "apiVersion": 1,
+  "id": "com.type4u.mail",
+  "name": "Mail Voice Agent",
+  "localizedNameZH": "邮件语音助手",
+  "version": "1.0.0",
+  "summary": "Voice-driven email: draft, confirm-to-send, list, search and read across configured IMAP/SMTP accounts.",
+  "localizedSummaryZH": "语音邮件助手：起草确认后发送、列表、搜索与阅读，支持多邮箱账号。",
+  "author": "Type4U",
+  "iconSymbol": "envelope.fill",
+  "slots": ["agent"],
+  "permissions": ["store.rw", "llm.proxy"],
+  "runtime": {"type": "stdio", "executable": "plugin.py", "args": []}
+}

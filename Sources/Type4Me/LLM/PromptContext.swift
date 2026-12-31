@@ -106,6 +106,9 @@ struct PromptContext: Sendable {
             } else if remaining.hasPrefix("{now}") {
                 result += Self.formattedCurrentDateTime()
                 remaining = remaining[remaining.index(remaining.startIndex, offsetBy: 5)...]
+            } else if remaining.hasPrefix("{mail_draft}") {
+                result += MailBridge.promptSummary()
+                remaining = remaining[remaining.index(remaining.startIndex, offsetBy: 12)...]
             } else {
                 result += "{"
                 remaining = remaining[remaining.index(after: remaining.startIndex)...]
@@ -122,6 +125,7 @@ struct PromptContext: Sendable {
         prompt
             .replacingOccurrences(of: "{tools_json}", with: ActionRegistry.toolsJSON())
             .replacingOccurrences(of: "{now}", with: Self.formattedCurrentDateTime())
+            .replacingOccurrences(of: "{mail_draft}", with: MailBridge.promptSummary())
     }
 
     static func formattedCurrentDateTime(now: Date = Date(), calendar: Calendar = .current) -> String {

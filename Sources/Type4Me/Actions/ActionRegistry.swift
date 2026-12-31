@@ -27,6 +27,14 @@ enum ActionRegistry {
         AddSelectedHotwordAction(),
         SkydiveDesktopGuideAction(),
         SkydiveDesktopActAction(),
+        MailDraftAction(),
+        MailSendAction(),
+        MailCancelAction(),
+        MailSetAddressAction(),
+        MailListAction(),
+        MailSearchAction(),
+        MailReadAction(),
+        MailAccountsAction(),
     ]
 
     /// Renders the JSON tool list block injected into the LLM system prompt.

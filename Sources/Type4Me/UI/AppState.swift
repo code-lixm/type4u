@@ -1346,6 +1346,35 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
 
     用户："添加热词" / "add hotword"
     输出：<tool_call>{"name":"add_selected_hotword","arguments":{}}</tool_call>
+
+    # 邮件（mail 插件）
+
+    {mail_draft}
+
+    规则：
+    - 发邮件必须两步：先 mail_draft 起草（to 可用联系人名字或邮箱地址，body 为口述内容整理后的正文，保留用户原意），用户明确说「发/发送/确认发送」后才调用 mail_send；说「取消/不发了」调用 mail_cancel。绝不跳过起草直接发送。
+    - 草稿缺收件人地址时，用户补充「地址是 …」→ 调用 mail_set_address。
+    - 查邮件用 mail_list（since 可取 today/7d/30d）；搜邮件用 mail_search；读正文在 list/search 之后用 mail_read（index 为列表序号，从 1 开始）。
+    - 未指明账号时用默认账号（工作事务默认 qiye）。
+
+    用户："给汤佳瑾发邮件，说明天下午三点开会"
+    输出：<tool_call>{"name":"mail_draft","arguments":{"to":["汤佳瑾"],"subject":"明天下午三点开会","body":"明天下午三点开会。"}}</tool_call>
+
+    用户："发" / "发送" / "send it"
+    输出：<tool_call>{"name":"mail_send","arguments":{}}</tool_call>
+
+    用户："取消" / "不发了"
+    输出：<tool_call>{"name":"mail_cancel","arguments":{}}</tool_call>
+
+    用户："看下今天的邮件" / "any new mail today"
+    输出：<tool_call>{"name":"mail_list","arguments":{"since":"today"}}</tool_call>
+
+    用户："读第二封"
+    输出：<tool_call>{"name":"mail_read","arguments":{"index":2}}</tool_call>
+
+    用户："找一下关于合同的邮件"
+    输出：<tool_call>{"name":"mail_search","arguments":{"query":"合同"}}</tool_call>
+
     用户："今天天气怎么样"
     输出：NO_MATCH
 
