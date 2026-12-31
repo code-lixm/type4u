@@ -73,25 +73,48 @@ enum DynamicIslandGeometry {
         )
     }
 
+    /// Padding reserved around the visible island capsule inside the transparent `NSPanel`
+    /// so Gaussian drop shadows decay completely to `0.000` alpha before the window bounds
+    /// (preventing any visible rectangular clipping box on bright/white backgrounds).
+    struct ShadowInsets: Equatable, Sendable {
+        let top: CGFloat
+        let horizontal: CGFloat
+        let bottom: CGFloat
+    }
+
+    static func shadowInsets(for metrics: NotchMetrics) -> ShadowInsets {
+        if metrics.hasPhysicalNotch {
+            // Flush to physical screen top edge; generous side/bottom fade for 8pt shadow.
+            return ShadowInsets(top: 0, horizontal: 28, bottom: 30)
+        }
+        // Detached external-monitor pill: full 4-sided fade clearance for 10pt ambient shadow.
+        return ShadowInsets(top: 16, horizontal: 34, bottom: 38)
+    }
+
     /// Computes the window frame for the Dynamic Island anchored top-center.
-    /// On a notched MacBook display it fuses flush against `screenFrame.maxY`;
-    /// on external monitors it floats cleanly below the menu bar.
+    /// On a notched MacBook display the visible capsule fuses flush against `screenFrame.maxY`;
+    /// on external monitors the visible capsule top floats cleanly 6pt beneath `visibleFrame.maxY`
+    /// while transparent shadow padding extends smoothly around all four sides.
     static func panelFrame(
         for metrics: NotchMetrics,
         islandWidth: CGFloat,
         islandHeight: CGFloat,
-        shadowInset: CGFloat = 16
+        shadowInsets: ShadowInsets? = nil
     ) -> CGRect {
-        let totalW = islandWidth + shadowInset * 2
-        let totalH = islandHeight + shadowInset
+        let insets = shadowInsets ?? self.shadowInsets(for: metrics)
+        let totalW = islandWidth + insets.horizontal * 2
+        let totalH = insets.top + islandHeight + insets.bottom
         let x = round(metrics.screenFrame.midX - totalW * 0.5)
         let y: CGFloat
         if metrics.hasPhysicalNotch {
             // Flush to physical top screen edge so the island seamlessly extends the hardware notch.
             y = round(metrics.screenFrame.maxY - totalH)
         } else {
-            // External monitor: float cleanly 6pt beneath the menu bar as a detached glass pill.
-            y = round(metrics.visibleFrame.maxY - 6 - totalH)
+            // Position the visible capsule top 6pt below the menu bar, expanding upward by `insets.top`
+            // so the subtle top ambient shadow is never sliced by the window edge.
+            let visibleTopY = metrics.visibleFrame.maxY - 6
+            let panelMaxY = visibleTopY + insets.top
+            y = round(panelMaxY - totalH)
         }
         return CGRect(x: x, y: y, width: totalW, height: totalH)
     }
@@ -250,6 +273,7 @@ final class DynamicIslandController {
         if panel == nil {
             let p = DynamicIslandPanel(contentRect: frame)
             let hosting = NSHostingView(rootView: view)
+            hosting.autoresizingMask = [.width, .height]
             hosting.frame = CGRect(origin: .zero, size: frame.size)
             p.contentView = hosting
             panel = p
@@ -260,6 +284,7 @@ final class DynamicIslandController {
         // Allow direct clicks when Skydive Stop/Confirm buttons are active, otherwise pass through.
         panel?.ignoresMouseEvents = !skydive.isRunning
         panel?.setFrame(frame, display: true)
+        panel?.contentView?.frame = CGRect(origin: .zero, size: frame.size)
         if !isVisibleState {
             panel?.alphaValue = 0
             panel?.orderFrontRegardless()
@@ -353,7 +378,8 @@ private struct DynamicIslandContentView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let insets = DynamicIslandGeometry.shadowInsets(for: metrics)
+        return VStack(spacing: 0) {
             VStack(spacing: 0) {
                 if hasPhysicalNotch {
                     physicalNotchTopRow
@@ -376,15 +402,10 @@ private struct DynamicIslandContentView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .background(islandBackground)
             .clipShape(islandShape)
-            .shadow(
-                color: Color.black.opacity(hasPhysicalNotch ? 0.36 : 0.42),
-                radius: hasPhysicalNotch ? 10 : 14,
-                x: 0,
-                y: hasPhysicalNotch ? 4 : 6
-            )
-            .padding(.horizontal, 16)
+            .background(islandBackground)
+            .padding(.top, insets.top)
+            .padding(.horizontal, insets.horizontal)
 
             Spacer(minLength: 0)
         }
@@ -398,13 +419,14 @@ private struct DynamicIslandContentView: View {
             // Pure hardware-black body so there is zero visible seam against the MacBook notch.
             islandShape
                 .fill(Color.black)
+                .shadow(color: Color.black.opacity(0.22), radius: 8, x: 0, y: 3)
                 .overlay(
                     islandShape
                         .strokeBorder(
                             LinearGradient(
                                 colors: [
                                     Color.clear,
-                                    Color(red: 0.24, green: 0.62, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.26 : 0.10),
+                                    Color(red: 0.24, green: 0.62, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.24 : 0.08),
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
@@ -413,30 +435,34 @@ private struct DynamicIslandContentView: View {
                         )
                 )
         } else {
-            // External monitor: refined obsidian glass capsule with crisp Apple top specular rim.
+            // External monitor: refined obsidian glass capsule with Apple dual-layer shadow
+            // (crisp contact shadow + soft unclipped ambient elevation) so black-to-white
+            // transitions stay silky and never show a dark box edge on white windows.
             islandShape
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.09, green: 0.125, blue: 0.185).opacity(0.96),
-                            Color(red: 0.045, green: 0.065, blue: 0.105).opacity(0.98),
+                            Color(red: 0.08, green: 0.105, blue: 0.15),
+                            Color(red: 0.04, green: 0.055, blue: 0.085),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
+                .shadow(color: Color.black.opacity(0.15), radius: 2.5, x: 0, y: 1)
+                .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 5)
                 .overlay(
                     islandShape
                         .strokeBorder(
                             LinearGradient(
                                 colors: [
-                                    Color.white.opacity(0.24),
-                                    Color(red: 0.30, green: 0.68, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.38 : 0.16),
+                                    Color.white.opacity(0.20),
+                                    Color.white.opacity(0.06),
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
-                            lineWidth: 0.85
+                            lineWidth: 0.75
                         )
                 )
         }

@@ -274,19 +274,27 @@ final class PluginArchitectureTests: XCTestCase {
             screenFrame: CGRect(x: 0, y: 0, width: 1800, height: 1169),
             visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1131)
         )
-        let notchedFrame = DynamicIslandGeometry.panelFrame(for: notched, islandWidth: 388, islandHeight: 38, shadowInset: 16)
+        let notchedInsets = DynamicIslandGeometry.shadowInsets(for: notched)
+        let notchedFrame = DynamicIslandGeometry.panelFrame(for: notched, islandWidth: 388, islandHeight: 38)
+        XCTAssertEqual(notchedInsets.top, 0, accuracy: 0.1)
+        XCTAssertGreaterThanOrEqual(notchedInsets.bottom, 24, "Bottom margin must accommodate shadow without clipping")
         XCTAssertEqual(notchedFrame.maxY, 1169, accuracy: 1.0, "Notched display must fuse flush to physical top edge")
         XCTAssertEqual(notchedFrame.midX, 900, accuracy: 1.0)
 
         let external = DynamicIslandGeometry.NotchMetrics(
             hasPhysicalNotch: false,
-            notchWidth: 180,
-            notchHeight: 34,
+            notchWidth: 0,
+            notchHeight: 38,
             screenFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1080),
             visibleFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1055)
         )
-        let extFrame = DynamicIslandGeometry.panelFrame(for: external, islandWidth: 388, islandHeight: 38, shadowInset: 16)
-        XCTAssertEqual(extFrame.maxY, 1049, accuracy: 1.0, "External display must float 6pt below menu bar")
+        let extInsets = DynamicIslandGeometry.shadowInsets(for: external)
+        let extFrame = DynamicIslandGeometry.panelFrame(for: external, islandWidth: 388, islandHeight: 38)
+        XCTAssertGreaterThanOrEqual(extInsets.top, 14, "External pill needs top inset so shadow never clips at top edge")
+        XCTAssertGreaterThanOrEqual(extInsets.horizontal, 30, "External pill needs >=3x shadow radius horizontal margin")
+        XCTAssertGreaterThanOrEqual(extInsets.bottom, 35, "External pill needs >=y+3x radius bottom margin to prevent box edge on white")
+        // Visible capsule top sits 6pt below visibleFrame.maxY (1055 - 6 = 1049)
+        XCTAssertEqual(extFrame.maxY - extInsets.top, 1049, accuracy: 1.0, "External visible pill must float 6pt below menu bar")
         XCTAssertEqual(extFrame.midX, 1920 + 960, accuracy: 1.0)
     }
 
