@@ -127,6 +127,7 @@ final class PluginHost {
         case BuiltinPluginIDs.voiceMBTI:
             defaults.set(enabled, forKey: VoiceMBTISettings.enabledKey)
         case BuiltinPluginIDs.scenePresets:
+            defaults.set(enabled, forKey: ScenePresetSettings.focusAutoSwitchKey)
             defaults.set(enabled, forKey: ScenePresetSettings.keyboardAutoSwitchKey)
         default:
             var disabled = disabledIDSet()
@@ -344,7 +345,7 @@ final class PluginHost {
         case BuiltinPluginIDs.voiceMBTI:
             return VoiceMBTISettings.isEnabled(defaults)
         case BuiltinPluginIDs.scenePresets:
-            return ScenePresetSettings.isKeyboardAutoSwitchEnabled(defaults)
+            return ScenePresetSettings.isFocusAutoSwitchEnabled(defaults) || ScenePresetSettings.isKeyboardAutoSwitchEnabled(defaults)
         default:
             return !disabledSet.contains(pluginID)
         }
@@ -460,12 +461,12 @@ final class PluginHost {
         ),
         PluginManifest(
             id: BuiltinPluginIDs.scenePresets,
-            name: "Keyboard-Aware Synced Scene Presets",
-            localizedNameZH: "物理键盘感知与多 Mac 场景预设",
+            name: "macOS Focus & Synced Scene Presets",
+            localizedNameZH: "系统专注模式与多 Mac 场景预设",
             version: "1.0.0",
-            summary: "Syncs your habit presets across Macs while keeping each Mac's active preset independent; automatically switches scenes when you plug in or wake a bound physical keyboard (plus Fn+Tab quick cycle).",
-            localizedSummaryZH: "跨 Mac 同步全套习惯预设库且每台电脑独立激活，自动感知外接物理键盘（如机械键盘 / 笔记本内建键盘）无感切回对应场景风格。",
-            iconSymbol: "keyboard.badge.ellipsis",
+            summary: "Follows native macOS Focus Modes (Work, Personal, Home Work, Sleep) and Apple Focus Filters to switch your habits automatically, with optional keyboard fallback and per-Mac active presets.",
+            localizedSummaryZH: "直接对接 macOS 原生「专注模式」（工作 / 个人 / 睡眠 / 自定义如家里工作）与官方 Focus Filter 自动切换习惯预设，跨 Mac 同步预设库且每台电脑独立保留激活项，并支持物理键盘兜底。",
+            iconSymbol: "moon.circle.fill",
             slots: [.pipeline],
             permissions: [.storage],
             runtime: .builtin

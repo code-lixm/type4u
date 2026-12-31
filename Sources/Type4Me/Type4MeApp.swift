@@ -210,7 +210,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         VoiceMBTISettings.registerDefaults()
         LocaleRegionService.registerDefaults()
         ScenePresetSettings.registerDefaults()
+        ScenePresetStore.shared.boundAppState = appState
+        SystemFocusMonitor.shared.start()
         KeyboardHardwareMonitor.shared.start()
+        NotificationCenter.default.addObserver(
+            forName: SystemFocusMonitor.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                ScenePresetStore.shared.evaluateAutoSwitch(appState: self.appState)
+            }
+        }
         NotificationCenter.default.addObserver(
             forName: KeyboardHardwareMonitor.didChangeNotification,
             object: nil,
@@ -218,10 +230,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                ScenePresetStore.shared.evaluateKeyboardAutoSwitch(appState: self.appState)
+                ScenePresetStore.shared.evaluateAutoSwitch(appState: self.appState)
             }
         }
-        ScenePresetStore.shared.evaluateKeyboardAutoSwitch(appState: appState)
+        ScenePresetStore.shared.evaluateAutoSwitch(appState: appState)
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -2148,6 +2160,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "settings", "preferences":
                 NSLog("[Type4Me] URL command: settings")
                 presentSettings()
+            case "scene":
+                let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+                let idRaw = comps?.queryItems?.first(where: { $0.name == "id" })?.value
+                let nameRaw = comps?.queryItems?.first(where: { $0.name == "name" })?.value
+                ScenePresetStore.shared.activateByURLQuery(idRaw: idRaw, nameRaw: nameRaw, appState: appState)
             default:
                 NSLog("[Type4Me] Unknown URL command: \(url)")
             }

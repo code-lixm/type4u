@@ -10,11 +10,13 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
     @AppStorage(VoiceMBTISettings.enabledKey) private var mbtiEnabled = true
     @AppStorage(VoiceMBTISettings.injectPromptKey) private var mbtiInjectPrompt = true
+    @AppStorage(ScenePresetSettings.focusAutoSwitchKey) private var focusAutoSwitch = true
     @AppStorage(ScenePresetSettings.keyboardAutoSwitchKey) private var keyboardAutoSwitch = true
     @AppStorage(ScenePresetSettings.activePresetIDKey) private var activePresetIDRaw = ""
 
     @State private var profile = VoiceMBTIStore.shared.currentProfile
     @State private var presets = ScenePresetStore.shared.allPresets()
+    @State private var focusMonitor = SystemFocusMonitor.shared
     @State private var keyboardMonitor = KeyboardHardwareMonitor.shared
     @State private var newPresetName = ""
     @State private var newPresetLocation = ""
@@ -47,6 +49,9 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
             presets = ScenePresetStore.shared.allPresets()
         }
         .onReceive(NotificationCenter.default.publisher(for: KeyboardHardwareMonitor.didChangeNotification)) { _ in
+            presets = ScenePresetStore.shared.allPresets()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SystemFocusMonitor.didChangeNotification)) { _ in
             presets = ScenePresetStore.shared.allPresets()
         }
     }
@@ -258,33 +263,60 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
         }
     }
 
-    // MARK: - Card 2: Synced Scene Presets & Hardware Keyboard Sensing
+    // MARK: - Card 2: macOS Focus & Synced Scene Presets
 
     private var scenePresetsCard: some View {
         settingsGroupCard(
-            L("多 Mac 同步场景预设 · 物理键盘自动感知", "Synced Scene Presets · Hardware Keyboard Sensing"),
-            icon: "keyboard.badge.ellipsis"
+            L("系统专注模式与多 Mac 场景预设", "macOS Focus & Synced Scene Presets"),
+            icon: "moon.circle.fill"
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                // Live connected hardware keyboards strip
-                HStack(spacing: 8) {
-                    Image(systemName: "keyboard")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(TF.settingsAccentBlue)
+                // Live macOS Focus Mode strip (system-native signal)
+                HStack(spacing: 10) {
+                    Image(systemName: focusMonitor.activeMode?.symbolName ?? "moon.stars")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(focusMonitor.activeMode != nil ? Color.indigo : TF.settingsTextTertiary)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill((focusMonitor.activeMode != nil ? Color.indigo : TF.settingsTextTertiary).opacity(0.12))
+                        )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("当前已感知到的物理键盘（零权限 IOKit）", "Detected Physical Keyboards (Zero-Permission IOKit)"))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(TF.settingsText)
-                        let names = keyboardMonitor.connectedKeyboards
-                            .filter { !KeyboardHardwareMonitor.isLikelyNonTypingHID($0.name) }
-                            .map { $0.isBuiltIn ? L("内建键盘", "Built-in Keyboard") : $0.name }
-                        Text(names.isEmpty ? L("未检测到键盘", "No keyboards detected") : names.joined(separator: " · "))
-                            .font(.system(size: 11.5))
+                        HStack(spacing: 6) {
+                            Text(L("当前 macOS 专注模式", "Active macOS Focus"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(TF.settingsText)
+                            Text(focusMonitor.activeMode?.name ?? L("未开启", "None"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(focusMonitor.activeMode != nil ? Color.indigo : TF.settingsTextSecondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(
+                                    Capsule().fill(
+                                        (focusMonitor.activeMode != nil ? Color.indigo : TF.settingsTextTertiary).opacity(0.12)
+                                    )
+                                )
+                        }
+                        let focusNames = focusMonitor.configuredModes.map(\.name)
+                        Text(focusNames.isEmpty
+                             ? L("可在系统「专注模式」中新建自定义模式（如：公司工作 / 家里工作），或直接添加 Type4U 专注过滤条件",
+                                 "Create custom Focus modes in macOS System Settings (e.g. Office / Home Work) or attach a Type4U Focus Filter")
+                             : L("已同步读取系统专注模式：\(focusNames.joined(separator: " · "))",
+                                 "System Focus modes: \(focusNames.joined(separator: " · "))"))
+                            .font(.system(size: 11))
                             .foregroundStyle(TF.settingsTextSecondary)
+                            .lineLimit(2)
                     }
                     Spacer()
+                    Button(L("系统专注设置…", "Focus Settings…")) {
+                        SystemFocusMonitor.openSystemFocusSettings()
+                    }
+                    .buttonStyle(.tf(.secondary, size: .small))
+
                     Button(L("刷新", "Refresh")) {
+                        focusMonitor.refreshSynchronously()
                         keyboardMonitor.refreshSynchronously()
+                        ScenePresetStore.shared.evaluateAutoSwitch(appState: appState)
                     }
                     .buttonStyle(.tf(.ghost, size: .small))
                 }
@@ -292,12 +324,23 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
                 .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(TF.settingsControl.opacity(0.65)))
 
                 settingsToggleRow(
-                    L("按物理键盘自动切换场景预设", "Auto-Switch Scene by Physical Keyboard"),
-                    subtitle: L("插上/唤醒已绑定的外接键盘（或拔掉后仅剩内建键盘）时自动切到对应场景；所有预设随 Mac 同步，当前激活项每台电脑独立保留，也支持 Fn + Tab 随时循环切换",
-                                "Automatically switches scene when a bound external keyboard connects/disconnects; presets sync across Macs while each Mac keeps its own active scene (Fn + Tab cycles manually)"),
-                    isOn: $keyboardAutoSwitch
+                    L("跟随 macOS 专注模式自动切换（推荐）", "Follow macOS Focus Modes Automatically"),
+                    subtitle: L("直接复用系统「专注模式」（支持按地点/时间/iPhone 同步，以及「公司工作 / 家里工作」等自定义模式）和官方专注过滤条件；预设库跨 Mac 同步，当前激活项每台电脑独立保留",
+                                "Follows macOS Focus Modes (location/schedule/iCloud-synced, including custom modes) and native Focus Filters; presets sync across Macs while active choice stays per-Mac"),
+                    isOn: $focusAutoSwitch
                 )
 
+                SettingsDivider()
+
+                let kbNames = keyboardMonitor.connectedKeyboards
+                    .filter { !KeyboardHardwareMonitor.isLikelyNonTypingHID($0.name) }
+                    .map { $0.isBuiltIn ? L("内建键盘", "Built-in") : $0.name }
+                settingsToggleRow(
+                    L("未命中专注模式时按物理键盘兜底", "Fallback to Physical Keyboard When No Focus Matches"),
+                    subtitle: L("当前键盘：\(kbNames.isEmpty ? "无" : kbNames.joined(separator: " · "))；也支持 Fn + Tab 随时循环切换",
+                                "Detected keyboards: \(kbNames.isEmpty ? "None" : kbNames.joined(separator: " · ")); Fn + Tab also cycles manually"),
+                    isOn: $keyboardAutoSwitch
+                )
                 SettingsDivider()
 
                 VStack(spacing: 0) {
@@ -375,6 +418,14 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
                                 .padding(.vertical, 1.5)
                                 .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.12)))
                         }
+                        if !preset.triggerFocusModeNames.isEmpty {
+                            Label(preset.triggerFocusModeNames.joined(separator: " / "), systemImage: "moon.fill")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Color.indigo)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color.indigo.opacity(0.11)))
+                        }
                         if !preset.triggerKeyboardNames.isEmpty {
                             Label(preset.triggerKeyboardNames.joined(separator: ", "), systemImage: "keyboard")
                                 .font(.system(size: 10.5))
@@ -383,7 +434,7 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
                                 .padding(.vertical, 1.5)
                                 .background(Capsule().fill(TF.settingsControl))
                         } else if preset.matchesBuiltInOnly {
-                            Label(L("仅内建键盘触发", "Built-in keyboard"), systemImage: "laptopcomputer")
+                            Label(L("内建键盘兜底", "Built-in fallback"), systemImage: "laptopcomputer")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(TF.settingsTextSecondary)
                                 .padding(.horizontal, 6)
@@ -401,20 +452,67 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
                 Spacer(minLength: 6)
 
                 HStack(spacing: 6) {
-                    if let externalKB {
-                        Button(L("绑「\(externalKB.name.prefix(12))」", "Bind KB")) {
-                            ScenePresetStore.shared.bindKeyboard(externalKB, toPresetID: preset.id)
+                    Menu {
+                        Section(L("绑定 macOS 专注模式（优先）", "Bind macOS Focus Mode (Primary)")) {
+                            if focusMonitor.configuredModes.isEmpty {
+                                Text(L("未读取到系统专注模式", "No Focus modes detected"))
+                            } else {
+                                ForEach(focusMonitor.configuredModes) { mode in
+                                    let isBound = preset.triggerFocusModeIDs.contains(mode.identifier)
+                                        || preset.triggerFocusModeNames.contains(where: {
+                                            $0.caseInsensitiveCompare(mode.name) == .orderedSame
+                                        })
+                                    Button {
+                                        if isBound {
+                                            ScenePresetStore.shared.unbindFocusMode(
+                                                identifier: mode.identifier,
+                                                name: mode.name,
+                                                fromPresetID: preset.id
+                                            )
+                                        } else {
+                                            ScenePresetStore.shared.bindFocusMode(mode, toPresetID: preset.id)
+                                            ScenePresetStore.shared.evaluateAutoSwitch(appState: appState)
+                                        }
+                                    } label: {
+                                        Label(
+                                            isBound ? "✓ \(mode.name)" : mode.name,
+                                            systemImage: mode.symbolName
+                                        )
+                                    }
+                                }
+                            }
+                            Divider()
+                            Button(L("去系统设置新增自定义专注模式…", "Create Custom Focus in System Settings…")) {
+                                SystemFocusMonitor.openSystemFocusSettings()
+                            }
                         }
-                        .buttonStyle(.tf(.ghost, size: .small))
-                        .settingsTooltip(L("将当前外接键盘「\(externalKB.name)」绑定到此场景，连接时自动切换",
-                                           "Bind \(externalKB.name) to auto-activate this scene"))
-                    } else {
-                        Button(L("绑内建键盘", "Bind Built-in")) {
-                            ScenePresetStore.shared.bindKeyboard(nil, builtInOnly: true, toPresetID: preset.id)
-                        }
-                        .buttonStyle(.tf(.ghost, size: .small))
-                    }
 
+                        Section(L("物理键盘兜底（可选）", "Keyboard Fallback (Optional)")) {
+                            if let externalKB {
+                                Button(L("绑定当前外接键盘「\(externalKB.name)」", "Bind External Keyboard (\(externalKB.name))")) {
+                                    ScenePresetStore.shared.bindKeyboard(externalKB, toPresetID: preset.id)
+                                }
+                            }
+                            Button(L("设为「仅内建键盘」时触发", "Trigger on Built-in Keyboard Only")) {
+                                ScenePresetStore.shared.bindKeyboard(nil, builtInOnly: true, toPresetID: preset.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "moon.circle")
+                                .font(.system(size: 11, weight: .medium))
+                            Text(L("关联触发", "Triggers"))
+                                .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .foregroundStyle(TF.settingsTextSecondary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TF.settingsControl))
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .settingsTooltip(L("绑定 macOS 专注模式（如工作 / 家里工作 / 个人）或物理键盘兜底",
+                                       "Bind macOS Focus Modes or optional keyboard fallback"))
                     Button(L("更新习惯", "Update")) {
                         _ = ScenePresetStore.shared.captureCurrentHabits(
                             into: preset.id,
@@ -469,6 +567,7 @@ struct VoiceMBTIAndScenesView: View, SettingsCardHelpers {
         profile = VoiceMBTIStore.shared.currentProfile
         presets = ScenePresetStore.shared.allPresets()
         activePresetIDRaw = UserDefaults.standard.string(forKey: ScenePresetSettings.activePresetIDKey) ?? ""
+        focusMonitor.refreshSynchronously()
         keyboardMonitor.refreshSynchronously()
     }
 }

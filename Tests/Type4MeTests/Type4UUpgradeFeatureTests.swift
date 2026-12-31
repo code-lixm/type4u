@@ -578,4 +578,109 @@ final class Type4UUpgradeFeatureTests: XCTestCase {
         XCTAssertEqual(LocaleRegionService.supportLevel(for: .volcano, locale: .de), .cjkEnglishPrimary)
         XCTAssertEqual(LocaleRegionService.supportLevel(for: .tinyasr, locale: .ja), .modelDependent)
     }
+
+    // MARK: - 12. macOS Native Focus Mode Parsing & Focus-First Scene Switching
+
+    func testSystemFocusMonitorParsesMacOSFocusDBAndPrioritizesFocusOverKeyboard() throws {
+        let modeConfigJSON = """
+        {
+          "data": [{
+            "modeConfigurations": {
+              "com.apple.focus.work": {
+                "mode": {
+                  "modeIdentifier": "com.apple.focus.work",
+                  "name": "工作",
+                  "symbolImageName": "person.lanyardcard.fill"
+                }
+              },
+              "com.user.focus.home-work": {
+                "mode": {
+                  "modeIdentifier": "com.user.focus.home-work",
+                  "name": "家里工作",
+                  "symbolImageName": "house.fill"
+                }
+              }
+            }
+          }]
+        }
+        """
+        let modes = SystemFocusMonitor.parseConfiguredModes(from: Data(modeConfigJSON.utf8))
+        XCTAssertEqual(modes.count, 2)
+        XCTAssertEqual(modes.first?.identifier, "com.apple.focus.work")
+        XCTAssertEqual(modes.last?.name, "家里工作")
+
+        let assertionsJSON = """
+        {
+          "data": [{
+            "storeAssertionRecords": [
+              {
+                "assertionStartDateTimestamp": 100.0,
+                "assertionDetails": { "assertionDetailsModeIdentifier": "com.apple.focus.work" }
+              },
+              {
+                "assertionStartDateTimestamp": 200.0,
+                "assertionDetails": { "assertionDetailsModeIdentifier": "com.user.focus.home-work" }
+              }
+            ]
+          }]
+        }
+        """
+        XCTAssertEqual(
+            SystemFocusMonitor.parseActiveModeIdentifier(from: Data(assertionsJSON.utf8)),
+            "com.user.focus.home-work"
+        )
+        XCTAssertNil(
+            SystemFocusMonitor.parseActiveModeIdentifier(from: Data(#"{"data":[{"storeAssertionRecords":[]}]}"#.utf8))
+        )
+
+        // Focus Mode takes priority over physical keyboard fallback, including cross-Mac custom Focus name match.
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FocusSceneTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let suite = "FocusSceneTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+
+        let store = ScenePresetStore(fileURL: dir.appendingPathComponent("scene-presets.json"), defaults: defaults)
+        let customHomeWork = SystemFocusMode(
+            identifier: "com.user.focus.home-work-mac-a",
+            name: "家里工作",
+            symbolName: "house.fill"
+        )
+        store.bindFocusMode(customHomeWork, toPresetID: ScenePreset.homePresetID)
+
+        let officeKB = ConnectedKeyboard(
+            fingerprint: ConnectedKeyboard.makeFingerprint(vendorID: 1452, productID: 591, name: "EK868 BT keyboard"),
+            name: "EK868 BT keyboard",
+            vendorID: 1452,
+            productID: 591,
+            transport: "USB",
+            isBuiltIn: false
+        )
+        store.bindKeyboard(officeKB, toPresetID: ScenePreset.officePresetID)
+
+        // Even with office keyboard plugged in, active macOS Focus ("家里工作" from another Mac's ID) wins!
+        let focusOnMacB = SystemFocusMode(
+            identifier: "com.user.focus.home-work-mac-b",
+            name: "家里工作",
+            symbolName: "house.fill"
+        )
+        let focusWin = ScenePresetStore.resolveAutoMatchedPreset(
+            activeFocus: focusOnMacB,
+            connectedKeyboards: [officeKB],
+            presets: store.allPresets()
+        )
+        XCTAssertEqual(focusWin?.preset.id, ScenePreset.homePresetID)
+
+        // When no Focus Mode is active, keyboard fallback activates Office Desk.
+        let kbFallback = ScenePresetStore.resolveAutoMatchedPreset(
+            activeFocus: nil,
+            connectedKeyboards: [officeKB],
+            presets: store.allPresets()
+        )
+        XCTAssertEqual(kbFallback?.preset.id, ScenePreset.officePresetID)
+        XCTAssertTrue(SyncedPreferences.synced.contains(ScenePresetSettings.focusAutoSwitchKey))
+    }
 }

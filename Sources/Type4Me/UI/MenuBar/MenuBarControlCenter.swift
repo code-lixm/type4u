@@ -1033,15 +1033,21 @@ struct MenuBarControlCenterView: View {
             let _ = activeScenePresetIDRaw
             let allPresets = ScenePresetStore.shared.allPresets()
             let currentPreset = ScenePresetStore.shared.activePreset
+            let currentFocus = SystemFocusMonitor.shared.activeMode
             let currentKB = KeyboardHardwareMonitor.shared.primaryExternalKeyboard
             selectorRow(
                 id: "sel-scene-preset",
-                icon: currentPreset?.icon ?? "keyboard.badge.ellipsis",
+                icon: currentFocus?.symbolName ?? currentPreset?.icon ?? "moon.circle.fill",
                 label: L("场景预设", "Scene"),
                 value: currentPreset?.name ?? L("默认", "Default")
             ) {
+                if let focus = currentFocus {
+                    Text(L("系统专注模式：\(focus.name)", "macOS Focus: \(focus.name)"))
+                }
                 if let kb = currentKB {
-                    Text(L("当前外接键盘：\(kb.name)", "Keyboard: \(kb.name)"))
+                    Text(L("外接键盘：\(kb.name)", "Keyboard: \(kb.name)"))
+                }
+                if currentFocus != nil || currentKB != nil {
                     Divider()
                 }
                 ForEach(allPresets) { preset in
