@@ -465,10 +465,8 @@ struct MenuBarControlCenterView: View {
     private var whisperBoostEnabled = false
     @AppStorage(ClipboardOutputPolicy.storageKey)
     private var clipboardOutputPolicyRaw = ClipboardOutputPolicy.defaultValue.rawValue
-    @AppStorage(CJKSpacingMode.storageKey)
-    private var cjkSpacingRaw = CJKSpacingMode.defaultValue
-    @AppStorage(CornerQuotePreference.storageKey)
-    private var useCornerQuotes = CornerQuotePreference.defaultValue
+    @AppStorage(CJKSpacingMode.storageKey) private var cjkSpacingRaw = CJKSpacingMode.defaultValue
+    @AppStorage(CornerQuotePreference.storageKey) private var useCornerQuotes = CornerQuotePreference.defaultValue
     @AppStorage(DynamicIslandSettings.enabledKey) private var dynamicIslandEnabled = false
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
     @AppStorage("tf_settingsTheme") private var settingsTheme = SettingsTheme.system.rawValue
@@ -483,6 +481,7 @@ struct MenuBarControlCenterView: View {
 
     @State private var reviseEnabled = ReviseSettingsStore.shared.load().enabled
     @State private var skydive = SkydiveDesktopPlugin.shared
+    @State private var hoveredID: String? = nil
 
     private var currentASRProvider: ASRProvider {
         MenuBarSelectionState.resolvedASRProvider(raw: selectedASRProviderRaw, fallback: model.selectedASRProvider)
@@ -496,8 +495,52 @@ struct MenuBarControlCenterView: View {
         MenuBarSelectionState.resolvedMicrophoneMode(raw: microphonePreferenceModeRaw, fallback: model.microphonePreferenceMode)
     }
 
+    // MARK: - Adaptive Control Center Surfaces
+
+    private static let moduleFill = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 1.0, alpha: 0.085)
+            : NSColor(white: 1.0, alpha: 0.78)
+    })
+
+    private static let moduleHoverFill = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 1.0, alpha: 0.135)
+            : NSColor(white: 1.0, alpha: 0.94)
+    })
+
+    private static let rowHoverFill = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 1.0, alpha: 0.08)
+            : NSColor(white: 0.0, alpha: 0.045)
+    })
+
+    private static let hairlineStroke = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 1.0, alpha: 0.11)
+            : NSColor(white: 0.0, alpha: 0.065)
+    })
+
+    private static let moduleShadow = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 0.0, alpha: 0.22)
+            : NSColor(white: 0.0, alpha: 0.045)
+    })
+
+    private static let inactiveBadgeFill = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 1.0, alpha: 0.12)
+            : NSColor(white: 0.0, alpha: 0.065)
+    })
+
+    private static let popoverTint = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.11, green: 0.12, blue: 0.14, alpha: 0.55)
+            : NSColor(srgbRed: 0.95, green: 0.96, blue: 0.98, alpha: 0.65)
+    })
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 10) {
             headerSection
 
             if let issue = model.permissionIssue {
@@ -534,13 +577,20 @@ struct MenuBarControlCenterView: View {
 
             audioAndEngineCard
 
-            quickWorkspaceGrid
+            quickWorkspaceBar
 
             footerBar
         }
-        .padding(12)
-        .frame(width: 318)
-        .background(TF.settingsBg)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 9)
+        .frame(width: 306)
+        .background(
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Self.popoverTint
+            }
+        )
         .preferredColorScheme(SettingsTheme.resolve(settingsTheme).colorScheme)
         .id(language)
         .onAppear {
@@ -553,48 +603,61 @@ struct MenuBarControlCenterView: View {
         }
     }
 
-    // MARK: - 1. Header & Primary CTA
+    // MARK: - 1. Clean Borderless Header
 
     private var headerSection: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(appState.barPhase == .recording ? TF.settingsAccentRed : TF.settingsAccentBlue)
-                    )
+        HStack(spacing: 9) {
+            appBrandIcon
 
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text("Type4U")
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundStyle(TF.settingsText)
-                        statusPill
-                    }
-                    Text(localizedModeName(appState.currentMode))
-                        .font(.system(size: 11))
-                        .foregroundStyle(TF.settingsTextTertiary)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text("Type4U")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.primary)
+                    statusInlineLabel
                 }
+
+                modePickerMenu
             }
 
             Spacer(minLength: 6)
 
             primaryHeaderControl
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).fill(TF.settingsCard))
-        .overlay(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
+        .padding(.horizontal, 2)
+        .padding(.bottom, 2)
     }
 
-    private var statusPill: some View {
+    @ViewBuilder
+    private var appBrandIcon: some View {
+        if let appIcon = NSApp.applicationIconImage {
+            Image(nsImage: appIcon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 38, height: 38)
+        } else {
+            Image(systemName: "paperplane.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.24, green: 0.58, blue: 1.0), Color(red: 0.0, green: 0.44, blue: 0.98)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
+        }
+    }
+
+    private var statusInlineLabel: some View {
         let info: (text: String, color: Color) = {
             if skydive.isRunning {
-                return (L("桌面操控中", "Skydive"), TF.settingsAccentBlue)
+                return (L("操控中", "Skydive"), TF.settingsAccentBlue)
             }
             switch appState.barPhase {
             case .preparing, .recording:
@@ -611,89 +674,141 @@ struct MenuBarControlCenterView: View {
         return HStack(spacing: 4) {
             Circle()
                 .fill(info.color)
-                .frame(width: 5.5, height: 5.5)
+                .frame(width: 6, height: 6)
             Text(info.text)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(info.color)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(info.color.opacity(0.12)))
+    }
+
+    private var modePickerMenu: some View {
+        Menu {
+            ForEach(appState.availableModes) { mode in
+                Button {
+                    dismiss()
+                    actions.startRecording(modeID: mode.id)
+                } label: {
+                    if let summary = hotkeySummary(for: mode) {
+                        Text("\(modeMenuTitle(mode))  (\(summary))")
+                    } else {
+                        Text(modeMenuTitle(mode))
+                    }
+                }
+            }
+            Divider()
+            Button(L("管理模式…", "Manage Modes…")) {
+                dismiss()
+                actions.openModes()
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(localizedModeName(appState.currentMode))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(hoveredID == "mode-picker" ? Self.rowHoverFill : .clear)
+            )
+            .offset(x: -5)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .disabled(!canStartRecording)
+        .onHover { hoveredID = $0 ? "mode-picker" : (hoveredID == "mode-picker" ? nil : hoveredID) }
     }
 
     @ViewBuilder
     private var primaryHeaderControl: some View {
         if skydive.isRunning {
-            Button(L("急停", "Stop")) {
+            Button {
                 skydive.stop(clearOverlay: true)
                 dismiss()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 9.5, weight: .bold))
+                    Text(L("急停", "Stop"))
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(TF.settingsAccentRed))
             }
-            .buttonStyle(.tf(.destructive, size: .small))
+            .buttonStyle(.plain)
         } else if appState.barPhase == .preparing || appState.barPhase == .recording {
-            HStack(spacing: 5) {
-                Button(L("取消", "Cancel")) {
+            HStack(spacing: 6) {
+                Button {
                     actions.cancelRecording()
                     dismiss()
+                } label: {
+                    Text(L("取消", "Cancel"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 9)
+                        .frame(height: 28)
+                        .background(Capsule().fill(Self.inactiveBadgeFill))
                 }
-                .buttonStyle(.tf(.ghost, size: .small))
+                .buttonStyle(.plain)
 
-                Button(L("完成", "Done")) {
+                Button {
                     actions.finishRecording()
                     dismiss()
+                } label: {
+                    Text(L("完成", "Done"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .background(Capsule().fill(TF.settingsAccentBlue))
                 }
-                .buttonStyle(.tf(.primary, size: .small))
+                .buttonStyle(.plain)
             }
         } else {
-            HStack(spacing: 4) {
-                Button {
-                    let modeID = appState.currentMode.id
-                    dismiss()
-                    actions.startRecording(modeID: modeID)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 10.5, weight: .semibold))
-                        Text(L("开始听写", "Dictate"))
-                    }
+            Button {
+                let modeID = appState.currentMode.id
+                dismiss()
+                actions.startRecording(modeID: modeID)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(L("开始听写", "Dictate"))
+                        .font(.system(size: 12, weight: .semibold))
                 }
-                .buttonStyle(.tf(.primary, size: .small))
-                .disabled(!canStartRecording)
-
-                Menu {
-                    ForEach(appState.availableModes) { mode in
-                        Button {
-                            dismiss()
-                            actions.startRecording(modeID: mode.id)
-                        } label: {
-                            if let summary = hotkeySummary(for: mode) {
-                                Text("\(modeMenuTitle(mode))  (\(summary))")
-                            } else {
-                                Text(modeMenuTitle(mode))
-                            }
-                        }
-                    }
-                    Divider()
-                    Button(L("管理模式…", "Manage Modes…")) {
-                        dismiss()
-                        actions.openModes()
-                    }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(TF.settingsTextSecondary)
-                        .frame(width: 24, height: 26)
-                        .background(RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous).fill(TF.settingsControl))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(!canStartRecording)
-                .accessibilityLabel(L("选择模式开始听写", "Choose mode to dictate"))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 13)
+                .frame(height: 30)
+                .background(
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.14, green: 0.56, blue: 1.0),
+                                    Color(red: 0.0, green: 0.44, blue: 0.96),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                )
+                .shadow(color: Color(red: 0.0, green: 0.44, blue: 0.96).opacity(0.28), radius: 5, x: 0, y: 2)
+                .opacity(canStartRecording ? (hoveredID == "start-cta" ? 0.92 : 1.0) : 0.45)
             }
+            .buttonStyle(.plain)
+            .disabled(!canStartRecording)
+            .onHover { hoveredID = $0 ? "start-cta" : (hoveredID == "start-cta" ? nil : hoveredID) }
         }
     }
 
-    // MARK: - 2. 2×2 Quick Toggle Tiles (Apple Control Center Rhythm)
+    // MARK: - 2. 2×2 Apple Control Center Toggle Modules
 
     private var quickToggleGrid: some View {
         LazyVGrid(
@@ -701,15 +816,17 @@ struct MenuBarControlCenterView: View {
             spacing: 8
         ) {
             quickToggleTile(
+                id: "tile-vp",
                 icon: "person.wave.2.fill",
                 title: L("声纹过滤", "Voiceprint"),
-                subtitle: voiceprintEnabled ? L("仅识别本人", "Owner only") : L("已关闭", "Off"),
+                subtitle: voiceprintEnabled ? L("仅限本人", "Owner only") : L("已关闭", "Off"),
                 isOn: voiceprintEnabled
             ) {
                 voiceprintEnabled.toggle()
             }
 
             quickToggleTile(
+                id: "tile-revise",
                 icon: "arrow.triangle.2.circlepath",
                 title: L("说完改口", "Voice Revise"),
                 subtitle: reviseEnabled ? L("语义纠错开", "Inline on") : L("已关闭", "Off"),
@@ -723,18 +840,20 @@ struct MenuBarControlCenterView: View {
             }
 
             quickToggleTile(
+                id: "tile-whisper",
                 icon: "moon.stars.fill",
-                title: L("深夜轻声", "Whisper Boost"),
-                subtitle: whisperBoostEnabled ? L("轻声增益开", "Boosted") : L("标准音量", "Normal"),
+                title: L("深夜轻声", "Whisper"),
+                subtitle: whisperBoostEnabled ? L("轻声增强", "Boosted") : L("标准音量", "Normal"),
                 isOn: whisperBoostEnabled
             ) {
                 whisperBoostEnabled.toggle()
             }
 
             quickToggleTile(
+                id: "tile-island",
                 icon: "macwindow.on.rectangle",
-                title: L("灵动岛", "Dynamic Island"),
-                subtitle: dynamicIslandEnabled ? L("顶部刘海 HUD", "Notch HUD") : L("底部浮条", "Bottom bar"),
+                title: L("灵动岛", "Notch HUD"),
+                subtitle: dynamicIslandEnabled ? L("顶部刘海", "Top notch") : L("底部浮条", "Bottom bar"),
                 isOn: dynamicIslandEnabled
             ) {
                 dynamicIslandEnabled.toggle()
@@ -746,59 +865,75 @@ struct MenuBarControlCenterView: View {
     }
 
     private func quickToggleTile(
+        id: String,
         icon: String,
         title: String,
         subtitle: String,
         isOn: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let isHovered = hoveredID == id
+        return Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(isOn ? .white : TF.settingsTextSecondary)
-                    .frame(width: 28, height: 28)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isOn ? Color.white : Color.secondary)
+                    .frame(width: 30, height: 30)
                     .background(
-                        Circle().fill(isOn ? TF.settingsAccentBlue : TF.settingsControl)
+                        Circle()
+                            .fill(
+                                isOn
+                                    ? AnyShapeStyle(
+                                        LinearGradient(
+                                            colors: [
+                                                Color(red: 0.16, green: 0.58, blue: 1.0),
+                                                Color(red: 0.0, green: 0.45, blue: 0.98),
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    : AnyShapeStyle(Self.inactiveBadgeFill)
+                            )
                     )
 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text(title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(TF.settingsText)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(isOn ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(isOn ? TF.settingsAccentBlue : .secondary)
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
-                    .fill(TF.settingsCard)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(isHovered ? Self.moduleHoverFill : Self.moduleFill)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous)
-                    .strokeBorder(
-                        isOn ? TF.settingsAccentBlue.opacity(0.32) : TF.settingsBorder,
-                        lineWidth: 0.75
-                    )
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(Self.hairlineStroke, lineWidth: 0.5)
             )
+            .shadow(color: Self.moduleShadow, radius: 2.5, x: 0, y: 1)
         }
         .buttonStyle(.plain)
+        .onHover { hoveredID = $0 ? id : (hoveredID == id ? nil : hoveredID) }
     }
 
-    // MARK: - 3. Audio & Engine Card (Inline Active Values)
+    // MARK: - 3. Unified Audio & Engine Selector Module
 
     private var audioAndEngineCard: some View {
         let _ = microphonePriorityEntriesRaw
         return VStack(spacing: 0) {
             selectorRow(
+                id: "sel-mic",
                 icon: "mic.fill",
                 label: L("麦克风", "Microphone"),
                 value: activeMicrophoneSummary
@@ -821,11 +956,12 @@ struct MenuBarControlCenterView: View {
                 }
             }
 
-            SettingsDivider()
+            insetDivider
 
             selectorRow(
-                icon: "waveform.and.mic",
-                label: L("语音识别", "Speech Engine"),
+                id: "sel-asr",
+                icon: "waveform",
+                label: L("语音识别", "Speech"),
                 value: currentASRProvider.displayName
             ) {
                 if model.configuredASRProviders.isEmpty {
@@ -844,11 +980,12 @@ struct MenuBarControlCenterView: View {
                 }
             }
 
-            SettingsDivider()
+            insetDivider
 
             selectorRow(
+                id: "sel-llm",
                 icon: "sparkles",
-                label: L("文本模型", "LLM Engine"),
+                label: L("文本模型", "Model"),
                 value: currentLLMProvider.displayName
             ) {
                 if model.configuredLLMProviders.isEmpty {
@@ -869,10 +1006,11 @@ struct MenuBarControlCenterView: View {
 
             if appState.currentMode.id == ProcessingMode.translationModeId,
                let target = model.translationTarget {
-                SettingsDivider()
+                insetDivider
                 selectorRow(
+                    id: "sel-trans",
                     icon: "globe",
-                    label: L("翻译目标", "Translate To"),
+                    label: L("翻译目标", "Translate"),
                     value: target.displayName
                 ) {
                     ForEach(TranslationLanguage.allCases) { lang in
@@ -883,51 +1021,73 @@ struct MenuBarControlCenterView: View {
                 }
             }
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).fill(TF.settingsCard))
-        .overlay(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
+        .padding(.vertical, 4)
+        .padding(.horizontal, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Self.moduleFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(Self.hairlineStroke, lineWidth: 0.5)
+        )
+        .shadow(color: Self.moduleShadow, radius: 2.5, x: 0, y: 1)
         .disabled(runtimeSettingsLocked)
     }
 
+    private var insetDivider: some View {
+        Rectangle()
+            .fill(Self.hairlineStroke)
+            .frame(height: 0.5)
+            .padding(.leading, 34)
+            .padding(.trailing, 8)
+    }
+
     private func selectorRow<MenuContent: View>(
+        id: String,
         icon: String,
         label: String,
         value: String,
         @ViewBuilder menuContent: () -> MenuContent
     ) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(TF.settingsAccentBlue)
-                .frame(width: 18)
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(TF.settingsText)
-            Spacer(minLength: 6)
-            Menu {
-                menuContent()
-            } label: {
-                HStack(spacing: 4) {
-                    Text(value)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(TF.settingsTextSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: 148, alignment: .trailing)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(TF.settingsTextTertiary)
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TF.settingsControl))
+        let isHovered = hoveredID == id
+        return Menu {
+            menuContent()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(TF.settingsAccentBlue)
+                    .frame(width: 20, height: 20)
+
+                Text(label)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.primary)
+
+                Spacer(minLength: 8)
+
+                Text(value)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 136, alignment: .trailing)
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6.5)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isHovered ? Self.rowHoverFill : .clear)
+            )
         }
-        .padding(.vertical, 6)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .onHover { hoveredID = $0 ? id : (hoveredID == id ? nil : hoveredID) }
     }
 
     private var activeMicrophoneSummary: String {
@@ -940,9 +1100,9 @@ struct MenuBarControlCenterView: View {
         return L("跟随系统", "System")
     }
 
-    // MARK: - 4. Quick Workspace Actions
+    // MARK: - 4. Unified Quick-Launch Dock Bar (Zero Truncation)
 
-    private var quickWorkspaceGrid: some View {
+    private var quickWorkspaceBar: some View {
         VStack(spacing: 6) {
             if let feedback = model.lastActionFeedback {
                 HStack(spacing: 6) {
@@ -951,31 +1111,34 @@ struct MenuBarControlCenterView: View {
                         .foregroundStyle(TF.settingsAccentGreen)
                     Text(feedback)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(TF.settingsTextSecondary)
+                        .foregroundStyle(.secondary)
                     Spacer()
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 6)
             }
 
-            HStack(spacing: 6) {
-                compactActionChip(
+            HStack(spacing: 2) {
+                dockActionItem(
+                    id: "dock-copy",
                     icon: "doc.on.doc",
-                    title: L("复制上条", "Copy Last"),
+                    title: L("复制上条", "Copy"),
                     disabled: !model.canCopyLatestResult
                 ) {
                     actions.copyLatestResult()
                 }
 
-                compactActionChip(
+                dockActionItem(
+                    id: "dock-plugins",
                     icon: "puzzlepiece.extension",
-                    title: L("插件 / Skydive", "Plugins"),
+                    title: L("插件中心", "Plugins"),
                     disabled: false
                 ) {
                     dismiss()
                     actions.openPlugins()
                 }
 
-                compactActionChip(
+                dockActionItem(
+                    id: "dock-vocab",
                     icon: "book.closed",
                     title: L("词库", "Vocab"),
                     disabled: false
@@ -984,7 +1147,8 @@ struct MenuBarControlCenterView: View {
                     actions.openVocabulary()
                 }
 
-                compactActionChip(
+                dockActionItem(
+                    id: "dock-history",
                     icon: "clock.arrow.circlepath",
                     title: L("历史", "History"),
                     disabled: false
@@ -993,98 +1157,154 @@ struct MenuBarControlCenterView: View {
                     actions.openHistory()
                 }
             }
+            .padding(4)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Self.moduleFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(Self.hairlineStroke, lineWidth: 0.5)
+            )
+            .shadow(color: Self.moduleShadow, radius: 2.5, x: 0, y: 1)
         }
     }
 
-    private func compactActionChip(
+    private func dockActionItem(
+        id: String,
         icon: String,
         title: String,
         disabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let isHovered = !disabled && hoveredID == id
+        return Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(disabled ? TF.settingsTextTertiary : TF.settingsAccentBlue)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(disabled ? Color.secondary.opacity(0.45) : TF.settingsAccentBlue)
                 Text(title)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(disabled ? TF.settingsTextTertiary : TF.settingsText)
+                    .foregroundStyle(disabled ? Color.secondary.opacity(0.45) : Color.primary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(TF.settingsCard))
-            .overlay(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isHovered ? Self.rowHoverFill : .clear)
+            )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .onHover { hoveredID = $0 ? id : (hoveredID == id ? nil : hoveredID) }
     }
 
-    // MARK: - 5. Footer Bar (Output Format + Main Window + Quit)
+    // MARK: - 5. Minimal Footer Strip
 
     private var footerBar: some View {
-        HStack(spacing: 6) {
-            Menu {
-                Menu(L("剪贴板保留", "Clipboard Retention")) {
-                    ForEach(ClipboardOutputPolicy.allCases) { policy in
-                        menuSelectionToggle(policy.displayName, isSelected: policy.rawValue == clipboardOutputPolicyRaw) {
-                            actions.setClipboardOutputPolicy(policy)
-                        }
-                    }
-                }
-                if appState.currentMode.supportsOutputFormatting {
-                    Menu(L("当前模式标点", "Punctuation")) {
-                        ForEach(ModePunctuationMode.allCases, id: \.self) { mode in
-                            menuSelectionToggle(punctuationTitle(mode), isSelected: mode == appState.currentMode.punctuationMode) {
-                                actions.setPunctuationMode(mode)
+        VStack(spacing: 7) {
+            Rectangle()
+                .fill(Self.hairlineStroke)
+                .frame(height: 0.5)
+                .padding(.horizontal, 2)
+
+            HStack(spacing: 4) {
+                Menu {
+                    Toggle(
+                        L("实时字幕", "Live Transcript"),
+                        isOn: Binding(
+                            get: { liveTranscriptEnabled },
+                            set: { actions.setLiveTranscript($0) }
+                        )
+                    )
+                    Divider()
+                    Menu(L("剪贴板保留", "Clipboard Retention")) {
+                        ForEach(ClipboardOutputPolicy.allCases) { policy in
+                            menuSelectionToggle(policy.displayName, isSelected: policy.rawValue == clipboardOutputPolicyRaw) {
+                                actions.setClipboardOutputPolicy(policy)
                             }
                         }
                     }
-                }
-                Menu(L("中英文间距", "CJK Spacing")) {
-                    ForEach(CJKSpacingMode.allCases, id: \.rawValue) { mode in
-                        menuSelectionToggle(cjkSpacingTitle(mode), isSelected: mode.rawValue == cjkSpacingRaw) {
-                            actions.setCJKSpacing(mode)
+                    if appState.currentMode.supportsOutputFormatting {
+                        Menu(L("当前模式标点", "Punctuation")) {
+                            ForEach(ModePunctuationMode.allCases, id: \.self) { mode in
+                                menuSelectionToggle(punctuationTitle(mode), isSelected: mode == appState.currentMode.punctuationMode) {
+                                    actions.setPunctuationMode(mode)
+                                }
+                            }
                         }
                     }
+                    Menu(L("中英文间距", "CJK Spacing")) {
+                        ForEach(CJKSpacingMode.allCases, id: \.rawValue) { mode in
+                            menuSelectionToggle(cjkSpacingTitle(mode), isSelected: mode.rawValue == cjkSpacingRaw) {
+                                actions.setCJKSpacing(mode)
+                            }
+                        }
+                    }
+                    Toggle(
+                        L("直角引号「」", "Corner Quotes 「」"),
+                        isOn: Binding(get: { useCornerQuotes }, set: { actions.setCornerQuotes($0) })
+                    )
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .medium))
+                        Text(L("格式", "Format"))
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(hoveredID == "foot-fmt" ? Self.rowHoverFill : .clear)
+                    )
                 }
-                Toggle(
-                    L("直角引号「」", "Corner Quotes 「」"),
-                    isOn: Binding(get: { useCornerQuotes }, set: { actions.setCornerQuotes($0) })
-                )
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "textformat")
-                        .font(.system(size: 10.5, weight: .medium))
-                    Text(L("格式", "Format"))
-                        .font(.system(size: 11.5, weight: .medium))
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .disabled(runtimeSettingsLocked)
+                .onHover { hoveredID = $0 ? "foot-fmt" : (hoveredID == "foot-fmt" ? nil : hoveredID) }
+
+                Spacer()
+
+                footerButton(id: "foot-settings", icon: "gearshape", title: L("设置", "Settings")) {
+                    dismiss()
+                    actions.openSettings()
                 }
-                .foregroundStyle(TF.settingsTextSecondary)
-                .padding(.horizontal, 8)
-                .frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TF.settingsControl))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .disabled(runtimeSettingsLocked)
+                .keyboardShortcut(",", modifiers: .command)
 
-            Spacer()
-
-            Button(L("打开设置", "Settings")) {
-                dismiss()
-                actions.openSettings()
+                footerButton(id: "foot-quit", icon: "power", title: L("退出", "Quit")) {
+                    NSApplication.shared.terminate(nil)
+                }
+                .keyboardShortcut("q", modifiers: .command)
             }
-            .buttonStyle(.tf(.ghost, size: .small))
-            .keyboardShortcut(",", modifiers: .command)
-
-            Button(L("退出", "Quit")) {
-                NSApplication.shared.terminate(nil)
-            }
-            .buttonStyle(.tf(.ghost, size: .small))
-            .keyboardShortcut("q", modifiers: .command)
         }
+    }
+
+    private func footerButton(
+        id: String,
+        icon: String,
+        title: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .medium))
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(hoveredID == id ? Self.rowHoverFill : .clear)
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { hoveredID = $0 ? id : (hoveredID == id ? nil : hoveredID) }
     }
 
     private func alertStrip(
@@ -1096,22 +1316,31 @@ struct MenuBarControlCenterView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(color)
             Text(text)
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(TF.settingsText)
+                .foregroundStyle(.primary)
                 .lineLimit(2)
             Spacer(minLength: 4)
             if let actionTitle {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.tf(.secondary, size: .small))
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(color)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(color.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(color.opacity(0.11)))
-        .overlay(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).strokeBorder(color.opacity(0.28), lineWidth: 0.75))
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(color.opacity(0.10))
+        )
     }
 
     // MARK: - Helpers

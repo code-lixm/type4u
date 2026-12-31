@@ -195,6 +195,12 @@ final class UpdateChecker {
 
     private func show(_ releases: [UpdateInfo], appState: AppState) {
         let newer = releases
+            // Ignore legacy cached upstream (joewongjc/type4me) releases whose 3.x
+            // version numbers would otherwise falsely outrank Type4U 1.0.0+.
+            .filter { release in
+                let urls = [release.cloudDmgURL, release.localDmgURL].compactMap { $0?.lowercased() }
+                return !urls.contains(where: { $0.contains("github.com/joewongjc/type4me") })
+            }
             // The version becomes part of file names and URLs.
             .filter { $0.version.range(of: #"^[0-9]+(\.[0-9]+)+$"#, options: .regularExpression) != nil }
             .filter { compareVersions($0.version, isGreaterThan: currentVersion) }
