@@ -38,14 +38,17 @@ actor ExternalPluginProcess {
     private var readTask: Task<Void, Never>?
     private var pending: [String: CheckedContinuation<PluginRPCResponse, Error>] = [:]
     private let capabilityHandler: (@Sendable (PluginManifest, PluginRPCRequest) async -> PluginRPCResponse)?
+    private let extraEnvironment: [String: String]
 
     init(
         manifest: PluginManifest,
         pluginDirectory: URL,
+        extraEnvironment: [String: String] = [:],
         capabilityHandler: (@Sendable (PluginManifest, PluginRPCRequest) async -> PluginRPCResponse)? = nil
     ) {
         self.manifest = manifest
         self.pluginDirectory = pluginDirectory
+        self.extraEnvironment = extraEnvironment
         self.capabilityHandler = capabilityHandler
     }
 
@@ -73,6 +76,13 @@ actor ExternalPluginProcess {
         proc.executableURL = resolvedExec
         proc.arguments = args
         proc.currentDirectoryURL = pluginDirectory
+        if !extraEnvironment.isEmpty {
+            var env = ProcessInfo.processInfo.environment
+            for (k, v) in extraEnvironment {
+                env[k] = v
+            }
+            proc.environment = env
+        }
 
         let inPipe = Pipe()
         let outPipe = Pipe()

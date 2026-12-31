@@ -78,6 +78,8 @@ enum SyncedPreferences {
         "tf_blacklistedMicrophoneUIDs", "tf_whisperBoostEnabled", "tf_whisperBoostMode",
         // Each Mac independently retains which synced Scene Preset is active on that machine
         "tf_activeScenePresetID",
+        // Per-Mac external Freefall Brain plugin selection & local daemon URL
+        "tf_skydiveBackend", "tf_freefallBrainURL",
     ]
 }
 

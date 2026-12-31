@@ -38,9 +38,12 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
     @AppStorage(SkydiveSettings.alwaysUseVisionKey) private var skydiveAlwaysVision = false
     @AppStorage(SkydiveSettings.llmProviderKey) private var skydiveLLMProviderRaw = ""
     @AppStorage(SkydiveSettings.llmModelKey) private var skydiveLLMModel = ""
+    @AppStorage(SkydiveSettings.backendKey) private var skydiveBackendRaw = SkydiveEngineBackend.native.rawValue
+    @AppStorage(SkydiveSettings.freefallBrainURLKey) private var freefallBrainURL = SkydiveSettings.defaultFreefallBrainURL
 
     @State private var host = PluginHost.shared
     @State private var skydive = SkydiveDesktopPlugin.shared
+    @State private var freefall = FreefallBridgeManager.shared
     @State private var selectedSection: Section = .builtin
     @State private var goalDraft: String = ""
     @State private var installFeedback: String? = nil
@@ -134,6 +137,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
             host.reloadAll()
             refreshPermissions()
             Task { await refreshMagpieModels() }
+            freefall.refreshStatus()
         }
     }
 
@@ -292,12 +296,17 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
 
                             Spacer(minLength: 8)
 
-                            Button(L("查看来源", "Source")) {
-                                if let url = URL(string: item.homepageURL) {
-                                    NSWorkspace.shared.open(url)
+                            HStack(spacing: 6) {
+                                if item.id == FreefallBridgeManager.pluginID {
+                                    freefallActionPillButton
                                 }
+                                Button(L("查看来源", "Source")) {
+                                    if let url = URL(string: item.homepageURL) {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                }
+                                .buttonStyle(.tf(.secondary, size: .small))
                             }
-                            .buttonStyle(.tf(.secondary, size: .small))
                         }
                         .padding(.vertical, 10)
                     }
@@ -359,19 +368,25 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                     settingsOptionRow(
                         L("默认执行模式", "Default Execution Mode"),
                         subtitle: L(
-                            "Guide 模式仅在屏幕画穿透高亮框与步骤指引（零鼠标接管）；Act 模式启用受护栏保护的多步实操",
-                            "Guide draws click-through highlights without moving the mouse; Act runs guarded multi-step control"
-                        )
+                            "指路仅画圈/箭头/高亮框；后台无抢鼠通过 AX 原生点击不抢光标；实操启用受护栏保护的完整操作；预演只展示不点击",
+                            "Guide draws ink only; Background acts via AX without hijacking your cursor; Act runs guarded full control; Dry-run previews only"
+                        ),
+                        controlWidth: 310
                     ) {
                         Picker("", selection: $skydiveModeRaw) {
-                            Text(L("指路引导 (Guide)", "Guide Only")).tag(SkydiveExecutionMode.guide.rawValue)
-                            Text(L("受控实操 (Act)", "Guarded Act")).tag(SkydiveExecutionMode.act.rawValue)
+                            Text(L("指路", "Guide")).tag(SkydiveExecutionMode.guide.rawValue)
+                            Text(L("后台", "Background")).tag(SkydiveExecutionMode.background.rawValue)
+                            Text(L("实操", "Act")).tag(SkydiveExecutionMode.act.rawValue)
+                            Text(L("预演", "Dry-run")).tag(SkydiveExecutionMode.dryRun.rawValue)
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
-                        .frame(width: 220)
+                        .frame(width: 310)
                     }
 
+                    SettingsDivider()
+
+                    skydiveEngineBackendSection
                     SettingsDivider()
 
                     settingsToggleRow(
@@ -745,6 +760,149 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
             await MainActor.run {
                 magpieModels = entries.map(\.id)
             }
+        }
+    }
+
+    // MARK: - Skydive Engine Backend & Freefall Brain One-Click Bridge
+
+    @ViewBuilder
+    private var skydiveEngineBackendSection: some View {
+        settingsOptionRow(
+            L("规划大脑引擎", "Planner Engine"),
+            subtitle: L(
+                "默认 Type4U 原生引擎零安装即用（毫秒级本地直达指令 + 流式逐行执行 + 后台无抢鼠 + AX 闭环校验）；也可切换为外置 Freefall Brain 插件",
+                "Type4U Native runs zero-install with instant local commands, streaming line-by-line DSL, Background AX mode & AX diff verification; or switch to the external Freefall Brain plugin"
+            ),
+            controlWidth: 260
+        ) {
+            Picker("", selection: $skydiveBackendRaw) {
+                ForEach(SkydiveEngineBackend.allCases) { backend in
+                    Text(backend.displayName).tag(backend.rawValue)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 260)
+        }
+
+        if skydiveBackendRaw == SkydiveEngineBackend.freefallBridge.rawValue {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "brain.filled.head.profile")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(freefallStatusColor)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(freefallStatusColor.opacity(0.12))
+                    )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(L("Freefall Brain 桥接状态", "Freefall Brain Bridge"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(TF.settingsText)
+                        Text(freefallStatusLabel)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(freefallStatusColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(freefallStatusColor.opacity(0.12)))
+                    }
+                    Text(freefallStatusSubtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(TF.settingsTextSecondary)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: 6)
+
+                HStack(spacing: 6) {
+                    freefallActionPillButton
+
+                    Button {
+                        freefall.refreshStatus()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.tf(.ghost, size: .small))
+                    .settingsTooltip(L("检测本地 8765 端口或已安装插件状态", "Check local port 8765 and plugin install status"))
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: TF.radiusMD, style: .continuous).fill(TF.settingsControl.opacity(0.65)))
+        }
+    }
+
+    @ViewBuilder
+    private var freefallActionPillButton: some View {
+        switch freefall.status {
+        case .installing:
+            HStack(spacing: 5) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text(L("安装中…", "Installing…"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(TF.settingsAccentBlue)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TF.settingsAccentBlue.opacity(0.10)))
+        case .installedReady:
+            Button(L("更新 Brain", "Update")) {
+                freefall.installOrUpdate()
+            }
+            .buttonStyle(.tf(.secondary, size: .small))
+        case .externalBrainOnline:
+            Text(L("已直连 8765", "Attached 8765"))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(TF.settingsAccentGreen)
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(Capsule().fill(TF.settingsAccentGreen.opacity(0.12)))
+        case .notInstalled, .failed:
+            Button(L("一键安装 Brain", "Install Brain")) {
+                freefall.installOrUpdate()
+            }
+            .buttonStyle(.tf(.primary, size: .small))
+            .settingsTooltip(L("使用独立 .venv 隔离安装纯 Freefall Brain（不装桌面壳与录音依赖）", "Install isolated Freefall Brain into plugin .venv"))
+        }
+    }
+
+    private var freefallStatusColor: Color {
+        switch freefall.status {
+        case .externalBrainOnline, .installedReady: return TF.settingsAccentGreen
+        case .installing: return TF.settingsAccentBlue
+        case .failed: return TF.settingsAccentRed
+        case .notInstalled: return TF.settingsAccentAmber
+        }
+    }
+
+    private var freefallStatusLabel: String {
+        switch freefall.status {
+        case .externalBrainOnline: return L("已自动复用运行中 Brain", "External Brain Online")
+        case .installedReady:      return L("独立插件已就绪", "Isolated Plugin Ready")
+        case .installing:          return L("正在隔离安装", "Installing")
+        case .failed:              return L("安装失败", "Failed")
+        case .notInstalled:        return L("未安装（将自动回退原生）", "Not Installed")
+        }
+    }
+
+    private var freefallStatusSubtitle: String {
+        switch freefall.status {
+        case .externalBrainOnline(let url):
+            return L("检测到本机 \(url) 在线，Type4U 将零依赖原生 WebSocket 直连复用，无需重复安装。",
+                     "Detected live Freefall Brain at \(url); Type4U attaches natively via WebSocket.")
+        case .installedReady:
+            return L("已隔离安装到外部插件目录，自动复用你在 Type4U 中配置的模型与凭据（不落盘）。",
+                     "Installed in isolated plugin .venv; automatically reuses your configured Type4U LLM credentials.")
+        case .installing(let step):
+            return step
+        case .failed(let err):
+            return err
+        case .notInstalled:
+            return L("点击「一键安装 Brain」用 uv 隔离安装纯规划大脑，或直接启动你本机的 Freefall.app / freefall serve 自动复用。",
+                     "Click Install Brain for isolated uv setup, or start Freefall.app / freefall serve on port 8765 to auto-attach.")
         }
     }
 }

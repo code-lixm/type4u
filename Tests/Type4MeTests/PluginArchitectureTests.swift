@@ -385,4 +385,125 @@ final class PluginArchitectureTests: XCTestCase {
         XCTAssertTrue(SyncedPreferences.synced.contains(SkydiveSettings.llmProviderKey))
         XCTAssertTrue(SyncedPreferences.synced.contains(SkydiveSettings.llmModelKey))
     }
+
+    // MARK: - 9. Freefall Core Patterns (Instant Commands, Streaming DSL, Ink, AX Diff & Bridge)
+
+    func testInstantDesktopCommandMatcherHandlesChineseEnglishAndRepeatScroll() {
+        let down = InstantDesktopCommandMatcher.match("向下滚动页面")
+        XCTAssertEqual(down?.action.kind, .scroll)
+        XCTAssertEqual(down?.action.deltaY, -6)
+        XCTAssertEqual(down?.isRepeatableScroll, true)
+
+        let repeatDown = InstantDesktopCommandMatcher.match("再来一点", lastScrollDelta: -6)
+        XCTAssertEqual(repeatDown?.action.kind, .scroll)
+        XCTAssertEqual(repeatDown?.action.deltaY, -6)
+
+        let nextTab = InstantDesktopCommandMatcher.match("next tab")
+        XCTAssertEqual(nextTab?.action.kind, .hotkey)
+        XCTAssertEqual(nextTab?.action.key, "tab")
+        XCTAssertEqual(nextTab?.action.modifiers, ["ctrl"])
+
+        let zoomIn = InstantDesktopCommandMatcher.match("放大")
+        XCTAssertEqual(zoomIn?.action.kind, .hotkey)
+        XCTAssertEqual(zoomIn?.action.key, "=")
+        XCTAssertEqual(zoomIn?.action.modifiers, ["cmd"])
+
+        let click = InstantDesktopCommandMatcher.match("点一下")
+        XCTAssertEqual(click?.action.kind, .click)
+
+        let complexGoal = InstantDesktopCommandMatcher.match("帮我找到页面右上角的导出按钮并点击")
+        XCTAssertNil(complexGoal, "Complex multi-step goals must go to the planner, not instant matcher")
+    }
+
+    func testStreamingDesktopDSLBufferParsesIncrementalLinesAndRejectsZeroLengthArrow() {
+        var buffer = DesktopDSLStreamBuffer()
+        let chunk1 = buffer.append("say \"正在定位导出按钮\"\ncircle ")
+        XCTAssertEqual(chunk1, [.say("正在定位导出按钮")])
+
+        let chunk2 = buffer.append("e4 \"导出按钮\"\narrow 100 100 100 100 \"degenerate\"\narrow 100 120 340 260 \"点这里\"\nclick #4 \"导出\"\npress cmd+s\ndone \"完成\"")
+        XCTAssertEqual(chunk2.count, 4)
+        XCTAssertEqual(chunk2[0], .circle(elementRef: "e4", x: nil, y: nil, radius: 26, label: "导出按钮"))
+        XCTAssertEqual(chunk2[1], .arrow(from: ScreenPoint(x: 100, y: 120), to: ScreenPoint(x: 340, y: 260), label: "点这里"))
+        if case .action(let clickAction, _) = chunk2[2] {
+            XCTAssertEqual(clickAction.kind, .click)
+            XCTAssertEqual(clickAction.elementRef, "e4")
+        } else {
+            XCTFail("Expected click action for #4")
+        }
+        if case .action(let pressAction, _) = chunk2[3] {
+            XCTAssertEqual(pressAction.kind, .hotkey)
+            XCTAssertEqual(pressAction.key, "s")
+            XCTAssertEqual(pressAction.modifiers, ["cmd"])
+        } else {
+            XCTFail("Expected press cmd+s action")
+        }
+
+        let tail = buffer.finish()
+        XCTAssertEqual(tail, [.done("完成")])
+    }
+
+    func testAXSnapshotDiffDetectsWindowAndFocusTransitions() {
+        let before = AXTreeSnapshot(
+            appName: "Safari",
+            bundleIdentifier: "com.apple.Safari",
+            windowTitle: "Home",
+            windowFrame: ScreenRect(x: 0, y: 0, width: 1200, height: 800),
+            elements: [
+                AXElementNode(ref: "e1", role: "AXButton", title: "Export", frame: ScreenRect(x: 10, y: 10, width: 60, height: 28), isFocused: false),
+            ]
+        )
+        let same = AXSnapshotDiff.compare(before: before, after: before)
+        XCTAssertFalse(same.changed)
+
+        let after = AXTreeSnapshot(
+            appName: "Safari",
+            bundleIdentifier: "com.apple.Safari",
+            windowTitle: "Export Dialog",
+            windowFrame: ScreenRect(x: 0, y: 0, width: 1200, height: 800),
+            elements: [
+                AXElementNode(ref: "e1", role: "AXButton", title: "Save", frame: ScreenRect(x: 10, y: 10, width: 60, height: 28), isFocused: true),
+            ]
+        )
+        let diff = AXSnapshotDiff.compare(before: before, after: after)
+        XCTAssertTrue(diff.changed)
+        XCTAssertTrue(diff.summary.contains("Export Dialog"))
+    }
+
+    func testFreefallBridgeProviderMappingManifestAndLocalOnlyKeys() throws {
+        // 1. Embedded manifest decodes cleanly as a valid Type4U v1 external agent plugin.
+        let manifest = try JSONDecoder().decode(PluginManifest.self, from: Data(FreefallBridgeManager.manifestJSONString.utf8))
+        XCTAssertTrue(manifest.isCompatible)
+        XCTAssertEqual(manifest.id, FreefallBridgeManager.pluginID)
+        XCTAssertEqual(manifest.slots, [.agent])
+        XCTAssertTrue(manifest.runtime.isExternal)
+
+        // 2. Provider mapping translates Magpie, Claude, Gemini, and OpenAI into Freefall CLI specs.
+        let magpieSpec = FreefallBridgeManager.mapProviderSpec(
+            providerID: LLMProvider.magpie.rawValue,
+            model: "agy-cli/gemini-4-neon",
+            baseURL: "http://127.0.0.1:3425/v1",
+            apiKey: ""
+        )
+        XCTAssertEqual(magpieSpec.providerArg, "openai-compatible:agy-cli/gemini-4-neon")
+        XCTAssertEqual(magpieSpec.environment["OPENAI_BASE_URL"], "http://127.0.0.1:3425/v1")
+
+        let claudeSpec = FreefallBridgeManager.mapProviderSpec(
+            providerID: LLMProvider.claude.rawValue,
+            model: "claude-sonnet-4-5",
+            baseURL: "https://api.anthropic.com",
+            apiKey: "sk-ant-test"
+        )
+        XCTAssertEqual(claudeSpec.providerArg, "anthropic:claude-sonnet-4-5")
+        XCTAssertEqual(claudeSpec.environment["ANTHROPIC_API_KEY"], "sk-ant-test")
+
+        // 3. Wire modes map 1:1 to Freefall Protocol v1.
+        XCTAssertEqual(FreefallBridgeManager.freefallWireMode(for: .guide), "guide")
+        XCTAssertEqual(FreefallBridgeManager.freefallWireMode(for: .background), "background")
+        XCTAssertEqual(FreefallBridgeManager.freefallWireMode(for: .act), "drive")
+        XCTAssertEqual(FreefallBridgeManager.freefallWireMode(for: .dryRun), "dry-run")
+
+        // 4. Local-only sync keys registered properly.
+        XCTAssertTrue(SyncedPreferences.localOnly.contains(SkydiveSettings.backendKey))
+        XCTAssertTrue(SyncedPreferences.localOnly.contains(SkydiveSettings.freefallBrainURLKey))
+    }
 }

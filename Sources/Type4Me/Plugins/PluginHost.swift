@@ -149,7 +149,8 @@ final class PluginHost {
         pluginID: String,
         method: String,
         params: JSONValue? = nil,
-        timeoutSeconds: Double = 10
+        timeoutSeconds: Double = 10,
+        extraEnvironment: [String: String] = [:]
     ) async throws -> JSONValue? {
         guard let entry = plugin(id: pluginID),
               entry.isEnabled,
@@ -164,6 +165,7 @@ final class PluginHost {
             let created = ExternalPluginProcess(
                 manifest: entry.manifest,
                 pluginDirectory: dir,
+                extraEnvironment: extraEnvironment,
                 capabilityHandler: { [weak self] manifest, req in
                     guard let self else {
                         return PluginRPCResponse(id: req.id ?? "", error: .methodNotFound)
@@ -234,6 +236,39 @@ final class PluginHost {
             guard let snap = HostAXInspector.captureFrontmostSnapshot() else {
                 return PluginRPCResponse(id: id, result: .null)
             }
+            let format = request.params?.objectValue?["format"]?.stringValue ?? "text"
+            if format == "json" {
+                let elementsJSON: [JSONValue] = snap.elements.map { el in
+                    .object([
+                        "ref": .string(el.ref),
+                        "role": .string(el.role),
+                        "title": .string(el.title),
+                        "x": .double(el.frame.x),
+                        "y": .double(el.frame.y),
+                        "width": .double(el.frame.width),
+                        "height": .double(el.frame.height),
+                        "isEnabled": .bool(el.isEnabled),
+                        "isFocused": .bool(el.isFocused),
+                        "isSecure": .bool(el.isSecure),
+                    ])
+                }
+                var payload: [String: JSONValue] = [
+                    "appName": .string(snap.appName),
+                    "bundleIdentifier": .string(snap.bundleIdentifier),
+                    "windowTitle": .string(snap.windowTitle),
+                    "summary": .string(snap.compactPromptSummary()),
+                    "elements": .array(elementsJSON),
+                ]
+                if let wf = snap.windowFrame {
+                    payload["windowFrame"] = .object([
+                        "x": .double(wf.x),
+                        "y": .double(wf.y),
+                        "width": .double(wf.width),
+                        "height": .double(wf.height),
+                    ])
+                }
+                return PluginRPCResponse(id: id, result: .object(payload))
+            }
             return PluginRPCResponse(id: id, result: .string(snap.compactPromptSummary()))
 
         case "host.screen.capture":
@@ -250,6 +285,10 @@ final class PluginHost {
                     "base64JPEG": .string(shot.base64JPEG),
                     "pixelWidth": .int(Int64(shot.pixelWidth)),
                     "pixelHeight": .int(Int64(shot.pixelHeight)),
+                    "x": .double(shot.frame.x),
+                    "y": .double(shot.frame.y),
+                    "width": .double(shot.frame.width),
+                    "height": .double(shot.frame.height),
                 ])
             )
 
@@ -263,20 +302,53 @@ final class PluginHost {
             let obj = request.params?.objectValue ?? [:]
             let banner = obj["banner"]?.stringValue
             let label = obj["label"]?.stringValue
+            let kind = obj["kind"]?.stringValue.flatMap(OverlayAnnotationKind.init(rawValue:)) ?? .highlightRect
+            let stepNumber = obj["stepNumber"]?.intValue
+            let mode = obj["mode"]?.stringValue.flatMap(SkydiveExecutionMode.init(rawValue:)) ?? .guide
+            let ttlSeconds = obj["ttlSeconds"]?.doubleValue ?? 6.0
             var annotations: [OverlayAnnotation] = []
-            if let x = obj["x"]?.doubleValue,
-               let y = obj["y"]?.doubleValue,
-               let w = obj["width"]?.doubleValue,
-               let h = obj["height"]?.doubleValue {
+            if kind == .arrow,
+               let x1 = obj["x"]?.doubleValue, let y1 = obj["y"]?.doubleValue,
+               let x2 = obj["toX"]?.doubleValue, let y2 = obj["toY"]?.doubleValue {
                 annotations.append(
                     OverlayAnnotation(
-                        kind: .highlightRect,
+                        kind: .arrow,
+                        rect: ScreenRect(x: x1, y: y1, width: 1, height: 1),
+                        endPoint: ScreenPoint(x: x2, y: y2),
+                        label: label,
+                        stepNumber: stepNumber
+                    )
+                )
+            } else if kind == .circle,
+                      let cx = obj["x"]?.doubleValue, let cy = obj["y"]?.doubleValue {
+                let r = max(12, obj["radius"]?.doubleValue ?? 24)
+                annotations.append(
+                    OverlayAnnotation(
+                        kind: .circle,
+                        rect: ScreenRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2),
+                        label: label,
+                        stepNumber: stepNumber
+                    )
+                )
+            } else if let x = obj["x"]?.doubleValue,
+                      let y = obj["y"]?.doubleValue {
+                let w = obj["width"]?.doubleValue ?? 28
+                let h = obj["height"]?.doubleValue ?? 28
+                annotations.append(
+                    OverlayAnnotation(
+                        kind: kind,
                         rect: ScreenRect(x: x, y: y, width: w, height: h),
-                        label: label
+                        label: label,
+                        stepNumber: stepNumber
                     )
                 )
             }
-            DesktopOverlayController.shared.show(annotations: annotations, statusBanner: banner, autoDismissAfter: .seconds(6))
+            DesktopOverlayController.shared.show(
+                annotations: annotations,
+                statusBanner: banner,
+                mode: mode,
+                autoDismissAfter: .seconds(max(1, ttlSeconds))
+            )
             return PluginRPCResponse(id: id, result: .bool(true))
 
         case "host.input.actuate":
@@ -286,18 +358,21 @@ final class PluginHost {
                   let kind = InputActionKind(rawValue: kindRaw) else {
                 return PluginRPCResponse(id: id, error: .invalidParams)
             }
+            let elementRef = obj["elementRef"]?.stringValue
             let action = InputActionRequest(
                 kind: kind,
-                elementRef: obj["elementRef"]?.stringValue,
+                elementRef: elementRef,
                 x: obj["x"]?.doubleValue,
                 y: obj["y"]?.doubleValue,
                 deltaY: obj["deltaY"]?.intValue,
                 text: obj["text"]?.stringValue,
                 key: obj["key"]?.stringValue,
                 modifiers: obj["modifiers"]?.arrayValue?.compactMap(\.stringValue),
-                targetLabel: obj["targetLabel"]?.stringValue
+                targetLabel: obj["targetLabel"]?.stringValue,
+                backgroundOnly: obj["backgroundOnly"]?.boolValue ?? false
             )
-            let verdict = HostInputActuator.shared.execute(action, requireConfirmation: true)
+            let resolvedElement = elementRef.flatMap { HostAXInspector.cachedElementNode(forRef: $0) }
+            let verdict = HostInputActuator.shared.execute(action, resolvedElement: resolvedElement, requireConfirmation: true)
             switch verdict {
             case .allowed:
                 return PluginRPCResponse(id: id, result: .string("allowed"))

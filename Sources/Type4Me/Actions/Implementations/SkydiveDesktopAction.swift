@@ -44,8 +44,15 @@ struct SkydiveDesktopActAction: MacAction {
         guard enabled else {
             return .failure(L("请先在「插件中心」启用 Skydive 桌面插件", "Enable Skydive Desktop plugin in Plugins first"))
         }
+        let resolvedMode: SkydiveExecutionMode = await MainActor.run {
+            let preferred = SkydiveSettings.defaultMode()
+            return preferred == .guide ? .act : preferred
+        }
         await MainActor.run {
-            SkydiveDesktopPlugin.shared.start(goal: goal, mode: .act)
+            SkydiveDesktopPlugin.shared.start(goal: goal, mode: resolvedMode)
+        }
+        if resolvedMode == .background {
+            return .ok(L("Skydive 后台无抢鼠执行中（按 Esc 急停）", "Skydive running in background (Esc to stop)"))
         }
         return .ok(L("Skydive 已接管（按 Esc 急停）", "Skydive active (Esc to stop)"))
     }

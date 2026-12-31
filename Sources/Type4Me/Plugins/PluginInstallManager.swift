@@ -66,6 +66,19 @@ enum PluginInstallManager {
     /// live under Models → Speech Recognition and Voiceprint settings, not here).
     static let externalCatalog: [PluginCatalogEntry] = [
         PluginCatalogEntry(
+            id: FreefallBridgeManager.pluginID,
+            name: "Freefall Brain Bridge",
+            localizedNameZH: "Freefall Brain 桌面大脑桥接",
+            summary: "Connects Type4U's voice & kernel safety guardrails to upstream walidboulanouar/freefall Brain over Protocol v1 (auto-attaches to 127.0.0.1:8765 or installs in an isolated .venv).",
+            localizedSummaryZH: "将 Type4U 语音输入与安全护栏接入开源 Freefall Brain（优先自动复用 127.0.0.1:8765，也可一键隔离安装，不污染系统 Python、不搬运桌面壳）。",
+            iconSymbol: "brain.filled.head.profile",
+            slots: [.agent],
+            permissions: [.voiceEvents, .accessibilityRead, .screenCapture, .overlayDraw, .inputActuate, .llmProxy, .storage],
+            homepageURL: "https://github.com/walidboulanouar/freefall",
+            downloadNoteZH: "一键隔离安装 · 自动复用已有 Brain",
+            downloadNoteEN: "One-click isolated install · auto-attaches"
+        ),
+        PluginCatalogEntry(
             id: "io.modelcontextprotocol.bridge",
             name: "MCP Tool Bridge",
             localizedNameZH: "MCP 社区工具桥接插件",

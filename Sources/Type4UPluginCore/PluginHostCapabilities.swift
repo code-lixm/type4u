@@ -178,6 +178,9 @@ public struct InputActionRequest: Codable, Equatable, Sendable {
     public let key: String?
     public let modifiers: [String]?
     public let targetLabel: String?
+    /// When true (Background mode), executes via Accessibility actions only without
+    /// moving the physical mouse cursor or stealing frontmost window focus.
+    public let backgroundOnly: Bool
 
     public init(
         kind: InputActionKind,
@@ -188,7 +191,8 @@ public struct InputActionRequest: Codable, Equatable, Sendable {
         text: String? = nil,
         key: String? = nil,
         modifiers: [String]? = nil,
-        targetLabel: String? = nil
+        targetLabel: String? = nil,
+        backgroundOnly: Bool = false
     ) {
         self.kind = kind
         self.elementRef = elementRef
@@ -199,13 +203,44 @@ public struct InputActionRequest: Codable, Equatable, Sendable {
         self.key = key
         self.modifiers = modifiers
         self.targetLabel = targetLabel
+        self.backgroundOnly = backgroundOnly
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, elementRef, x, y, deltaY, text, key, modifiers, targetLabel, backgroundOnly
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.kind = try c.decode(InputActionKind.self, forKey: .kind)
+        self.elementRef = try c.decodeIfPresent(String.self, forKey: .elementRef)
+        self.x = try c.decodeIfPresent(Double.self, forKey: .x)
+        self.y = try c.decodeIfPresent(Double.self, forKey: .y)
+        self.deltaY = try c.decodeIfPresent(Int.self, forKey: .deltaY)
+        self.text = try c.decodeIfPresent(String.self, forKey: .text)
+        self.key = try c.decodeIfPresent(String.self, forKey: .key)
+        self.modifiers = try c.decodeIfPresent([String].self, forKey: .modifiers)
+        self.targetLabel = try c.decodeIfPresent(String.self, forKey: .targetLabel)
+        self.backgroundOnly = try c.decodeIfPresent(Bool.self, forKey: .backgroundOnly) ?? false
     }
 }
 
 // MARK: - 5. Screen Overlay Annotations (`overlay.*`)
 
+public struct ScreenPoint: Codable, Equatable, Hashable, Sendable {
+    public let x: Double
+    public let y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
 public enum OverlayAnnotationKind: String, Codable, Equatable, Sendable {
     case highlightRect = "highlight_rect"
+    case circle
+    case arrow
     case callout
     case windowBorder = "window_border"
 }
@@ -214,6 +249,8 @@ public struct OverlayAnnotation: Codable, Identifiable, Equatable, Sendable {
     public let id: String
     public let kind: OverlayAnnotationKind
     public let rect: ScreenRect
+    /// End coordinate for `.arrow` vector annotations (start is `rect.x, rect.y`).
+    public let endPoint: ScreenPoint?
     public let label: String?
     public let stepNumber: Int?
 
@@ -221,12 +258,14 @@ public struct OverlayAnnotation: Codable, Identifiable, Equatable, Sendable {
         id: String = UUID().uuidString,
         kind: OverlayAnnotationKind,
         rect: ScreenRect,
+        endPoint: ScreenPoint? = nil,
         label: String? = nil,
         stepNumber: Int? = nil
     ) {
         self.id = id
         self.kind = kind
         self.rect = rect
+        self.endPoint = endPoint
         self.label = label
         self.stepNumber = stepNumber
     }
@@ -235,11 +274,14 @@ public struct OverlayAnnotation: Codable, Identifiable, Equatable, Sendable {
 // MARK: - 6. Skydive Desktop Agent Mode & Step Plan
 
 public enum SkydiveExecutionMode: String, Codable, CaseIterable, Identifiable, Sendable {
-    /// Highlight & guide on screen without taking control of mouse/keyboard.
+    /// Highlight, circle, and arrow guide on screen without taking control of mouse/keyboard.
     case guide
-    /// Autonomous guarded execution with live overlay & Esc/mouse kill-switch.
+    /// Operates via macOS Accessibility actions without moving the physical cursor or stealing focus.
+    case background
+    /// Autonomous guarded execution (Drive) with live overlay & Esc/mouse kill-switch.
     case act
-
+    /// Plans and annotates intended steps on screen without executing any input action.
+    case dryRun = "dry_run"
     public var id: String { rawValue }
 }
 

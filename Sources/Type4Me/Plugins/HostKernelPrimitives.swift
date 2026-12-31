@@ -112,12 +112,50 @@ enum HostScreenCaptureProvider {
 /// Extracts a compact, bounded Accessibility tree snapshot of the frontmost
 /// window with stable `e1..eN` element references for precision desktop control.
 enum HostAXInspector {
+    private static let liveRefLock = NSLock()
+    nonisolated(unsafe) private static var liveElementsByRef: [String: AXUIElement] = [:]
+    nonisolated(unsafe) private static var lastSnapshot: AXTreeSnapshot?
+
     private static let interactiveRoles: Set<String> = [
         "AXButton", "AXTextField", "AXTextArea", "AXSearchField", "AXCheckBox",
         "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXLink",
         "AXTab", "AXTabGroup", "AXSlider", "AXComboBox", "AXSwitch", "AXToolbar",
         "AXStaticText", "AXHeading", "AXOutlineRow", "AXRow", "AXCell",
     ]
+
+    static func cachedElementNode(forRef ref: String) -> AXElementNode? {
+        liveRefLock.lock(); defer { liveRefLock.unlock() }
+        return lastSnapshot?.elements.first(where: { $0.ref == ref })
+    }
+
+    /// Executes an Accessibility-native action (`.click` via `kAXPressAction`, `.typeText` via
+    /// `kAXValueAttribute`) directly on the cached `AXUIElement` without moving the user's
+    /// physical mouse cursor or stealing frontmost focus (Background mode).
+    static func performBackgroundAXAction(ref: String, kind: InputActionKind, text: String?) -> Bool {
+        let element: AXUIElement? = {
+            liveRefLock.lock(); defer { liveRefLock.unlock() }
+            return liveElementsByRef[ref]
+        }()
+        guard let element else { return false }
+
+        switch kind {
+        case .click, .doubleClick:
+            if AXUIElementPerformAction(element, kAXPressAction as CFString) == .success {
+                return true
+            }
+            if AXUIElementPerformAction(element, kAXConfirmAction as CFString) == .success {
+                return true
+            }
+            return false
+        case .typeText:
+            guard let text, !text.isEmpty else { return false }
+            let setFocus = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let setValue = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFTypeRef)
+            return setValue == .success || setFocus == .success
+        default:
+            return false
+        }
+    }
 
     static func captureFrontmostSnapshot(maxElements: Int = 64, maxDepth: Int = 6) -> AXTreeSnapshot? {
         guard PermissionManager.hasAccessibilityPermission else { return nil }
@@ -139,7 +177,7 @@ enum HostAXInspector {
 
         var nodes: [AXElementNode] = []
         nodes.reserveCapacity(min(maxElements, 64))
-
+        var refMap: [String: AXUIElement] = [:]
         func visit(_ element: AXUIElement, depth: Int) {
             guard depth <= maxDepth, nodes.count < maxElements else { return }
             let role = stringAttr(element, kAXRoleAttribute as CFString) ?? ""
@@ -162,6 +200,7 @@ enum HostAXInspector {
                     let isFocused = focusedElement.map { CFEqual($0, element) } ?? false
                     let isEnabled = boolAttr(element, kAXEnabledAttribute as CFString) ?? true
                     let ref = "e\(nodes.count + 1)"
+                    refMap[ref] = element
                     nodes.append(
                         AXElementNode(
                             ref: ref,
@@ -191,13 +230,18 @@ enum HostAXInspector {
 
         visit(rootElement, depth: 0)
 
-        return AXTreeSnapshot(
+        let snapshot = AXTreeSnapshot(
             appName: app.localizedName ?? "",
             bundleIdentifier: app.bundleIdentifier ?? "",
             windowTitle: windowTitle,
             windowFrame: windowFrame,
             elements: nodes
         )
+        liveRefLock.lock()
+        liveElementsByRef = refMap
+        lastSnapshot = snapshot
+        liveRefLock.unlock()
+        return snapshot
     }
 
     private static func focusedElementRef(appElement: AXUIElement) -> AXUIElement? {
@@ -324,8 +368,34 @@ final class HostInputActuator {
         guard verdict == .allowed else { return verdict }
         guard !AppDataLocation.isRunningTests else { return .allowed }
 
-        let targetX = request.x ?? resolvedElement?.frame.centerX
-        let targetY = request.y ?? resolvedElement?.frame.centerY
+        if request.backgroundOnly {
+            // Background mode: act via Accessibility actions without moving the physical cursor.
+            if let ref = request.elementRef,
+               HostAXInspector.performBackgroundAXAction(ref: ref, kind: request.kind, text: request.text) {
+                return .allowed
+            }
+            // Non-pointer actions (scroll, hotkey, pressKey) stay safe in background mode;
+            // raw coordinate clicks without an AX target do NOT hijack the cursor.
+            switch request.kind {
+            case .scroll:
+                let delta = Int32(request.deltaY ?? -4)
+                if let ev = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) {
+                    ev.post(tap: .cghidEventTap)
+                }
+            case .pressKey, .hotkey:
+                if let keyName = request.key, let code = keyCode(for: keyName) {
+                    let flags = modifierFlags(for: request.modifiers ?? [])
+                    _ = TextInjectionEngine.pressKey(code, flags: flags)
+                }
+            default:
+                break
+            }
+            return .allowed
+        }
+
+        let currentCursor = CGEvent(source: nil)?.location
+        let targetX = request.x ?? resolvedElement?.frame.centerX ?? currentCursor.map { Double($0.x) }
+        let targetY = request.y ?? resolvedElement?.frame.centerY ?? currentCursor.map { Double($0.y) }
 
         switch request.kind {
         case .move:
@@ -411,15 +481,48 @@ final class HostInputActuator {
         case "left": return 123
         case "right": return 124
         case "a": return 0
+        case "b": return 11
         case "c": return 8
+        case "d": return 2
+        case "e": return 14
         case "f": return 3
+        case "g": return 5
+        case "h": return 4
+        case "i": return 34
+        case "j": return 38
+        case "k": return 40
         case "l": return 37
+        case "m": return 46
         case "n": return 45
+        case "o": return 31
+        case "p": return 35
+        case "q": return 12
+        case "r": return 15
         case "s": return 1
         case "t": return 17
+        case "u": return 32
         case "v": return 9
         case "w": return 13
+        case "x": return 7
+        case "y": return 16
         case "z": return 6
+        case "0": return 29
+        case "1": return 18
+        case "2": return 19
+        case "3": return 20
+        case "4": return 21
+        case "5": return 23
+        case "6": return 22
+        case "7": return 26
+        case "8": return 28
+        case "9": return 25
+        case "=", "+", "plus": return 24
+        case "-", "minus": return 27
+        case "[": return 33
+        case "]": return 30
+        case "/": return 44
+        case ".": return 47
+        case ",": return 43
         default: return nil
         }
     }
@@ -449,21 +552,41 @@ actor HostLLMProxy {
         )
     }
 
-    func complete(
-        systemPrompt: String,
-        userText: String,
-        imageBase64JPEG: String? = nil,
+    struct ResolvedRuntimeDescriptor: Sendable {
+        let providerID: String
+        let model: String
+        let baseURL: String
+        let apiKey: String
+    }
+
+    /// Returns the resolved LLM provider/model/endpoint descriptor (used to pass active
+    /// credentials to isolated external agent processes strictly via env vars, never on disk).
+    func resolvedRuntimeDescriptor(
         providerOverride: String? = nil,
         modelOverride: String? = nil
-    ) async throws -> String {
-        let resolved: ResolvedLLMRuntime
+    ) -> ResolvedRuntimeDescriptor? {
+        guard let resolved = try? resolveRuntime(providerOverride: providerOverride, modelOverride: modelOverride) else {
+            return nil
+        }
+        return ResolvedRuntimeDescriptor(
+            providerID: resolved.providerID,
+            model: resolved.config.model,
+            baseURL: resolved.config.baseURL,
+            apiKey: resolved.config.apiKey
+        )
+    }
+
+    private func resolveRuntime(
+        providerOverride: String?,
+        modelOverride: String?
+    ) throws -> ResolvedLLMRuntime {
         let trimmedProvider = providerOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmedProvider.isEmpty,
            let provider = LLMProvider(rawValue: trimmedProvider),
            let baseConfig = KeychainService.loadLLMProviderConfig(for: provider)?.toLLMConfig() {
             let finalConfig = Self.applyingModelOverride(modelOverride, to: baseConfig)
             let bypassProxy = ProxyBypassMode.current.bypassLLM
-            resolved = LLMRuntime.resolveCached(
+            return LLMRuntime.resolveCached(
                 providerID: provider.rawValue,
                 config: finalConfig,
                 bypassProxy: bypassProxy,
@@ -471,12 +594,13 @@ actor HostLLMProxy {
             ) {
                 LLMClientFactory.make(for: provider, bypassProxy: bypassProxy)
             }.runtime
-        } else if let defaultEntry = LLMRuntime.resolve(cache: &cache) {
+        }
+        if let defaultEntry = LLMRuntime.resolve(cache: &cache) {
             let finalConfig = Self.applyingModelOverride(modelOverride, to: defaultEntry.runtime.config)
             if finalConfig.model != defaultEntry.runtime.config.model,
                let provider = LLMProvider(rawValue: defaultEntry.runtime.providerID) {
                 let bypassProxy = ProxyBypassMode.current.bypassLLM
-                resolved = LLMRuntime.resolveCached(
+                return LLMRuntime.resolveCached(
                     providerID: provider.rawValue,
                     config: finalConfig,
                     bypassProxy: bypassProxy,
@@ -484,17 +608,60 @@ actor HostLLMProxy {
                 ) {
                     LLMClientFactory.make(for: provider, bypassProxy: bypassProxy)
                 }.runtime
-            } else {
-                resolved = defaultEntry.runtime
             }
-        } else {
-            throw NSError(
-                domain: "Type4U.PluginHost",
-                code: -1,
-                userInfo: [NSLocalizedDescriptionKey: L("未配置可用的 LLM 模型，请先在「引擎 → 模型」中配置。", "No LLM model configured. Configure one under Engines → Models first.")]
-            )
+            return defaultEntry.runtime
         }
+        throw NSError(
+            domain: "Type4U.PluginHost",
+            code: -1,
+            userInfo: [NSLocalizedDescriptionKey: L("未配置可用的 LLM 模型，请先在「引擎 → 模型」中配置。", "No LLM model configured. Configure one under Engines → Models first.")]
+        )
+    }
 
+    /// Streams LLM tokens live so line-by-line DSL commands execute as soon as each line completes.
+    func completeStreaming(
+        systemPrompt: String,
+        userText: String,
+        imageBase64JPEG: String? = nil,
+        providerOverride: String? = nil,
+        modelOverride: String? = nil,
+        onDelta: @escaping @Sendable (String) async -> Void
+    ) async throws -> String {
+        let resolved = try resolveRuntime(providerOverride: providerOverride, modelOverride: modelOverride)
+        DebugFileLogger.log("skydive: host llm stream provider=\(resolved.providerID) model=\(resolved.config.model) vision=\(imageBase64JPEG != nil)")
+        if let imageB64 = imageBase64JPEG, !imageB64.isEmpty {
+            do {
+                let reply = try await completeVision(
+                    providerID: resolved.providerID,
+                    config: resolved.config,
+                    systemPrompt: systemPrompt,
+                    userText: userText,
+                    imageBase64JPEG: imageB64
+                )
+                await onDelta(reply + "\n")
+                return reply
+            } catch {
+                DebugFileLogger.log("skydive: vision call failed (\(error.localizedDescription)), falling back to streaming AX text-only")
+            }
+        }
+        let prompt = "\(systemPrompt)\n\n{text}"
+        return try await resolved.client.processStreaming(
+            text: userText,
+            prompt: prompt,
+            config: resolved.config,
+            inputBoundary: .cachedSystemPrefix(systemPrompt),
+            onDelta: onDelta
+        )
+    }
+
+    func complete(
+        systemPrompt: String,
+        userText: String,
+        imageBase64JPEG: String? = nil,
+        providerOverride: String? = nil,
+        modelOverride: String? = nil
+    ) async throws -> String {
+        let resolved = try resolveRuntime(providerOverride: providerOverride, modelOverride: modelOverride)
         DebugFileLogger.log("skydive: host llm provider=\(resolved.providerID) model=\(resolved.config.model) vision=\(imageBase64JPEG != nil)")
         if let imageB64 = imageBase64JPEG, !imageB64.isEmpty {
             do {
