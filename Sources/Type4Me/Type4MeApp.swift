@@ -277,6 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         SoundFeedback.warmUp()
         AudioInputDeviceMonitor.shared.start()
+        LidStateMonitor.shared.start()
         observeEffectiveInputDeviceChanges()
 
         AudioKeepAliveManager.syncState()
@@ -306,6 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let self else { return }
                     self.processingWatchdog?.cancel()
                     VolcSessionPrewarmer.invalidateAll()
+                    AudioKeepAliveManager.stopImmediately()
                     SystemVolumeManager.restoreIfNeeded()
                     let phase = self.appState.barPhase
                     if phase == .preparing || phase == .recording || phase == .finishing || phase == .processing {
@@ -709,6 +711,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputDeviceChangeObservers = [
             .audioInputDevicesDidChange,
             .audioInputDevicePreferenceDidChange,
+            .macBookLidStateDidChange,
         ].map { name in
             NotificationCenter.default.addObserver(
                 forName: name,

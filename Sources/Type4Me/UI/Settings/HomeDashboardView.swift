@@ -17,9 +17,8 @@ struct HomeDashboardView: View {
     @State private var silentMicBanner: (uid: String, name: String)? = nil
     @State private var reviseEnabled = ReviseSettingsStore.shared.load().enabled
     @State private var voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
-    @State private var activeMicName = AudioInputDevicePreferenceStore.resolvedDevice(
-        devices: AudioInputDeviceDiscovery.availableInputDevices()
-    )?.name ?? L("系统默认", "System Default")
+    @State private var activeMicName = AudioInputDevicePreferenceStore.activeCachedInputDevice()?.name
+        ?? L("系统默认", "System Default")
 
     @State private var statistics: HistoryStore.Statistics?
     @State private var history = HomeActivityHistory.empty
@@ -129,6 +128,9 @@ struct HomeDashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .audioInputDevicePreferenceDidChange)) { _ in
             refreshQuickStatus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .macBookLidStateDidChange)) { _ in
+            refreshQuickStatus()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .silentInputDeviceDetected)) { note in
             if let uid = note.userInfo?["uid"] as? String,
                let name = note.userInfo?["name"] as? String,
@@ -142,9 +144,8 @@ struct HomeDashboardView: View {
     private func refreshQuickStatus() {
         reviseEnabled = ReviseSettingsStore.shared.load().enabled
         voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
-        activeMicName = AudioInputDevicePreferenceStore.resolvedDevice(
-            devices: AudioInputDeviceDiscovery.availableInputDevices()
-        )?.name ?? L("系统默认", "System Default")
+        activeMicName = AudioInputDevicePreferenceStore.activeCachedInputDevice()?.name
+            ?? L("系统默认", "System Default")
     }
 
     /// Single-row quick status & high-frequency toggles on Home so users can

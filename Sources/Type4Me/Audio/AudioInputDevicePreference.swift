@@ -52,6 +52,7 @@ struct AudioInputDevicePreferenceEntry: Codable, Equatable, Identifiable {
 enum AudioInputDevicePreferenceStore {
     static let modeKey = "tf_microphonePreferenceMode"
     static let priorityEntriesKey = "tf_microphonePriorityEntries"
+    static let smartBluetoothSplitKey = "tf_smartBluetoothMicSplit"
 
     static let selectedUIDKey = "tf_selectedMicrophoneUID"
     static let backupUIDKey = "tf_backupMicrophoneUID"
@@ -92,24 +93,93 @@ enum AudioInputDevicePreferenceStore {
         return resolvedDevice(devices: devices)?.uid
     }
 
-    /// Resolves the input policy used for capture. In priority mode, the first
-    /// available priority device wins; otherwise the priority list ends with
-    /// "follow system", so the system default (Bluetooth included) is used.
+    /// When enabled (default), Bluetooth headphones stay in high-quality A2DP audio output
+    /// while the MacBook lid is open and dictation automatically routes to the built-in mic
+    /// (or a wired USB mic). The moment the lid closes (clamshell mode, where Apple Silicon
+    /// hardware-disconnects the built-in mic), Bluetooth mic input is automatically allowed.
+    static func isSmartBluetoothSplitEnabled(defaults: UserDefaults = .standard) -> Bool {
+        if defaults.object(forKey: smartBluetoothSplitKey) == nil { return true }
+        return defaults.bool(forKey: smartBluetoothSplitKey)
+    }
+
+    static func setSmartBluetoothSplitEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: smartBluetoothSplitKey)
+        NotificationCenter.default.post(name: .audioInputDevicePreferenceDidChange, object: nil)
+    }
+
+    /// Identifies virtual loopback/remote drivers that masquerade as USB devices in CoreAudio
+    /// so automatic Bluetooth split never picks a silent virtual driver over a real microphone.
+    static func isLikelyVirtualAudioDriver(name: String, uid: String) -> Bool {
+        let combined = (name + " " + uid).lowercased()
+        let tokens = [
+            "miremote", "blackhole", "loopback", "soundflower",
+            "vb-cable", "zoomaudiodevice", "teams audio", "background music", "virtual",
+        ]
+        return tokens.contains(where: { combined.contains($0) })
+    }
+
+    /// Resolves the input policy used for capture.
+    /// - Priority mode honors the first available, non-blacklisted priority device
+    ///   (skipping `.builtIn` when the MacBook lid is closed and hardware-disconnected).
+    /// - Smart Bluetooth Split routes Bluetooth system-default inputs to `.builtIn` (or real wired
+    ///   USB mic) when the lid is open, and automatically allows Bluetooth when the lid is closed
+    ///   without a real wired USB mic.
     static func captureResolution(
         devices: [AudioInputDevice],
-        systemDefault: AudioInputDevice?
+        systemDefault: AudioInputDevice?,
+        isClamshellClosed: Bool = LidStateMonitor.currentClamshellClosed(),
+        smartBluetoothSplit: Bool = isSmartBluetoothSplitEnabled()
     ) -> AudioInputCaptureResolution {
-        if mode() == .priority, let device = resolvedDevice(devices: devices) {
-            return .explicitDevice(uid: device.uid)
+        let blocked = blacklistedUIDSet()
+        let usableExternal: AudioInputDevice? = devices.first {
+            $0.category == .external
+                && !blocked.contains($0.uid)
+                && !isLikelyVirtualAudioDriver(name: $0.name, uid: $0.uid)
         }
-        // If the system default input is explicitly blacklisted (e.g. a silent virtual
-        // driver), automatically route to the built-in mic instead of recording silence.
-        if let systemDefault, isBlacklisted(uid: systemDefault.uid) {
-            if let fallback = devices.first(where: { $0.category == .builtIn && !isBlacklisted(uid: $0.uid) })
-                ?? devices.first(where: { !isBlacklisted(uid: $0.uid) }) {
+        let usableBuiltIn: AudioInputDevice? = isClamshellClosed
+            ? nil
+            : devices.first { $0.category == .builtIn && !blocked.contains($0.uid) }
+        let usableBluetooth: AudioInputDevice? = devices.first {
+            $0.category == .bluetooth && !blocked.contains($0.uid)
+        }
+
+        if mode() == .priority {
+            let eligibleDevices = isClamshellClosed
+                ? devices.filter { $0.category != .builtIn }
+                : devices
+            if let device = resolvedDevice(devices: eligibleDevices) {
+                return .explicitDevice(uid: device.uid)
+            }
+        }
+
+        // Clamshell mode: built-in mic is physically disconnected by Apple Silicon hardware.
+        if isClamshellClosed {
+            if let systemDefault, systemDefault.category == .builtIn || blocked.contains(systemDefault.uid) {
+                if let fallback = usableExternal ?? usableBluetooth ?? devices.first(where: { $0.category != .builtIn && !blocked.contains($0.uid) }) {
+                    return .explicitDevice(uid: fallback.uid)
+                }
+            }
+            if smartBluetoothSplit, systemDefault?.category == .bluetooth, let wired = usableExternal {
+                return .explicitDevice(uid: wired.uid)
+            }
+            return .systemDefault
+        }
+
+        // Lid open (or desktop Mac): skip blacklisted system defaults first.
+        if let systemDefault, blocked.contains(systemDefault.uid) {
+            if let fallback = usableBuiltIn ?? usableExternal ?? devices.first(where: { !blocked.contains($0.uid) }) {
                 return .explicitDevice(uid: fallback.uid)
             }
         }
+
+        // Smart Bluetooth Split (lid open): keep Bluetooth headset in Hi-Fi A2DP output
+        // and dictate via the built-in mic (or wired USB mic on desktop Macs).
+        if smartBluetoothSplit, systemDefault?.category == .bluetooth {
+            if let preferred = usableBuiltIn ?? usableExternal {
+                return .explicitDevice(uid: preferred.uid)
+            }
+        }
+
         return .systemDefault
     }
 
@@ -237,13 +307,25 @@ enum AudioInputDevicePreferenceStore {
         NotificationCenter.default.post(name: .audioInputDevicePreferenceDidChange, object: nil)
     }
 
-    /// The device Type4Me will use for the next recording: the first available
-    /// priority device, otherwise the system default.
+    /// The device Type4Me will actually use for the next recording, reflecting priority,
+    /// blacklist, MacBook lid state, and Smart Bluetooth Split.
     static func activeInputDevice(
         devices: [AudioInputDevice],
-        systemDefault: AudioInputDevice?
+        systemDefault: AudioInputDevice?,
+        isClamshellClosed: Bool = LidStateMonitor.currentClamshellClosed(),
+        smartBluetoothSplit: Bool = isSmartBluetoothSplitEnabled()
     ) -> AudioInputDevice? {
-        resolvedDevice(devices: devices) ?? systemDefault
+        switch captureResolution(
+            devices: devices,
+            systemDefault: systemDefault,
+            isClamshellClosed: isClamshellClosed,
+            smartBluetoothSplit: smartBluetoothSplit
+        ) {
+        case .explicitDevice(let uid):
+            return devices.first(where: { $0.uid == uid }) ?? systemDefault
+        case .systemDefault:
+            return systemDefault
+        }
     }
 
     /// Keep-alive is only useful for an actively selected Bluetooth microphone.
@@ -311,8 +393,25 @@ enum AudioInputDevicePreferenceStore {
 /// is the only automatic fallback: it is the one device that is always present
 /// on a Mac and never depends on a paired remote or another device.
 enum SilentInputFallbackPolicy {
-    static func fallbackUID(active: AudioInputDevice?, devices: [AudioInputDevice]) -> String? {
-        guard let active, active.category != .builtIn else { return nil }
+    static func fallbackUID(
+        active: AudioInputDevice?,
+        devices: [AudioInputDevice],
+        isClamshellClosed: Bool = LidStateMonitor.currentClamshellClosed()
+    ) -> String? {
+        guard let active else { return nil }
+        if isClamshellClosed {
+            // In clamshell mode the built-in mic is hardware-disconnected; fall back to
+            // a real wired USB mic or Bluetooth headset instead.
+            let candidate = devices.first {
+                $0.uid != active.uid
+                    && $0.category == .external
+                    && !AudioInputDevicePreferenceStore.isLikelyVirtualAudioDriver(name: $0.name, uid: $0.uid)
+            } ?? devices.first {
+                $0.uid != active.uid && $0.category == .bluetooth
+            }
+            return candidate?.uid
+        }
+        guard active.category != .builtIn else { return nil }
         guard let builtIn = devices.first(where: { $0.category == .builtIn }),
               builtIn.uid != active.uid
         else { return nil }

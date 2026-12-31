@@ -7,6 +7,7 @@ import Foundation
 enum SyncedPreferences {
     static let synced: Set<String> = [
         // Recording and shortcuts
+        "tf_smartBluetoothMicSplit",
         "tf_startSound", "tf_volumeReduction", "tf_micKeepAlive", "tf_allowCrossModeFinish",
         "tf_escapeCancelsRecording", "tf_spaceChordToleranceEnabled", "tf_defaultHotkeyStyle", "tf_doubleTapInterval",
         "tf_modifierPrefixTriggerDelay", "tf_manualInputHotkeyV2", "tf_pasteLastResultHotkey",

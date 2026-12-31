@@ -7,6 +7,7 @@ final class AudioInputDevicePreferenceTests: XCTestCase {
     override func tearDown() {
         UserDefaults.standard.removeObject(forKey: AudioInputDevicePreferenceStore.modeKey)
         UserDefaults.standard.removeObject(forKey: AudioInputDevicePreferenceStore.priorityEntriesKey)
+        UserDefaults.standard.removeObject(forKey: AudioInputDevicePreferenceStore.smartBluetoothSplitKey)
         UserDefaults.standard.removeObject(forKey: AudioInputDevicePreferenceStore.selectedUIDKey)
         UserDefaults.standard.removeObject(forKey: AudioInputDevicePreferenceStore.backupUIDKey)
         UserDefaults.standard.removeObject(forKey: "tf_microphoneSelectionMode")
@@ -361,5 +362,118 @@ final class AudioInputDevicePreferenceTests: XCTestCase {
 
         XCTAssertEqual(AudioInputDevicePreferenceStore.mode(), .priority)
         XCTAssertEqual(AudioInputDevicePreferenceStore.priorityEntries(), entries)
+    }
+
+    // MARK: - Lid-Aware Smart Bluetooth Split & 45s Cooldown Keep-Alive
+
+    func testSmartBluetoothSplitUsesBuiltInWhenLidOpenAndAllowsBluetoothWhenLidClosed() {
+        AudioInputDevicePreferenceStore.resetToSystemDefault()
+        let builtIn = AudioInputDevice(uid: "built-in", name: "MacBook Pro麦克风", category: .builtIn)
+        let airPods = AudioInputDevice(uid: "airpods", name: "AirPods Pro", category: .bluetooth)
+        let virtualUSB = AudioInputDevice(uid: "MiRemoteV2ch_UID", name: "MiRemoteV 2ch", category: .external)
+        let wiredUSB = AudioInputDevice(uid: "usb-shure", name: "Shure MV7", category: .external)
+
+        // 1. Lid OPEN + AirPods system default + virtual USB driver: routes to built-in studio mic (skips virtual driver, keeps AirPods in A2DP Hi-Fi).
+        let openRes = AudioInputDevicePreferenceStore.captureResolution(
+            devices: [virtualUSB, builtIn, airPods],
+            systemDefault: airPods,
+            isClamshellClosed: false,
+            smartBluetoothSplit: true
+        )
+        XCTAssertEqual(openRes, .explicitDevice(uid: builtIn.uid))
+
+        // 2. Lid CLOSED + AirPods default + no real wired USB mic: built-in is hardware-disconnected, virtual driver skipped -> allows Bluetooth!
+        let closedBTRes = AudioInputDevicePreferenceStore.captureResolution(
+            devices: [virtualUSB, builtIn, airPods],
+            systemDefault: airPods,
+            isClamshellClosed: true,
+            smartBluetoothSplit: true
+        )
+        XCTAssertEqual(closedBTRes, .systemDefault)
+
+        // 3. Lid CLOSED + real wired USB mic present: uses wired USB mic (zero BT switch lag, zero orange dot).
+        let closedUSBRes = AudioInputDevicePreferenceStore.captureResolution(
+            devices: [virtualUSB, builtIn, wiredUSB, airPods],
+            systemDefault: airPods,
+            isClamshellClosed: true,
+            smartBluetoothSplit: true
+        )
+        XCTAssertEqual(closedUSBRes, .explicitDevice(uid: wiredUSB.uid))
+
+        // 4. Lid CLOSED + macOS left systemDefault on dead built-in mic: automatically routes to AirPods!
+        let closedDeadBuiltIn = AudioInputDevicePreferenceStore.captureResolution(
+            devices: [builtIn, airPods],
+            systemDefault: builtIn,
+            isClamshellClosed: true,
+            smartBluetoothSplit: true
+        )
+        XCTAssertEqual(closedDeadBuiltIn, .explicitDevice(uid: airPods.uid))
+
+        // 5. Lid CLOSED + Priority [builtIn, airPods]: skips dead built-in and selects AirPods.
+        AudioInputDevicePreferenceStore.savePriorityEntries([
+            AudioInputDevicePreferenceEntry(uid: builtIn.uid, name: builtIn.name),
+            AudioInputDevicePreferenceEntry(uid: airPods.uid, name: airPods.name),
+        ])
+        let closedPriority = AudioInputDevicePreferenceStore.captureResolution(
+            devices: [builtIn, airPods],
+            systemDefault: airPods,
+            isClamshellClosed: true,
+            smartBluetoothSplit: true
+        )
+        XCTAssertEqual(closedPriority, .explicitDevice(uid: airPods.uid))
+
+        // 6. Smart split disabled when lid open honors Bluetooth systemDefault directly.
+        AudioInputDevicePreferenceStore.resetToSystemDefault()
+        let splitOff = AudioInputDevicePreferenceStore.captureResolution(
+            devices: [builtIn, airPods],
+            systemDefault: airPods,
+            isClamshellClosed: false,
+            smartBluetoothSplit: false
+        )
+        XCTAssertEqual(splitOff, .systemDefault)
+    }
+
+    func testSilentFallbackSkipsBuiltInWhenLidClosed() {
+        let builtIn = AudioInputDevice(uid: "built-in", name: "MacBook Pro麦克风", category: .builtIn)
+        let virtualUSB = AudioInputDevice(uid: "MiRemoteV2ch_UID", name: "MiRemoteV 2ch", category: .external)
+        let airPods = AudioInputDevice(uid: "airpods", name: "AirPods Pro", category: .bluetooth)
+
+        let fallback = SilentInputFallbackPolicy.fallbackUID(
+            active: virtualUSB,
+            devices: [virtualUSB, builtIn, airPods],
+            isClamshellClosed: true
+        )
+        XCTAssertEqual(fallback, airPods.uid)
+    }
+
+    func testBluetoothCooldownKeepAlivePolicy() {
+        XCTAssertEqual(AudioKeepAliveCooldownPolicy.defaultCooldownSeconds, 45)
+
+        // Arms ONLY when enabled + Bluetooth mic just finished recording.
+        XCTAssertTrue(AudioKeepAliveCooldownPolicy.shouldArmCooldown(
+            isEnabled: true, capturedCategory: .bluetooth, deviceUID: "airpods"
+        ))
+        XCTAssertFalse(AudioKeepAliveCooldownPolicy.shouldArmCooldown(
+            isEnabled: false, capturedCategory: .bluetooth, deviceUID: "airpods"
+        ))
+        XCTAssertFalse(AudioKeepAliveCooldownPolicy.shouldArmCooldown(
+            isEnabled: true, capturedCategory: .builtIn, deviceUID: "built-in"
+        ))
+        XCTAssertFalse(AudioKeepAliveCooldownPolicy.shouldArmCooldown(
+            isEnabled: true, capturedCategory: .external, deviceUID: "usb-mic"
+        ))
+
+        // Opening lid (route moves from AirPods to built-in) or disabling keep-alive immediately terminates cooldown.
+        let builtIn = AudioInputDevice(uid: "built-in", name: "MacBook Pro麦克风", category: .builtIn)
+        let airPods = AudioInputDevice(uid: "airpods", name: "AirPods Pro", category: .bluetooth)
+        XCTAssertTrue(AudioKeepAliveCooldownPolicy.shouldTerminateActiveCooldown(
+            isEnabled: true, activeCooldownDeviceUID: "airpods", effectiveInputDevice: builtIn
+        ))
+        XCTAssertTrue(AudioKeepAliveCooldownPolicy.shouldTerminateActiveCooldown(
+            isEnabled: false, activeCooldownDeviceUID: "airpods", effectiveInputDevice: airPods
+        ))
+        XCTAssertFalse(AudioKeepAliveCooldownPolicy.shouldTerminateActiveCooldown(
+            isEnabled: true, activeCooldownDeviceUID: "airpods", effectiveInputDevice: airPods
+        ))
     }
 }

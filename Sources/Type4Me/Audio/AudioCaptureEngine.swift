@@ -388,6 +388,7 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
             p.output.setSampleBufferDelegate(self, queue: outputQueue)
             let tStart = ContinuousClock.now
             p.session.startRunning()
+            AudioKeepAliveManager.releaseForActiveRecording()
             let runningDuration = ContinuousClock.now - tStart
             captureSession = p.session
             isWarmedUp = true
@@ -438,6 +439,7 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
 
             let tStart = ContinuousClock.now
             session.startRunning()
+            AudioKeepAliveManager.releaseForActiveRecording()
             let runningDuration = ContinuousClock.now - tStart
             captureSession = session
             isWarmedUp = true
@@ -480,6 +482,18 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
     private func stopSynchronously() {
         guard let session = captureSession else {
             return
+        }
+        // Arm the 45-second sliding Bluetooth cooldown right before stopping the
+        // capture session so the HFP link bridges consecutive turns without dropping.
+        let stoppingInput = session.inputs.lazy.compactMap { $0 as? AVCaptureDeviceInput }.first
+        let stoppingDevice = stoppingInput?.device
+        let stoppingCategory = stoppingDevice.map { AudioInputDeviceDiscovery.category(for: $0) } ?? .other
+        if AudioKeepAliveCooldownPolicy.shouldArmCooldown(
+            isEnabled: UserDefaults.standard.bool(forKey: "tf_micKeepAlive"),
+            capturedCategory: stoppingCategory,
+            deviceUID: stoppingDevice?.uniqueID
+        ), let btUID = stoppingDevice?.uniqueID {
+            AudioKeepAliveManager.armBluetoothCooldown(deviceUID: btUID)
         }
 
         session.stopRunning()

@@ -540,6 +540,9 @@ final class SyncController {
             center.post(name: .floatingBarPlacementDidChange, object: nil)
         }
         if keys.contains("tf_micKeepAlive") { AudioKeepAliveManager.syncMicState() }
+        if keys.contains(AudioInputDevicePreferenceStore.smartBluetoothSplitKey) {
+            center.post(name: .audioInputDevicePreferenceDidChange, object: nil)
+        }
     }
 
     // MARK: - Helpers

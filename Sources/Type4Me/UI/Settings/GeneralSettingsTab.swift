@@ -97,6 +97,7 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
 
     @AppStorage(AudioInputDevicePreferenceStore.modeKey) private var microphonePreferenceMode = AudioInputDevicePreferenceMode.systemDefault.rawValue
     @AppStorage(AudioInputDevicePreferenceStore.priorityEntriesKey) private var microphonePriorityEntriesStorage = ""
+    @AppStorage(AudioInputDevicePreferenceStore.smartBluetoothSplitKey) private var smartBluetoothMicSplit = true
     @AppStorage("tf_selectedSpeakerUID") private var selectedSpeakerUID = ""
 
     @State private var hasMic = false
@@ -133,6 +134,8 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
 
             settingsGroupCard(L("录音设置", "Recording"), icon: "mic.fill") {
                 microphoneSelectionRow
+                SettingsDivider()
+                smartBluetoothSplitRow
                 if !blacklistedMics.isEmpty {
                     SettingsDivider()
                     blacklistedMicsRow
@@ -357,6 +360,9 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         }
         .onChange(of: micKeepAlive) { _, _ in
             AudioKeepAliveManager.syncMicState()
+        }
+        .onChange(of: smartBluetoothMicSplit) { _, _ in
+            NotificationCenter.default.post(name: .audioInputDevicePreferenceDidChange, object: nil)
         }
         .onReceive(NotificationCenter.default.publisher(for: .audioInputDevicesDidChange)) { _ in
             refreshMicrophones()
@@ -621,10 +627,24 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         }
     }
 
+    private var smartBluetoothSplitRow: some View {
+        settingsToggleRow(
+            L("蓝牙耳机智能分流（开盖内建麦 / 合盖蓝牙麦）", "Smart Bluetooth Mic Split"),
+            subtitle: L(
+                "开盖时蓝牙耳机保持高音质听歌，录音自动用 Mac 内建麦（零橙灯、零切通话延迟）；合盖无外接 USB 麦时自动切回蓝牙耳机麦克风",
+                "Keeps Bluetooth headsets in Hi-Fi A2DP while lid is open by recording with Mac's built-in mic; automatically switches to Bluetooth mic when lid is closed"
+            ),
+            isOn: $smartBluetoothMicSplit
+        )
+    }
+
     private var micKeepAliveRow: some View {
         settingsToggleRow(
-            L("麦克风保活", "Mic Keep-Alive"),
-            subtitle: L("开启后防止蓝牙麦克风断开", "Prevent Bluetooth microphones from disconnecting"),
+            L("蓝牙短时冷却保活（45 秒）", "Bluetooth 45s Cooldown Keep-Alive"),
+            subtitle: L(
+                "仅在使用蓝牙麦停录后保活 45 秒以加速连续口述，超时自动释放麦克风并熄灭顶部橙色灯、恢复耳机高音质",
+                "Bridges consecutive Bluetooth dictations for 45s after stopping, then releases the mic automatically so the orange dot clears and Hi-Fi audio resumes"
+            ),
             isOn: $micKeepAlive
         )
     }
