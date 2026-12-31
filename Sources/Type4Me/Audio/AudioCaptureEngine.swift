@@ -340,6 +340,7 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         }
 
         // Reset state
+        AdaptiveWhisperGainController.shared.reset()
         let chunkByteSize = VolcTuningStorage.effective(for: KeychainService.selectedASRProvider).audioChunkByteSize
         bufferLock.lock()
         buffer = Data()
@@ -586,8 +587,11 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         levelCounter += 1
         if let onAudioLevel {
             var level = Self.calculateLevel(from: pcmBuffer)
-            if WhisperBoostSettings.isEnabled() {
-                level = min(1.0, level * 1.8)
+            let activeGain = AdaptiveWhisperGainController.shared.currentGain
+            if activeGain > 1.08 {
+                // Reflect live smart-boosted voice energy smoothly in the 3D waveform.
+                let visualLift = min(1.85, 1.0 + (activeGain - 1.0) * 0.58)
+                level = min(1.0, level * visualLift)
             }
             onAudioLevel(level)
         }
@@ -651,9 +655,7 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
         let audioBuffer = convertedBuffer.audioBufferList.pointee.mBuffers
         guard let mData = audioBuffer.mData else { return }
         let rawChunk = Data(bytes: mData, count: byteCount)
-        let chunk = WhisperBoostSettings.isEnabled()
-            ? WhisperBoostSettings.applySoftGain(to: rawChunk)
-            : rawChunk
+        let chunk = AdaptiveWhisperGainController.shared.processChunk(rawChunk)
         if !signalLock.withLock({ hasSeenNonZeroSample }), chunk.contains(where: { $0 != 0 }) {
             signalLock.withLock { hasSeenNonZeroSample = true }
         }

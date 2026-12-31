@@ -198,6 +198,14 @@ cat >"$INFO_PLIST" <<EOF
     <string>${SPEECH_RECOGNITION_USAGE_DESCRIPTION}</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>${APPLE_EVENTS_USAGE_DESCRIPTION}</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Type4U needs calendar access to create and read your voice-dictated schedule events.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Type4U needs calendar access to create and read your voice-dictated schedule events.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Type4U needs reminders access to create and read your voice-dictated to-do items.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Type4U needs reminders access to create and read your voice-dictated to-do items.</string>
     <key>NSFileProviderDomainUsageDescription</key>
     <string>${FILE_PROVIDER_USAGE_DESCRIPTION}</string>
     <key>LSHasLocalizedDisplayName</key>

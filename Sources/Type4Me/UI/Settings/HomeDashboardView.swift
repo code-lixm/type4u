@@ -13,7 +13,7 @@ struct HomeDashboardView: View {
     @AppStorage("tf_homeModesExpanded") private var modesExpanded = false
     @AppStorage("tf_homeGrowthRange") private var growthRange = HomeGrowthRange.all
     @AppStorage(VoiceprintSettings.enabledKey) private var voiceprintEnabled = false
-    @AppStorage(WhisperBoostSettings.enabledKey) private var whisperBoostEnabled = false
+    @AppStorage(WhisperBoostSettings.modeKey) private var whisperBoostModeRaw = WhisperBoostMode.auto.rawValue
     @State private var silentMicBanner: (uid: String, name: String)? = nil
     @State private var reviseEnabled = ReviseSettingsStore.shared.load().enabled
     @State private var voiceprintCount = VoiceprintStore.shared.currentProfile?.embeddings.count ?? 0
@@ -173,18 +173,30 @@ struct HomeDashboardView: View {
 
                 Spacer(minLength: 6)
 
-                HStack(spacing: 6) {
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(whisperBoostEnabled ? TF.settingsAccentBlue : TF.settingsTextTertiary)
-                    Text(L("轻声", "Whisper"))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(TF.settingsTextSecondary)
-                    Toggle("", isOn: $whisperBoostEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
+                let whisperMode = WhisperBoostMode(rawValue: whisperBoostModeRaw) ?? .auto
+                Button {
+                    let next = whisperMode.nextInCycle
+                    whisperBoostModeRaw = next.rawValue
+                    WhisperBoostSettings.setMode(next)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: whisperMode == .auto ? "waveform.badge.mic" : "moon.stars.fill")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(whisperMode != .off ? TF.settingsAccentBlue : TF.settingsTextTertiary)
+                        Text(whisperMode == .auto
+                             ? L("轻声·智能", "Whisper Auto")
+                             : (whisperMode == .alwaysOn ? L("轻声·强开", "Whisper On") : L("轻声·关", "Whisper Off")))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(whisperMode != .off ? TF.settingsText : TF.settingsTextSecondary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        Capsule().fill(whisperMode != .off ? TF.settingsAccentBlue.opacity(0.11) : TF.settingsControl)
+                    )
                 }
+                .buttonStyle(.plain)
+                .settingsTooltip(L("点击切换：智能感知 → 始终增强 → 关闭", "Click to cycle: Auto → Always On → Off"))
 
                 Rectangle()
                     .fill(TF.settingsBorder)

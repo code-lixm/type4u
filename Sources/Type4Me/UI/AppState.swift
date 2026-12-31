@@ -473,10 +473,19 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
     static let macActionId = UUID(uuidString: "00000000-0000-0000-0000-000000000008")!
     static let intelliSenseId = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
     static let translationModeId = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+    static let todoScheduleId = UUID(uuidString: "00000000-0000-0000-0000-00000000000C")!
 
     // MARK: - Built-in default hotkey binding IDs (stable seeds)
-    // Deterministic so the computed `builtins`/`defaults` seeds don't churn on
-    // each access. Once persisted, user edits own the binding IDs.
+    // Ergonomic Fn-mnemonic single-hand layout (plus Option+1..5 backups):
+    //   Fn (hold)       -> Intelli Sense    (⌥1)
+    //   Fn+Space        -> Ask Anything     (⌥2)
+    //   Fn+M (hold)     -> Mac Action       (⌥3)
+    //   Fn+T (hold)     -> Todo & Calendar  (⌥4)
+    //   Fn+Shift (hold) -> Translation      (⌥5)
+    //   Fn+W (hold)     -> Voice Polish
+    //   Fn+P (hold)     -> Prompt Optimizer
+    //   Fn+Q (hold)     -> Quick Mode
+    //   Fn+D (hold)     -> Direct Deliver
     private static let directBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000001")!
     private static let formalWritingBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000002")!
     private static let promptOptimizeBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000003")!
@@ -485,10 +494,13 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
     private static let macActionBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000006")!
     private static let selectionAskBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000007")!
     private static let translationModeBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000008")!
-    private static let intelliSenseFnControlBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000009")!
+    private static let intelliSenseFnHoldBindingId = UUID(uuidString: "10000000-0000-0000-0000-000000000009")!
     private static let intelliSenseOption1BindingId = UUID(uuidString: "10000000-0000-0000-0000-00000000000A")!
     private static let translationFnShiftBindingId = UUID(uuidString: "10000000-0000-0000-0000-00000000000B")!
     private static let selectionAskFnSpaceBindingId = UUID(uuidString: "10000000-0000-0000-0000-00000000000C")!
+    private static let macActionFnMBindingId = UUID(uuidString: "10000000-0000-0000-0000-00000000000D")!
+    private static let todoScheduleFnTBindingId = UUID(uuidString: "10000000-0000-0000-0000-00000000000E")!
+    private static let todoScheduleOption4BindingId = UUID(uuidString: "10000000-0000-0000-0000-00000000000F")!
 
     /// Descriptions for records written before the `description` field existed.
     /// Stable IDs let official modes migrate without deriving UI copy from prompts.
@@ -519,7 +531,9 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
         case agentModeId:
             return L("说出需求，直接生成可用成品", "Speak a request and get a ready-to-use result")
         case macActionId:
-            return L("用语音触发常用 macOS 操作", "Trigger common macOS actions with your voice")
+            return L("用语音控制 macOS（打开微信/应用、系统设置、桌面指路）", "Control macOS by voice (open apps, system controls, desktop guide)")
+        case todoScheduleId:
+            return L("自动区分日程与待办，直接写入 Apple 日历与提醒事项，也可查询今日日程", "Auto-routes events to Apple Calendar and tasks to Reminders, or reads your schedule")
         default:
             return ""
         }
@@ -562,9 +576,11 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
         case commandModeId:
             return BuiltinLocalizedName(chinese: "命令模式", english: "Command Mode")
         case agentModeId:
-            return BuiltinLocalizedName(chinese: "代办模式", english: "Handle It")
+            return BuiltinLocalizedName(chinese: "直接交付", english: "Handle It")
         case macActionId:
             return BuiltinLocalizedName(chinese: "Mac 操作", english: "Mac Action")
+        case todoScheduleId:
+            return BuiltinLocalizedName(chinese: "待办日程", english: "Todo & Calendar")
         case selectionAskId:
             return BuiltinLocalizedName(chinese: "随便问", english: "Ask Anything")
         default:
@@ -621,8 +637,13 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
             )
         case macActionId:
             return BuiltinLocalizedName(
-                chinese: "用语音触发常用 macOS 操作",
-                english: "Trigger common macOS actions with your voice"
+                chinese: "用语音控制 macOS（打开微信/应用、系统设置、桌面指路）",
+                english: "Control macOS by voice (open apps, system controls, desktop guide)"
+            )
+        case todoScheduleId:
+            return BuiltinLocalizedName(
+                chinese: "自动区分日程与待办，直接写入 Apple 日历与提醒事项，也可查询今日日程",
+                english: "Auto-routes events to Apple Calendar and tasks to Reminders, or reads your schedule"
             )
         default:
             return nil
@@ -663,7 +684,9 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
             name: L("快速模式", "Quick Mode"),
             description: defaultDescription(for: directId),
             prompt: "", isBuiltin: true,
-            hotkeyBindings: [HotkeyBinding(id: directBindingId, keyCode: 63, modifiers: 0, style: .toggle)]
+            hotkeyBindings: [
+                HotkeyBinding(id: directBindingId, keyCode: 12, modifiers: 8388608, style: .hold, releaseAllKeys: true), // Hold Fn + Q
+            ]
         )
     }
 
@@ -677,17 +700,17 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
             processingLabel: L("整理中", "Polishing"),
             hotkeyBindings: [
                 HotkeyBinding(
-                    id: intelliSenseFnControlBindingId,
-                    keyCode: 59,
-                    modifiers: 8388608,
-                    style: .toggle
-                ),
+                    id: intelliSenseFnHoldBindingId,
+                    keyCode: 63,
+                    modifiers: 0,
+                    style: .hold
+                ), // Hold Fn
                 HotkeyBinding(
                     id: intelliSenseOption1BindingId,
                     keyCode: 18,
                     modifiers: 524288,
                     style: .toggle
-                ),
+                ), // ⌥1
             ]
         )
     }
@@ -718,8 +741,13 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
     /// Only modes whose result is pasted into the target application expose
     /// per-mode output formatting. Ask Anything renders in its own panel, while
     /// Mac Action executes a tool call instead of producing pasted text.
+    /// True when the mode executes registered macOS/EventKit tools instead of pasting text.
+    var isToolActionMode: Bool {
+        id == Self.macActionId || id == Self.todoScheduleId
+    }
+
     var supportsOutputFormatting: Bool {
-        executionKind == .recording && id != Self.macActionId
+        executionKind == .recording && !isToolActionMode
     }
 
     // MARK: - Default Custom Mode IDs (stable, for fresh installs)
@@ -1065,7 +1093,7 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
             prompt: formalWritingPromptTemplate,
             isBuiltin: true,
             processingLabel: L("润色中", "Polishing"),
-            hotkeyBindings: [HotkeyBinding(id: formalWritingBindingId, keyCode: 23, modifiers: 524288, style: .toggle)]
+            hotkeyBindings: [HotkeyBinding(id: formalWritingBindingId, keyCode: 13, modifiers: 8388608, style: .hold, releaseAllKeys: true)] // Hold Fn + W
         )
     }
 
@@ -1174,7 +1202,7 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
             """#,
             isBuiltin: false,
             processingLabel: L("优化中", "Optimizing"),
-            hotkeyBindings: []
+            hotkeyBindings: [HotkeyBinding(id: promptOptimizeBindingId, keyCode: 35, modifiers: 8388608, style: .hold, releaseAllKeys: true)] // Hold Fn + P
         )
     }
 
@@ -1230,14 +1258,15 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
                     id: translationFnShiftBindingId,
                     keyCode: 56,
                     modifiers: 8388608,
-                    style: .toggle
-                ),
+                    style: .hold,
+                    releaseAllKeys: true
+                ), // Hold Fn + Shift
                 HotkeyBinding(
                     id: translationModeBindingId,
-                    keyCode: 19,
+                    keyCode: 23,
                     modifiers: 524288,
                     style: .toggle
-                ),
+                ), // ⌥5
             ]
         )
     }
@@ -1260,7 +1289,7 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
     }
 
     static let macActionPromptTemplate = #"""
-    你是一个 macOS 操作助手。用户通过语音口述了一个意图，你必须严格按格式调用工具，不要解释。
+    你是一个 macOS 操作助手。当前时间：{now}。用户通过语音口述了一个意图，你必须严格按格式调用工具，不要解释。
 
     # 可用工具
 
@@ -1270,7 +1299,7 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
 
     # 输出格式（极其重要）
 
-    匹配到工具时，**仅**输出一行，**必须**包含开始和结束标签：
+    匹配到工具时，**仅**输出一行（若包含多个独立动作可输出多行），每行**必须**包含开始和结束标签：
     <tool_call>{"name":"tool_name","arguments":{"key":"value"}}</tool_call>
 
     不匹配任何工具时，**仅**输出：NO_MATCH
@@ -1279,11 +1308,11 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
 
     # 示例
 
-    用户："打开 Safari" / "Open Safari" / "open up Safari"
+    用户："打开 Safari" / "Open Safari"
     输出：<tool_call>{"name":"open_app","arguments":{"app":"Safari"}}</tool_call>
 
     用户："打开微信"
-    输出：<tool_call>{"name":"open_app","arguments":{"app":"WeChat"}}</tool_call>
+    输出：<tool_call>{"name":"open_app","arguments":{"app":"微信"}}</tool_call>
 
     用户："音量调到 30" / "set volume to 30"
     输出：<tool_call>{"name":"set_volume","arguments":{"level":30}}</tool_call>
@@ -1294,42 +1323,29 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
     用户："截图" / "take a screenshot"
     输出：<tool_call>{"name":"screenshot","arguments":{}}</tool_call>
 
-    用户："搜一下 swiftui 教程" / "search swiftui tutorial"
+    用户："搜一下 swiftui 教程"
     输出：<tool_call>{"name":"search_web","arguments":{"query":"swiftui 教程"}}</tool_call>
 
-    用户："锁屏"
-    输出：<tool_call>{"name":"lock_screen","arguments":{}}</tool_call>
+    用户："明天下午三点跟产品评审版本"
+    输出：<tool_call>{"name":"create_calendar_event","arguments":{"title":"跟产品评审版本","start":"明天下午3点","duration_minutes":60}}</tool_call>
 
-    用户："最小化窗口" / "minimize window"
-    输出：<tool_call>{"name":"minimize_window","arguments":{}}</tool_call>
+    用户："提醒我今晚八点清理日志"
+    输出：<tool_call>{"name":"create_reminder","arguments":{"title":"清理日志","due":"今晚8点"}}</tool_call>
 
-    用户："关闭窗口" / "close this window"
-    输出：<tool_call>{"name":"close_window","arguments":{}}</tool_call>
+    用户："今天有什么日程"
+    输出：<tool_call>{"name":"list_schedule","arguments":{"scope":"today"}}</tool_call>
 
-    用户："提醒我明天早上九点开会" / "remind me to call John tomorrow at 9am"
-    输出：<tool_call>{"name":"create_reminder","arguments":{"title":"开会","due":"tomorrow 9am"}}</tool_call>
-
-    用户："提醒我两分钟后检查邮件" / "remind me to check emails in 2 minutes"
-    输出：<tool_call>{"name":"create_reminder","arguments":{"title":"检查邮件","due":"in 2 minutes"}}</tool_call>
-
-    用户："向下滚动" / "scroll down"
-    输出：<tool_call>{"name":"scroll_down","arguments":{}}</tool_call>
-
-    用户："向上滚动" / "scroll up"
-    输出：<tool_call>{"name":"scroll_up","arguments":{}}</tool_call>
+    用户："指给我看窗口里的导出按钮在哪"
+    输出：<tool_call>{"name":"desktop_guide","arguments":{"goal":"找到窗口里的导出按钮"}}</tool_call>
 
     用户："打开词典" / "打开热词" / "open hotwords"
     输出：<tool_call>{"name":"open_vocabulary","arguments":{"section":"hotwords"}}</tool_call>
 
-    用户："打开片段替换" / "open snippets"
-    输出：<tool_call>{"name":"open_vocabulary","arguments":{"section":"snippets"}}</tool_call>
-
     用户："替换这个单词" / "replace this word"
     输出：<tool_call>{"name":"prepare_snippet_from_selection","arguments":{}}</tool_call>
 
-    用户："添加热词" / "add selected text to hotwords"
+    用户："添加热词" / "add hotword"
     输出：<tool_call>{"name":"add_selected_hotword","arguments":{}}</tool_call>
-
     用户："今天天气怎么样"
     输出：NO_MATCH
 
@@ -1345,7 +1361,64 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
             prompt: macActionPromptTemplate,
             isBuiltin: true,
             processingLabel: L("执行中", "Executing"),
-            hotkeyBindings: [HotkeyBinding(id: macActionBindingId, keyCode: 21, modifiers: 524288, style: .toggle)]
+            hotkeyBindings: [
+                HotkeyBinding(id: macActionFnMBindingId, keyCode: 46, modifiers: 8388608, style: .hold, releaseAllKeys: true), // Hold Fn + M
+                HotkeyBinding(id: macActionBindingId, keyCode: 20, modifiers: 524288, style: .toggle),   // ⌥3
+            ]
+        )
+    }
+
+    static let todoSchedulePromptTemplate = #"""
+    你是 Type4U 的智能日程与待办管家，直接对接用户的 Apple 日历与提醒事项。
+    当前准确时间：{now}
+
+    # 核心任务（精准区分「日程」与「提醒」）
+    根据用户语音内容，判断它属于哪类事项并输出对应的 `<tool_call>`：
+    1. **写入 Apple 日历 (`create_calendar_event`)**：
+       - 有明确时间段/约见/会议/聚餐/面试/出差/课程/预约等占用时间块的日程安排。
+       - 参数：`title`（简洁标题）、`start`（请结合当前时间换算成精确 `YYYY-MM-DD HH:mm`）、`duration_minutes`（整数分钟，未说明默认 60）、`location`（可选地点）、`notes`（可选备注）。
+    2. **写入 Apple 提醒事项 (`create_reminder`)**：
+       - 待办任务、需要记住做的事、购物清单、回复消息、提交材料、截止提醒等。
+       - 参数：`title`（清晰待办动作）、`due`（若有时间要求，结合当前时间换算成精确 `YYYY-MM-DD HH:mm`，无时间则省略）、`notes`（可选备注）。
+    3. **查询日程与待办 (`list_schedule`)**：
+       - 当用户问“今天/明天/这周有什么日程或待办”时调用，参数 `scope`: `"today"` | `"tomorrow"` | `"week"`。
+    4. **一句话含多个事项**：可连续输出多行 `<tool_call>...</tool_call>`，每行一条，把日程和待办分别写入对应 App！
+
+    # 输出格式（严格遵守）
+    仅输出一行或多行 `<tool_call>{...}</tool_call>`，禁止任何前言、解释或 Markdown 代码块。
+    若口述完全不是日程/待办/查询，仅输出：NO_MATCH
+
+    # 示例
+    用户："明天下午三点半在3号会议室跟设计评审新版界面，大概一个半小时"
+    输出：<tool_call>{"name":"create_calendar_event","arguments":{"title":"跟设计评审新版界面","start":"2027-01-01 15:30","duration_minutes":90,"location":"3号会议室"}}</tool_call>
+
+    用户："记得今晚八点把服务器日志清理一下"
+    输出：<tool_call>{"name":"create_reminder","arguments":{"title":"清理服务器日志","due":"2026-12-31 20:00"}}</tool_call>
+
+    用户："后天上午十点开项目复盘会，另外提醒我明天买咖啡豆"
+    输出：
+    <tool_call>{"name":"create_calendar_event","arguments":{"title":"项目复盘会","start":"2027-01-02 10:00","duration_minutes":60}}</tool_call>
+    <tool_call>{"name":"create_reminder","arguments":{"title":"买咖啡豆","due":"2027-01-01 09:00"}}</tool_call>
+
+    用户："帮我看看今天还有什么日程和待办"
+    输出：<tool_call>{"name":"list_schedule","arguments":{"scope":"today"}}</tool_call>
+
+    # 用户语音
+    {text}
+    """#
+
+    static var todoSchedule: ProcessingMode {
+        ProcessingMode(
+            id: todoScheduleId,
+            name: L("待办日程", "Todo & Calendar"),
+            description: defaultDescription(for: todoScheduleId),
+            prompt: todoSchedulePromptTemplate,
+            isBuiltin: true,
+            processingLabel: L("写入日程中", "Scheduling"),
+            hotkeyBindings: [
+                HotkeyBinding(id: todoScheduleFnTBindingId, keyCode: 17, modifiers: 8388608, style: .hold, releaseAllKeys: true),    // Hold Fn + T
+                HotkeyBinding(id: todoScheduleOption4BindingId, keyCode: 21, modifiers: 524288, style: .toggle), // ⌥4
+            ]
         )
     }
 
@@ -1395,10 +1468,10 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
                 ),
                 HotkeyBinding(
                     id: selectionAskBindingId,
-                    keyCode: 20,
+                    keyCode: 19,
                     modifiers: 524288,
                     style: .toggle
-                ),
+                ), // ⌥2
             ],
             shortTextExemption: 0,
             executionKind: .selectionAsk
@@ -1547,29 +1620,50 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
     static var agentMode: ProcessingMode {
         ProcessingMode(
             id: agentModeId,
-            name: L("代办模式", "Handle It"),
+            name: L("直接交付", "Handle It"),
             description: defaultDescription(for: agentModeId),
             prompt: agentModePromptTemplate,
             isBuiltin: true,
             processingLabel: L("处理中", "Handling"),
-            hotkeyBindings: []
+            hotkeyBindings: [
+                HotkeyBinding(id: agentModeBindingId, keyCode: 2, modifiers: 8388608, style: .hold, releaseAllKeys: true), // Hold Fn + D
+            ]
         )
     }
 
     static var builtins: [ProcessingMode] {
-        [.direct, .intelliSense, .translation(), .selectionAsk, .macAction, .formalWriting, .agentMode]
+        [.direct, .intelliSense, .translation(), .selectionAsk, .macAction, .todoSchedule, .formalWriting, .agentMode]
     }
+
     static var defaults: [ProcessingMode] {
         [
-            .direct,
             .intelliSense,
-            .translationForFreshInstall,
             .selectionAsk,
             .macAction,
+            .todoSchedule,
+            .translationForFreshInstall,
             .formalWriting,
             .promptOptimize,
             .agentMode,
+            .direct,
         ]
+    }
+
+    /// Returns the ergonomic recommended hotkeys for a built-in/default mode ID.
+    static func recommendedHotkeys(for id: UUID) -> [HotkeyBinding]? {
+        defaults.first(where: { $0.id == id })?.hotkeyBindings
+    }
+
+    /// Re-applies the ergonomic Fn-mnemonic hotkey preset across all known built-in modes
+    /// while leaving custom user modes untouched.
+    static func applyingRecommendedHotkeys(to modes: [ProcessingMode]) -> [ProcessingMode] {
+        modes.map { mode in
+            var updated = mode
+            if let preset = recommendedHotkeys(for: mode.id) {
+                updated.hotkeyBindings = preset
+            }
+            return updated
+        }
     }
 }
 

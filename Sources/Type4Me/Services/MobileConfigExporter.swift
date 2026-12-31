@@ -147,6 +147,7 @@ enum MobileConfigExporter {
     /// the phone keyboard; the user's own prompt modes travel too.
     private static let macOnlyModeIDs = Set<UUID>([
         ProcessingMode.macActionId,
+        ProcessingMode.todoScheduleId,
         ProcessingMode.selectionAskId,
         ProcessingMode.commandMode.id,
         ProcessingMode.promptOptimizeId,

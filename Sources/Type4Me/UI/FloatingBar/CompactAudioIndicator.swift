@@ -104,6 +104,20 @@ private final class CompactAudioHistoryModel {
 ///    naturally flipping top↔bottom across each twist!
 /// 4. **Specular Leading-Edge Bead**: subtle luminous highlight accenting the bright
 ///    `yLead` crest tips so the twisted 3D contour pops off the dark glass.
+/// Selects screen-aware waveform geometry & visual character so the physical
+/// MacBook notch wing, external-monitor floating pill, and bottom compact bar
+/// each match their hardware surroundings.
+enum WaveformPresentationStyle: Equatable, Sendable {
+    /// Bottom compact capsule: balanced right-to-left 3D twisted ribbon.
+    case standardCapsule
+    /// Physical MacBook notch right wing: crisp high-contrast zero-haze pulse
+    /// filaments on pure black so the island fuses seamlessly with the hardware notch.
+    case notchWing
+    /// External non-notched monitor floating pill: wide cinematic 3D Möbius
+    /// double-ribbon spanning the full unobstructed horizontal capsule.
+    case externalFloatingWide
+}
+
 struct CompactAudioIndicator: View {
 
     let meter: AudioLevelMeter
@@ -118,6 +132,8 @@ struct CompactAudioIndicator: View {
     /// `0.75` for 48pt expanded live-transcript pill).
     var verticalBaselineRatio: CGFloat = 0.5
     var waveLaneHeight: CGFloat = TF.compactIndicatorHeight
+    /// Visual style adapted to the hosting surface (bottom capsule / notch wing / external pill).
+    var presentationStyle: WaveformPresentationStyle = .standardCapsule
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var history = CompactAudioHistoryModel()
@@ -130,25 +146,135 @@ struct CompactAudioIndicator: View {
 
                 guard size.width >= 20, size.height >= 8 else { return }
 
-                Self.drawTwisted3DWaveform(
-                    in: &context,
-                    size: size,
-                    energies: history.energies,
-                    liveLevel: history.smoothedLevel,
-                    fraction: fraction,
-                    time: reduceMotion ? 0 : time,
-                    isLight: theme == .light,
-                    reduceMotion: reduceMotion,
-                    leadingInset: leadingInset,
-                    trailingInset: trailingInset,
-                    verticalBaselineRatio: verticalBaselineRatio,
-                    waveLaneHeight: waveLaneHeight
-                )
+                let whisperBoosting = AdaptiveWhisperGainController.shared.isCurrentlyBoosting
+                switch presentationStyle {
+                case .notchWing:
+                    Self.drawNotchWingWaveform(
+                        in: &context,
+                        size: size,
+                        energies: history.energies,
+                        liveLevel: history.smoothedLevel,
+                        fraction: fraction,
+                        time: reduceMotion ? 0 : time,
+                        reduceMotion: reduceMotion,
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset,
+                        verticalBaselineRatio: verticalBaselineRatio,
+                        waveLaneHeight: waveLaneHeight,
+                        whisperBoosting: whisperBoosting
+                    )
+                case .standardCapsule, .externalFloatingWide:
+                    Self.drawTwisted3DWaveform(
+                        in: &context,
+                        size: size,
+                        energies: history.energies,
+                        liveLevel: history.smoothedLevel,
+                        fraction: fraction,
+                        time: reduceMotion ? 0 : time,
+                        isLight: theme == .light,
+                        reduceMotion: reduceMotion,
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset,
+                        verticalBaselineRatio: verticalBaselineRatio,
+                        waveLaneHeight: waveLaneHeight,
+                        isWideExternal: presentationStyle == .externalFloatingWide,
+                        whisperBoosting: whisperBoosting
+                    )
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onDisappear {
             history.reset()
+        }
+    }
+
+    /// Pure stateless renderer for the 3D twisted-ribbon waveform so both live
+    /// `Canvas` playback and visual verification snapshots share identical math.
+    /// Crisp zero-haze symmetrical pulse filaments engineered specifically for the
+    /// pure-black physical MacBook notch wing (no grey ambient spill against the hardware notch).
+    nonisolated static func drawNotchWingWaveform(
+        in context: inout GraphicsContext,
+        size: CGSize,
+        energies: [CGFloat],
+        liveLevel: CGFloat,
+        fraction: CGFloat,
+        time: TimeInterval,
+        reduceMotion: Bool,
+        leadingInset: CGFloat,
+        trailingInset: CGFloat,
+        verticalBaselineRatio: CGFloat,
+        waveLaneHeight: CGFloat,
+        whisperBoosting: Bool
+    ) {
+        let midY = size.height * verticalBaselineRatio
+        let effectiveLaneH = min(size.height, waveLaneHeight)
+        let maxHalfH = max(3.5, (effectiveLaneH - 4.0) * 0.5)
+
+        let laneStart = max(2.0, leadingInset)
+        let laneEnd = max(laneStart + 16.0, size.width - max(2.0, trailingInset))
+        let laneWidth = laneEnd - laneStart
+
+        let barWidth: CGFloat = 1.45
+        let pitch: CGFloat = 3.05
+        let count = max(10, Int(floor((laneWidth + pitch - barWidth) / pitch)))
+        let totalW = CGFloat(count - 1) * pitch + barWidth
+        let startX = laneStart + (laneWidth - totalW) * 0.5
+        let spanSamples: CGFloat = CGFloat(max(14, count))
+
+        for i in 0..<count {
+            let u = count > 1 ? CGFloat(i) / CGFloat(count - 1) : 0.5
+            let x = startX + CGFloat(i) * pitch
+
+            // Smooth raised-edge taper so bars grow cleanly out from the notch edge
+            // and taper gracefully toward the rounded outer wing corner.
+            let edgeEnvelope = pow(sin(max(0, min(1, u)) * CGFloat.pi), 0.55)
+            // Recent energy travels cleanly from left (notch side) outward or right-to-left;
+            // blend local sample with crisp harmonic resonance for lively hardware-grade motion.
+            let localE = CompactAudioHistoryModel.energy(
+                in: energies,
+                liveLevel: liveLevel,
+                at: u,
+                fraction: fraction,
+                spanSamples: spanSamples
+            )
+            let harmonic: CGFloat = reduceMotion
+                ? 0.85
+                : CGFloat(0.68 + 0.32 * sin(Double(u) * 5.2 * .pi - time * 6.8))
+            let e = min(1.0, localE * (0.72 + 0.28 * harmonic))
+
+            if e <= 0.03 {
+                let dotH: CGFloat = 1.6
+                let dotRect = CGRect(x: x, y: midY - dotH * 0.5, width: barWidth, height: dotH)
+                let quietAlpha = Double(edgeEnvelope) * 0.22
+                context.fill(
+                    Path(roundedRect: dotRect, cornerRadius: barWidth * 0.5),
+                    with: .color(Color(red: 0.62, green: 0.80, blue: 1.0).opacity(quietAlpha))
+                )
+                continue
+            }
+
+            let halfH = max(1.8, maxHalfH * e * edgeEnvelope)
+            let barRect = CGRect(x: x, y: midY - halfH, width: barWidth, height: halfH * 2.0)
+            let barPath = Path(roundedRect: barRect, cornerRadius: barWidth * 0.5)
+            let lum = Double(min(1.0, pow(e, 0.72)))
+            let alpha = Double(edgeEnvelope) * (0.58 + 0.42 * lum)
+
+            // Crisp specular core: bright pure-white center tapering to sky-blue (or aurora-cyan
+            // when smart whisper boost is actively amplifying quiet speech).
+            let tipColor = whisperBoosting
+                ? Color(red: 0.20, green: 0.90, blue: 0.86).opacity(alpha * 0.82)
+                : Color(red: 0.22, green: 0.64, blue: 1.00).opacity(alpha * 0.84)
+            let shading = GraphicsContext.Shading.linearGradient(
+                Gradient(stops: [
+                    .init(color: tipColor, location: 0.0),
+                    .init(color: Color.white.opacity(alpha), location: 0.5),
+                    .init(color: tipColor, location: 1.0),
+                ]),
+                startPoint: CGPoint(x: x, y: midY - halfH),
+                endPoint: CGPoint(x: x, y: midY + halfH)
+            )
+            context.fill(barPath, with: shading)
         }
     }
 
@@ -166,19 +292,24 @@ struct CompactAudioIndicator: View {
         leadingInset: CGFloat,
         trailingInset: CGFloat,
         verticalBaselineRatio: CGFloat,
-        waveLaneHeight: CGFloat
+        waveLaneHeight: CGFloat,
+        isWideExternal: Bool = false,
+        whisperBoosting: Bool = false
     ) {
         let midY = size.height * verticalBaselineRatio
         let effectiveLaneH = min(size.height, waveLaneHeight)
-        let maxHalfH = max(4.0, (effectiveLaneH - 2.6) * 0.5)
+        let maxHalfH = max(4.0, (effectiveLaneH - (isWideExternal ? 2.0 : 2.6)) * 0.5)
 
-        let laneStart = max(4.0, min(size.width * 0.28, leadingInset))
-        let laneEnd = max(laneStart + 14.0, size.width - max(4.0, min(size.width * 0.28, trailingInset)))
+        let maxInsetCap = isWideExternal ? size.width * 0.45 : size.width * 0.28
+        let laneStart = max(4.0, min(maxInsetCap, leadingInset))
+        let laneEnd = max(laneStart + 14.0, size.width - max(4.0, min(maxInsetCap, trailingInset)))
         let laneWidth = laneEnd - laneStart
 
-        let barWidth: CGFloat = max(0.95, min(1.35, effectiveLaneH * 0.044))
-        let pitch: CGFloat = barWidth * 2.08
-        let spanSamples: CGFloat = max(24, min(72, laneWidth / pitch))
+        let barWidth: CGFloat = isWideExternal
+            ? max(1.10, min(1.45, effectiveLaneH * 0.048))
+            : max(0.95, min(1.35, effectiveLaneH * 0.044))
+        let pitch: CGFloat = barWidth * (isWideExternal ? 2.02 : 2.08)
+        let spanSamples: CGFloat = max(24, min(isWideExternal ? 96 : 72, laneWidth / pitch))
 
         // Smooth cubic edge feathering only over the outermost 9% on each end so
         // incoming speech blooms immediately on the right and tapers cleanly into fine dots.
@@ -213,9 +344,11 @@ struct CompactAudioIndicator: View {
                 + rawLocalEnergy(u + du) * 0.22
         }
 
-        // Spatial frequency creates ~2.25 sculptural 3D ribbon twists across the lane,
-        // traveling smoothly right-to-left (`+ time * speed`).
-        let cycles: Double = max(1.8, min(2.6, Double(laneWidth) / 68.0))
+        // Spatial frequency creates sculptural 3D ribbon twists across the lane
+        // (wider external-monitor floating pills unfold ~2.8–3.2 full helical twists).
+        let cycles: Double = isWideExternal
+            ? max(2.4, min(3.2, Double(laneWidth) / 64.0))
+            : max(1.8, min(2.6, Double(laneWidth) / 68.0))
         let kFront = cycles * 2.0 * .pi
         let kBack = (cycles * 0.84) * 2.0 * .pi
         let phaseFront = time * 4.4
@@ -285,7 +418,7 @@ struct CompactAudioIndicator: View {
         // ── LAYER 1: Concentrated Volumetric Cobalt Glow (Active Speech Only) ──
         if peakEnergy > 0.03 {
             context.drawLayer { glowCtx in
-                glowCtx.addFilter(.blur(radius: max(3.2, effectiveLaneH * 0.18)))
+                glowCtx.addFilter(.blur(radius: max(isWideExternal ? 4.2 : 3.2, effectiveLaneH * (isWideExternal ? 0.21 : 0.18))))
                 for s in 0..<steps {
                     let e = max(stepEnergies[s], stepEnergies[s + 1])
                     guard e > 0.035 else { continue }
@@ -314,7 +447,9 @@ struct CompactAudioIndicator: View {
 
                     let frontGlow = isLight
                         ? Color(red: 0.12, green: 0.52, blue: 1.00).opacity(0.32 * alpha)
-                        : Color(red: 0.34, green: 0.74, blue: 1.00).opacity(0.54 * alpha)
+                        : (whisperBoosting
+                           ? Color(red: 0.22, green: 0.86, blue: 0.90).opacity(0.56 * alpha)
+                           : Color(red: 0.34, green: 0.74, blue: 1.00).opacity((isWideExternal ? 0.60 : 0.54) * alpha))
                     glowCtx.fill(frontQuad, with: .color(frontGlow))
                 }
             }

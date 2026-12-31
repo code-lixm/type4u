@@ -66,6 +66,7 @@ final class MobileConfigExporterTests: XCTestCase {
 
     func testMacOnlyModesStayOnTheMac() {
         XCTAssertNil(MobileConfigExporter.transferMode(for: .macAction))
+        XCTAssertNil(MobileConfigExporter.transferMode(for: .todoSchedule))
         XCTAssertNil(MobileConfigExporter.transferMode(for: .selectionAsk))
         XCTAssertNil(MobileConfigExporter.transferMode(for: .commandMode))
         XCTAssertNil(MobileConfigExporter.transferMode(for: .promptOptimize))

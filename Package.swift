@@ -70,6 +70,7 @@ var targets: [Target] = [
             .linkedFramework("Foundation"),
         ] : []) + [
             .linkedFramework("MediaPlayer"),
+            .linkedFramework("EventKit"),
         ]
     ),
     .target(

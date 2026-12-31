@@ -104,7 +104,7 @@ final class ModeStorageTests: XCTestCase {
         ]
         var modes = ProcessingMode.builtins
         for index in modes.indices {
-            modes[index].punctuationMode = styles[index]
+            modes[index].punctuationMode = styles[index % styles.count]
         }
         let custom = ProcessingMode(
             id: UUID(),
@@ -122,7 +122,7 @@ final class ModeStorageTests: XCTestCase {
         for (index, mode) in modes.dropLast().enumerated() {
             XCTAssertEqual(
                 loaded.first(where: { $0.id == mode.id })?.punctuationMode,
-                styles[index],
+                styles[index % styles.count],
                 mode.name
             )
         }
@@ -172,6 +172,7 @@ final class ModeStorageTests: XCTestCase {
         XCTAssertTrue(ProcessingMode.agentMode.supportsOutputFormatting)
         XCTAssertFalse(ProcessingMode.selectionAsk.supportsOutputFormatting)
         XCTAssertFalse(ProcessingMode.macAction.supportsOutputFormatting)
+        XCTAssertFalse(ProcessingMode.todoSchedule.supportsOutputFormatting)
     }
 
     func testReorderedModesKeepExactOrderAcrossRestartLoad() throws {
@@ -216,6 +217,7 @@ final class ModeStorageTests: XCTestCase {
             ProcessingMode.direct,
             ProcessingMode.formalWriting,
             ProcessingMode.macAction,
+            ProcessingMode.todoSchedule,
             ProcessingMode.intelliSense,
             ProcessingMode.promptOptimize,
             ProcessingMode.agentMode,
@@ -253,14 +255,15 @@ final class ModeStorageTests: XCTestCase {
         let ids = ProcessingMode.defaults.map(\.id)
 
         XCTAssertEqual(ids, [
-            ProcessingMode.directId,
             ProcessingMode.intelliSenseId,
-            ProcessingMode.translationModeId,
             ProcessingMode.selectionAskId,
             ProcessingMode.macActionId,
+            ProcessingMode.todoScheduleId,
+            ProcessingMode.translationModeId,
             ProcessingMode.formalWritingId,
             ProcessingMode.promptOptimizeId,
             ProcessingMode.agentModeId,
+            ProcessingMode.directId,
         ])
         XCTAssertTrue(ProcessingMode.intelliSense.isBuiltin)
     }
@@ -514,7 +517,7 @@ final class ModeStorageTests: XCTestCase {
         XCTAssertEqual(translationModes[0].hotkeyBindings.count, 2)
         XCTAssertEqual(translationModes[0].hotkeyBindings[0].keyCode, 56)
         XCTAssertEqual(translationModes[0].hotkeyBindings[0].modifiers, 8388608)
-        XCTAssertEqual(translationModes[0].hotkeyBindings[1].keyCode, 19)
+        XCTAssertEqual(translationModes[0].hotkeyBindings[1].keyCode, 23)
         XCTAssertEqual(translationModes[0].hotkeyBindings[1].modifiers, 524288)
     }
 
@@ -527,20 +530,24 @@ final class ModeStorageTests: XCTestCase {
             }
         }
 
-        XCTAssertEqual(try bindings(ProcessingMode.directId).map(\.0), [63])
-        XCTAssertEqual(try bindings(ProcessingMode.directId).map(\.1), [0])
-        XCTAssertEqual(try bindings(ProcessingMode.intelliSenseId).map(\.0), [59, 18])
-        XCTAssertEqual(try bindings(ProcessingMode.intelliSenseId).map(\.1), [8388608, 524288])
-        XCTAssertEqual(try bindings(ProcessingMode.translationModeId).map(\.0), [56, 19])
-        XCTAssertEqual(try bindings(ProcessingMode.translationModeId).map(\.1), [8388608, 524288])
-        XCTAssertEqual(try bindings(ProcessingMode.selectionAskId).map(\.0), [49, 20])
+        XCTAssertEqual(try bindings(ProcessingMode.intelliSenseId).map(\.0), [63, 18])
+        XCTAssertEqual(try bindings(ProcessingMode.intelliSenseId).map(\.1), [0, 524288])
+        XCTAssertEqual(try bindings(ProcessingMode.selectionAskId).map(\.0), [49, 19])
         XCTAssertEqual(try bindings(ProcessingMode.selectionAskId).map(\.1), [8388608, 524288])
-        XCTAssertEqual(try bindings(ProcessingMode.macActionId).map(\.0), [21])
-        XCTAssertEqual(try bindings(ProcessingMode.macActionId).map(\.1), [524288])
-        XCTAssertEqual(try bindings(ProcessingMode.formalWritingId).map(\.0), [23])
-        XCTAssertEqual(try bindings(ProcessingMode.formalWritingId).map(\.1), [524288])
-        XCTAssertTrue(try bindings(ProcessingMode.promptOptimizeId).isEmpty)
-        XCTAssertTrue(try bindings(ProcessingMode.agentModeId).isEmpty)
+        XCTAssertEqual(try bindings(ProcessingMode.macActionId).map(\.0), [46, 20])
+        XCTAssertEqual(try bindings(ProcessingMode.macActionId).map(\.1), [8388608, 524288])
+        XCTAssertEqual(try bindings(ProcessingMode.todoScheduleId).map(\.0), [17, 21])
+        XCTAssertEqual(try bindings(ProcessingMode.todoScheduleId).map(\.1), [8388608, 524288])
+        XCTAssertEqual(try bindings(ProcessingMode.translationModeId).map(\.0), [56, 23])
+        XCTAssertEqual(try bindings(ProcessingMode.translationModeId).map(\.1), [8388608, 524288])
+        XCTAssertEqual(try bindings(ProcessingMode.formalWritingId).map(\.0), [13])
+        XCTAssertEqual(try bindings(ProcessingMode.formalWritingId).map(\.1), [8388608])
+        XCTAssertEqual(try bindings(ProcessingMode.promptOptimizeId).map(\.0), [35])
+        XCTAssertEqual(try bindings(ProcessingMode.promptOptimizeId).map(\.1), [8388608])
+        XCTAssertEqual(try bindings(ProcessingMode.agentModeId).map(\.0), [2])
+        XCTAssertEqual(try bindings(ProcessingMode.agentModeId).map(\.1), [8388608])
+        XCTAssertEqual(try bindings(ProcessingMode.directId).map(\.0), [12])
+        XCTAssertEqual(try bindings(ProcessingMode.directId).map(\.1), [8388608])
     }
 
     func testRemovedLegacyAndSupersededModesAreNotFreshDefaults() {

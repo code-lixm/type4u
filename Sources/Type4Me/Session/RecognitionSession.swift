@@ -890,7 +890,7 @@ actor RecognitionSession {
         // Selection Ask consumes the selection outside normal template expansion.
         // Mac Action passes it to selection-aware actions after the LLM reply.
         let requiresSelection = mode.executionKind == .selectionAsk
-            || mode.id == ProcessingMode.macActionId
+            || mode.isToolActionMode
         let requested = PromptContext.captureRequirements(
             for: mode.prompt,
             requiresSelection: requiresSelection
@@ -1919,26 +1919,46 @@ actor RecognitionSession {
     /// and a status. The floating bar uses the status to pick an icon/color
     /// (✓ green / ✗ red / ? amber).
     private func dispatchMacAction(llmReply: String) async -> (message: String, status: MacActionResultStatus) {
-        guard let toolCall = ToolCallParser.parse(llmReply) else {
+        let calls = ToolCallParser.parseAll(llmReply)
+        guard !calls.isEmpty else {
             DebugFileLogger.log("macAction: no tool_call in LLM reply: \(llmReply.prefix(120))")
             return (L("未匹配到操作", "No matching action"), .unsure)
         }
-        DebugFileLogger.log("macAction: dispatching \(toolCall.name) args=\(toolCall.arguments)")
         let actionContext = MacActionContext(selectedText: promptContext.selectedText)
-        guard let result = await ActionRegistry.dispatch(
-            name: toolCall.name,
-            args: toolCall.arguments,
-            context: actionContext
-        ) else {
-            DebugFileLogger.log("macAction: unknown action name \(toolCall.name)")
-            return (L("未知操作：\(toolCall.name)", "Unknown action: \(toolCall.name)"), .failure)
+        var messages: [String] = []
+        var anySuccess = false
+        var anyFailure = false
+
+        for toolCall in calls {
+            DebugFileLogger.log("macAction: dispatching \(toolCall.name) args=\(toolCall.arguments)")
+            guard let result = await ActionRegistry.dispatch(
+                name: toolCall.name,
+                args: toolCall.arguments,
+                context: actionContext
+            ) else {
+                DebugFileLogger.log("macAction: unknown action name \(toolCall.name)")
+                anyFailure = true
+                messages.append(L("未知操作：\(toolCall.name)", "Unknown action: \(toolCall.name)"))
+                continue
+            }
+            if result.success {
+                DebugFileLogger.log("macAction: success \(toolCall.name): \(result.displayMessage)")
+                anySuccess = true
+                messages.append(result.displayMessage)
+            } else {
+                DebugFileLogger.log("macAction: failed \(toolCall.name): \(result.errorMessage ?? "")")
+                anyFailure = true
+                messages.append(result.errorMessage ?? L("操作失败", "Action failed"))
+            }
         }
-        if result.success {
-            DebugFileLogger.log("macAction: success \(toolCall.name): \(result.displayMessage)")
-            return (result.displayMessage, .success)
+
+        let combined = messages.joined(separator: " · ")
+        if anySuccess && !anyFailure {
+            return (combined, .success)
+        } else if anySuccess {
+            return (combined, .success)
         } else {
-            DebugFileLogger.log("macAction: failed \(toolCall.name): \(result.errorMessage ?? "")")
-            return (result.errorMessage ?? L("操作失败", "Action failed"), .failure)
+            return (combined.isEmpty ? L("操作失败", "Action failed") : combined, .failure)
         }
     }
 
@@ -2628,7 +2648,7 @@ actor RecognitionSession {
                             prompt: prompt,
                             config: llmConfig,
                             inputBoundary: inputBoundary,
-                            invocationContext: self.currentMode.id == ProcessingMode.macActionId
+                            invocationContext: self.currentMode.isToolActionMode
                                 ? LLMInvocationContext(featureSource: .macAction, modeName: self.currentMode.name)
                                 : .dictation(modeName: self.currentMode.name)
                         )
@@ -2838,7 +2858,7 @@ actor RecognitionSession {
                             return
                         }
                     }
-                    if currentMode.id == ProcessingMode.macActionId {
+                    if currentMode.isToolActionMode {
                         let action = await dispatchMacAction(llmReply: cleaned)
                         await completeMacAction(
                             message: action.message,
@@ -2944,7 +2964,7 @@ actor RecognitionSession {
                                 prompt: prompt,
                                 config: llmConfig,
                                 inputBoundary: inputBoundary,
-                                invocationContext: self.currentMode.id == ProcessingMode.macActionId
+                                invocationContext: self.currentMode.isToolActionMode
                                     ? LLMInvocationContext(featureSource: .macAction, modeName: self.currentMode.name)
                                     : .dictation(modeName: self.currentMode.name)
                             )
@@ -2992,7 +3012,7 @@ actor RecognitionSession {
                                 return
                             }
                         }
-                        if currentMode.id == ProcessingMode.macActionId {
+                        if currentMode.isToolActionMode {
                             let action = await dispatchMacAction(llmReply: cleaned)
                             await completeMacAction(
                                 message: action.message,

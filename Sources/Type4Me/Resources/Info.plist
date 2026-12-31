@@ -28,6 +28,14 @@
     <string>Type4U needs speech recognition access to transcribe your voice into text.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Type4U needs permission to control other applications to perform automation actions.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Type4U needs calendar access to create and read your voice-dictated schedule events.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Type4U needs calendar access to create and read your voice-dictated schedule events.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Type4U needs reminders access to create and read your voice-dictated to-do items.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Type4U needs reminders access to create and read your voice-dictated to-do items.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2024 Type4U. All rights reserved.</string>
     <key>NSAppTransportSecurity</key>

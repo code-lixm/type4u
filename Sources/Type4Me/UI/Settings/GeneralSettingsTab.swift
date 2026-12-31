@@ -22,7 +22,7 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
     private var clipboardOutputPolicyRaw = ClipboardOutputPolicy.defaultValue.rawValue
     @AppStorage("tf_showDockIcon") private var showDockIcon = true
     @AppStorage("tf_bypassProxy") private var bypassProxy = "off"
-    @AppStorage(WhisperBoostSettings.enabledKey) private var whisperBoostEnabled = false
+    @AppStorage(WhisperBoostSettings.modeKey) private var whisperBoostModeRaw = WhisperBoostMode.auto.rawValue
     @AppStorage(VoiceScratchpadSettings.enabledKey) private var voiceScratchpadEnabled = true
     @State private var blacklistedMics: [AudioInputDevicePreferenceEntry] = AudioInputDevicePreferenceStore.blacklistedEntries()
 
@@ -135,14 +135,27 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
                     blacklistedMicsRow
                 }
                 SettingsDivider()
-                settingsToggleRow(
-                    L("深夜轻声模式", "Whisper Boost"),
+                settingsOptionRow(
+                    L("深夜轻声增强", "Smart Whisper Boost"),
                     subtitle: L(
-                        "夜晚或安静办公时柔化放大轻声语音并下调起音门槛，小声说话也稳定出字",
-                        "Soft-boosts quiet speech and lowers detection thresholds for late-night or quiet-office dictation"
+                        "智能感知（推荐）：自动追踪环境底噪，检测到轻声或夜间耳语时平滑补增益，正常音量零干预；始终增强则固定 2.4× 柔化放大。",
+                        "Auto (recommended): tracks room noise floor and smoothly boosts quiet or late-night speech while leaving normal volume untouched."
                     ),
-                    isOn: $whisperBoostEnabled
-                )
+                    controlWidth: SettingsControlWidth.standard
+                ) {
+                    settingsInlineSegmentedPicker(
+                        selection: Binding(
+                            get: { whisperBoostModeRaw },
+                            set: { raw in
+                                whisperBoostModeRaw = raw
+                                if let m = WhisperBoostMode(rawValue: raw) {
+                                    WhisperBoostSettings.setMode(m)
+                                }
+                            }
+                        ),
+                        options: WhisperBoostMode.allCases.map { ($0.rawValue, $0.displayName) }
+                    )
+                }
                 SettingsDivider()
                 volumeReductionRow
                 SettingsDivider()

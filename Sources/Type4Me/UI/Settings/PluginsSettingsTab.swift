@@ -85,6 +85,17 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                     .buttonStyle(.tf(.secondary, size: .small))
 
                     Button {
+                        NSWorkspace.shared.open(PluginInstallManager.sdkDocumentationURL)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "book.closed")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(L("SDK 文档", "SDK Docs"))
+                        }
+                    }
+                    .buttonStyle(.tf(.secondary, size: .small))
+                    .settingsTooltip(L("查看外部插件开发文档（manifest.json & stdio JSON-RPC 2.0）", "Open Plugin SDK documentation"))
+                    Button {
                         NSWorkspace.shared.open(PluginInstallManager.pluginsDirectory)
                     } label: {
                         Image(systemName: "arrow.up.forward.square")
@@ -274,6 +285,50 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                         .padding(.vertical, 10)
                     }
                 }
+            }
+
+            settingsGroupCard(L("开发者 · 编写自己的外部插件", "Developers · Build Your Own Plugin"), icon: "doc.text.magnifyingglass") {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("Type4U Plugin SDK（stdio JSON-RPC 2.0）", "Type4U Plugin SDK (stdio JSON-RPC 2.0)"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(TF.settingsText)
+                        Text(L(
+                            "支持 Rust / Swift / Python / Go / Blood 等任意语言：编写 manifest.json 与标准输入输出进程即可接入 5 大槽位并安全调用内核原语。",
+                            "Build in Rust, Swift, Python, Go, or Blood: ship manifest.json + a stdio process to plug into all 5 slots and call kernel primitives."
+                        ))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(TF.settingsTextTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            NSWorkspace.shared.open(PluginInstallManager.tinyASRReferenceURL)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text(L("参考实现", "Example"))
+                            }
+                        }
+                        .buttonStyle(.tf(.secondary, size: .small))
+
+                        Button {
+                            NSWorkspace.shared.open(PluginInstallManager.sdkDocumentationURL)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "book.closed")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text(L("阅读 SDK 文档", "Read SDK Docs"))
+                            }
+                        }
+                        .buttonStyle(.tf(.primary, size: .small))
+                    }
+                }
+                .padding(.vertical, 6)
             }
         }
     }

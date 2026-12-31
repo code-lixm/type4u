@@ -18,6 +18,8 @@ enum ActionRegistry {
         FullscreenWindowAction(),
         CloseWindowAction(),
         CreateReminderAction(),
+        CreateCalendarEventAction(),
+        ListScheduleAction(),
         ScrollDownAction(),
         ScrollUpAction(),
         OpenVocabularyAction(),

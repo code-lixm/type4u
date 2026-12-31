@@ -270,4 +270,139 @@ final class Type4UUpgradeFeatureTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(140))
         XCTAssertEqual(stalledPhases, [.preparing])
     }
+
+    // MARK: - 8. Smart Adaptive Whisper Sensing & Dual-Screen Dynamic Island
+
+    func testAdaptiveWhisperGainBoostsQuietSpeechOnlyAndLeavesNormalAndNoiseUntouched() {
+        let controller = AdaptiveWhisperGainController()
+
+        // 1. Steady low ambient noise floor must NOT be pumped up.
+        for _ in 0..<8 {
+            let g = controller.evaluateAutoGain(rms: 0.002, isLateNight: true)
+            XCTAssertLessThan(g, 1.05, "Ambient noise floor must stay at unity gain")
+        }
+        XCTAssertFalse(controller.isCurrentlyBoosting)
+
+        // 2. Genuine whispered speech above noise floor smoothly lifts gain.
+        var whisperGain: Float = 1.0
+        for _ in 0..<8 {
+            whisperGain = controller.evaluateAutoGain(rms: 0.015, isLateNight: true)
+        }
+        XCTAssertGreaterThan(whisperGain, 1.65, "Quiet late-night whisper should be boosted")
+        XCTAssertTrue(controller.isCurrentlyBoosting)
+
+        // 3. Normal-volume speech promptly relaxes back toward unity without clipping.
+        var normalGain: Float = whisperGain
+        for _ in 0..<10 {
+            normalGain = controller.evaluateAutoGain(rms: 0.14, isLateNight: true)
+        }
+        XCTAssertLessThan(normalGain, 1.05, "Normal speech must return to ~1.0x gain")
+        XCTAssertFalse(controller.isCurrentlyBoosting)
+
+        // 4. Late-night hour helper: 23:00 & 02:00 are late-night; 14:00 is daytime.
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let night23 = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23))!
+        let night02 = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 2))!
+        let day14 = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 14))!
+        XCTAssertTrue(WhisperBoostSettings.isLateNightHour(date: night23, calendar: cal))
+        XCTAssertTrue(WhisperBoostSettings.isLateNightHour(date: night02, calendar: cal))
+        XCTAssertFalse(WhisperBoostSettings.isLateNightHour(date: day14, calendar: cal))
+
+        // 5. Fresh defaults default to `.auto` smart sensing.
+        let suite = "WhisperAutoTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        WhisperBoostSettings.registerDefaults(defaults)
+        XCTAssertEqual(WhisperBoostSettings.mode(defaults), .auto)
+        WhisperBoostSettings.setMode(.off, defaults: defaults)
+        XCTAssertEqual(WhisperBoostSettings.mode(defaults), .off)
+        XCTAssertFalse(WhisperBoostSettings.isEnabled(defaults))
+    }
+
+    func testDynamicIslandDifferentiatesPhysicalNotchAndExternalMonitorProfiles() {
+        let notched = DynamicIslandGeometry.NotchMetrics(
+            hasPhysicalNotch: true,
+            notchWidth: 220,
+            notchHeight: 38,
+            screenFrame: CGRect(x: 0, y: 0, width: 1800, height: 1169),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1800, height: 1131)
+        )
+        let external = DynamicIslandGeometry.NotchMetrics(
+            hasPhysicalNotch: false,
+            notchWidth: 0,
+            notchHeight: 38,
+            screenFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1055)
+        )
+
+        XCTAssertEqual(notched.displayProfile, .physicalNotch)
+        XCTAssertEqual(notched.waveformStyle, .notchWing)
+        XCTAssertEqual(external.displayProfile, .externalFloatingPill)
+        XCTAssertEqual(external.waveformStyle, .externalFloatingWide)
+
+        let notchedRecSize = DynamicIslandGeometry.targetSize(
+            for: notched, phase: .recording, showsLiveTranscript: false, skydiveRunning: false, hasPendingConfirm: false
+        )
+        let externalRecSize = DynamicIslandGeometry.targetSize(
+            for: external, phase: .recording, showsLiveTranscript: false, skydiveRunning: false, hasPendingConfirm: false
+        )
+        // Physical notch spans symmetrically beyond the hardware notch; external pill is a compact wide bar.
+        XCTAssertGreaterThan(notchedRecSize.width, notched.notchWidth + 200)
+        XCTAssertLessThan(externalRecSize.width, notchedRecSize.width)
+        XCTAssertGreaterThanOrEqual(externalRecSize.width, 320)
+    }
+
+    // MARK: - 9. OpenApp Chinese Aliases, Natural Schedule Parser & Multi-ToolCall
+
+    func testOpenAppChineseAliasesAndScheduleDateParsing() throws {
+        // 1. Chinese app alias lookup resolves WeChat & Apple built-in apps cleanly.
+        let wechat = OpenAppAction.candidateLookup(for: "微信")
+        XCTAssertTrue(wechat.names.contains("wechat"))
+        XCTAssertTrue(wechat.bundleIDs.contains("com.tencent.xinWeChat"))
+
+        let calendar = OpenAppAction.candidateLookup(for: "日历")
+        XCTAssertTrue(calendar.bundleIDs.contains("com.apple.iCal"))
+        XCTAssertNotNil(OpenAppAction.applicationURL(named: "日历"))
+        XCTAssertNotNil(OpenAppAction.applicationURL(named: "提醒事项"))
+
+        // 2. Chinese & ISO natural-language date/time parsing.
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let base = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 11, minute: 0))!
+
+        let tomorrow330 = try XCTUnwrap(NaturalLanguageScheduleParser.parseDate("明天下午三点半", now: base, calendar: cal))
+        let c1 = cal.dateComponents([.year, .month, .day, .hour, .minute], from: tomorrow330)
+        XCTAssertEqual(c1.year, 2027)
+        XCTAssertEqual(c1.month, 1)
+        XCTAssertEqual(c1.day, 1)
+        XCTAssertEqual(c1.hour, 15)
+        XCTAssertEqual(c1.minute, 30)
+
+        let tonight8 = try XCTUnwrap(NaturalLanguageScheduleParser.parseDate("今晚8点", now: base, calendar: cal))
+        let c2 = cal.dateComponents([.year, .month, .day, .hour, .minute], from: tonight8)
+        XCTAssertEqual(c2.day, 31)
+        XCTAssertEqual(c2.hour, 20)
+        XCTAssertEqual(c2.minute, 0)
+
+        let inHalfHour = try XCTUnwrap(NaturalLanguageScheduleParser.parseDate("半小时后", now: base, calendar: cal))
+        XCTAssertEqual(inHalfHour.timeIntervalSince(base), 1800, accuracy: 1.0)
+
+        let iso = try XCTUnwrap(NaturalLanguageScheduleParser.parseDate("2027-01-05 14:45", now: base, calendar: cal))
+        let c3 = cal.dateComponents([.year, .month, .day, .hour, .minute], from: iso)
+        XCTAssertEqual(c3.month, 1)
+        XCTAssertEqual(c3.day, 5)
+        XCTAssertEqual(c3.hour, 14)
+        XCTAssertEqual(c3.minute, 45)
+
+        // 3. Multi-tool_call batch parsing splits Calendar event + Reminder from one reply.
+        let reply = """
+        <tool_call>{"name":"create_calendar_event","arguments":{"title":"产品评审","start":"2027-01-01 15:00","duration_minutes":60}}</tool_call>
+        <tool_call>{"name":"create_reminder","arguments":{"title":"买咖啡豆","due":"2026-12-31 20:00"}}</tool_call>
+        """
+        let calls = ToolCallParser.parseAll(reply)
+        XCTAssertEqual(calls.count, 2)
+        XCTAssertEqual(calls[0].name, "create_calendar_event")
+        XCTAssertEqual(calls[1].name, "create_reminder")
+    }
 }

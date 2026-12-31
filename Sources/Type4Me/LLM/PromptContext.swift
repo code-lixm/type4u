@@ -103,6 +103,9 @@ struct PromptContext: Sendable {
             } else if remaining.hasPrefix("{tools_json}") {
                 result += ActionRegistry.toolsJSON()
                 remaining = remaining[remaining.index(remaining.startIndex, offsetBy: 12)...]
+            } else if remaining.hasPrefix("{now}") {
+                result += Self.formattedCurrentDateTime()
+                remaining = remaining[remaining.index(remaining.startIndex, offsetBy: 5)...]
             } else {
                 result += "{"
                 remaining = remaining[remaining.index(after: remaining.startIndex)...]
@@ -116,7 +119,17 @@ struct PromptContext: Sendable {
     /// system message. User-controlled selection and clipboard values remain
     /// as placeholders so the LLM layer can place them in user/data blocks.
     func expandTrustedContextVariables(_ prompt: String) -> String {
-        prompt.replacingOccurrences(of: "{tools_json}", with: ActionRegistry.toolsJSON())
+        prompt
+            .replacingOccurrences(of: "{tools_json}", with: ActionRegistry.toolsJSON())
+            .replacingOccurrences(of: "{now}", with: Self.formattedCurrentDateTime())
+    }
+
+    static func formattedCurrentDateTime(now: Date = Date(), calendar: Calendar = .current) -> String {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "zh_CN")
+        fmt.timeZone = calendar.timeZone
+        fmt.dateFormat = "yyyy-MM-dd HH:mm EEEE"
+        return "\(fmt.string(from: now)) (\(calendar.timeZone.identifier))"
     }
 
     // MARK: - Private

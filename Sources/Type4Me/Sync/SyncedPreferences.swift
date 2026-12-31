@@ -72,7 +72,7 @@ enum SyncedPreferences {
         "tf_voiceprintEnabled", "tf_voiceprintMode", "tf_voiceprintThreshold",
         "tf_voiceprintCloudEndpoint", "tf_voiceprintCloudAPIKey", "tf_voiceprintCloudModel",
         // Per-Mac microphone blacklist and quiet-room software gain
-        "tf_blacklistedMicrophoneUIDs", "tf_whisperBoostEnabled",
+        "tf_blacklistedMicrophoneUIDs", "tf_whisperBoostEnabled", "tf_whisperBoostMode",
     ]
 }
 

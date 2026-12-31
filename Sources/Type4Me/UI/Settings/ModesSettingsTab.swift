@@ -73,6 +73,15 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                             }
                             .buttonStyle(.tf(.primary))
                             Spacer()
+                            Button {
+                                modes = ProcessingMode.applyingRecommendedHotkeys(to: modes)
+                                persistModes()
+                            } label: {
+                                Image(systemName: "keyboard")
+                                    .font(.system(size: 11.5, weight: .medium))
+                            }
+                            .buttonStyle(.tf(.secondary, size: .small))
+                            .settingsTooltip(L("一键恢复推荐顺手快捷键（Fn 体系）", "Reset built-in modes to recommended Fn hotkeys"))
                         }
                         .padding(.top, TF.spacingSM)
                         .padding(.horizontal, 2)
@@ -513,6 +522,8 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
 
             if mode.id == ProcessingMode.macActionId {
                 macActionDescription
+            } else if mode.id == ProcessingMode.todoScheduleId {
+                todoScheduleDescription
             } else if mode.id == ProcessingMode.selectionAskId {
                 selectionAskDescription
             } else {
@@ -534,6 +545,7 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
         case ProcessingMode.translationModeId: return "character.book.closed.fill"
         case ProcessingMode.intelliSenseId: return "sparkles"
         case ProcessingMode.macActionId: return "command.circle.fill"
+        case ProcessingMode.todoScheduleId: return "calendar.badge.checkmark"
         case ProcessingMode.selectionAskId: return "sparkle.magnifyingglass"
         case ProcessingMode.agentModeId: return "paperplane.fill"
         case ProcessingMode.promptOptimizeId: return "text.quote"
@@ -751,6 +763,64 @@ struct ModesSettingsTab: View, SettingsCardHelpers {
                 .foregroundStyle(TF.settingsTextTertiary)
                 .lineSpacing(2)
         }
+    }
+
+    private var todoScheduleDescription: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            settingsGroupCard(L("功能说明", "Description"), icon: "calendar.badge.checkmark") {
+                Text(L(
+                    "说出行程安排或待办任务，Type4U 会自动判断分类：带具体时间/约会/会议写入原生 Apple 日历，行动项/买东西/别忘了写入原生 Apple 提醒事项，也支持直接查询近期安排。",
+                    "Speak plans or to-dos and Type4U automatically routes timed events/meetings into Apple Calendar and tasks into Apple Reminders, or reads upcoming schedules."
+                ))
+                .font(.system(size: 12))
+                .foregroundStyle(TF.settingsTextSecondary)
+                .lineSpacing(3)
+                .padding(.vertical, TF.spacingXS)
+            }
+
+            settingsGroupCard(L("试试这样说", "Try Saying"), icon: "sparkles") {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(todoScheduleExamples, id: \.0) { phrase, action in
+                        HStack(alignment: .top, spacing: 8) {
+                            Text("•")
+                                .font(.system(size: 11))
+                                .foregroundStyle(TF.settingsTextTertiary)
+                            Text("\u{201C}\(phrase)\u{201D}")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(TF.settingsText)
+                            Text("→")
+                                .font(.system(size: 11))
+                                .foregroundStyle(TF.settingsTextTertiary)
+                            Text(action)
+                                .font(.system(size: 11))
+                                .foregroundStyle(TF.settingsTextSecondary)
+                        }
+                    }
+                }
+                .padding(.vertical, TF.spacingXS)
+            }
+
+            Text(L(
+                "首次写入或查询时，macOS 会弹出「日历 / 提醒事项」系统权限确认；通过系统原生 EventKit 写入，与 iPhone / iPad iCloud 自动同步。",
+                "macOS asks once for Calendar & Reminders access via native EventKit, syncing automatically with iCloud on iPhone and iPad."
+            ))
+                .font(.system(size: 11))
+                .foregroundStyle(TF.settingsTextTertiary)
+                .lineSpacing(2)
+        }
+    }
+
+    private var todoScheduleExamples: [(String, String)] {
+        [
+            (L("明天下午三点半和产品评审需求", "Product review tomorrow at 3:30 PM"),
+             L("写入 Apple 日历事件（默认 1 小时 + 提前提醒）", "Create Apple Calendar event")),
+            (L("提醒我今晚八点给妈妈打电话", "Remind me to call Mom at 8 PM"),
+             L("写入 Apple 提醒事项（带定时提醒）", "Create Apple Reminder with alarm")),
+            (L("待办：下周一交报销单，顺便买咖啡豆", "Todo: submit expenses Monday, also buy coffee beans"),
+             L("一句话自动拆成多条提醒事项", "Split into multiple reminders")),
+            (L("看看我明天有什么日程和待办", "What's on my schedule and to-dos tomorrow?"),
+             L("读取近期日历事件与未完成提醒", "List upcoming events and reminders")),
+        ]
     }
 
     private var macActionExamples: [(String, String)] {

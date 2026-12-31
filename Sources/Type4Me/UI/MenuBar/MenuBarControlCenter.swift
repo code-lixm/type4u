@@ -461,8 +461,8 @@ struct MenuBarControlCenterView: View {
     private var liveTranscriptEnabled = LiveTranscriptDisplayPreference.defaultValue
     @AppStorage(VoiceprintSettings.enabledKey)
     private var voiceprintEnabled = false
-    @AppStorage(WhisperBoostSettings.enabledKey)
-    private var whisperBoostEnabled = false
+    @AppStorage(WhisperBoostSettings.modeKey)
+    private var whisperBoostModeRaw = WhisperBoostMode.auto.rawValue
     @AppStorage(ClipboardOutputPolicy.storageKey)
     private var clipboardOutputPolicyRaw = ClipboardOutputPolicy.defaultValue.rawValue
     @AppStorage(CJKSpacingMode.storageKey) private var cjkSpacingRaw = CJKSpacingMode.defaultValue
@@ -839,21 +839,27 @@ struct MenuBarControlCenterView: View {
                 _ = try? ReviseSettingsStore.shared.save(settings)
             }
 
+            let whisperMode = WhisperBoostMode(rawValue: whisperBoostModeRaw) ?? .auto
             quickToggleTile(
                 id: "tile-whisper",
-                icon: "moon.stars.fill",
+                icon: whisperMode == .auto ? "waveform.badge.mic" : "moon.stars.fill",
                 title: L("深夜轻声", "Whisper"),
-                subtitle: whisperBoostEnabled ? L("轻声增强", "Boosted") : L("标准音量", "Normal"),
-                isOn: whisperBoostEnabled
+                subtitle: WhisperBoostSettings.statusSubtitle(for: whisperMode),
+                isOn: whisperMode != .off
             ) {
-                whisperBoostEnabled.toggle()
+                let next = whisperMode.nextInCycle
+                whisperBoostModeRaw = next.rawValue
+                WhisperBoostSettings.setMode(next)
             }
 
+            let islandProfile = DynamicIslandController.currentPointerDisplayProfile()
             quickToggleTile(
                 id: "tile-island",
-                icon: "macwindow.on.rectangle",
-                title: L("灵动岛", "Notch HUD"),
-                subtitle: dynamicIslandEnabled ? L("顶部刘海", "Top notch") : L("底部浮条", "Bottom bar"),
+                icon: islandProfile == .physicalNotch ? "macbook" : "macwindow.on.rectangle",
+                title: L("灵动岛", "Island HUD"),
+                subtitle: dynamicIslandEnabled
+                    ? (islandProfile == .physicalNotch ? L("物理刘海双翼", "Notch wings") : L("扩展屏光带", "Wide pill"))
+                    : L("底部浮条", "Bottom bar"),
                 isOn: dynamicIslandEnabled
             ) {
                 dynamicIslandEnabled.toggle()

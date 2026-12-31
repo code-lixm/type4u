@@ -51,6 +51,37 @@ enum ToolCallParser {
         return nil
     }
 
+    /// Extracts all `<tool_call>{...}</tool_call>` blocks in order so a single utterance
+    /// (e.g. "明天下午三点开会，顺便提醒我今晚八点买牛奶") can create both a Calendar event
+    /// and a Reminder in one turn. Falls back to `parse(_:)` for single bare/fenced JSON.
+    static func parseAll(_ rawLLMOutput: String) -> [ParsedToolCall] {
+        let cleaned = rawLLMOutput.strippingThinkTags()
+        var results: [ParsedToolCall] = []
+        var searchStart = cleaned.startIndex
+        while let open = cleaned.range(of: "<tool_call>", range: searchStart..<cleaned.endIndex) {
+            if let close = cleaned.range(of: "</tool_call>", range: open.upperBound..<cleaned.endIndex) {
+                let slice = String(cleaned[open.upperBound..<close.lowerBound])
+                if let call = parseJSON(slice) {
+                    results.append(call)
+                }
+                searchStart = close.upperBound
+            } else {
+                let tail = String(cleaned[open.upperBound...])
+                if let call = parseJSONPrefix(tail) {
+                    results.append(call)
+                }
+                break
+            }
+        }
+        if !results.isEmpty {
+            return results
+        }
+        if let single = parse(cleaned) {
+            return [single]
+        }
+        return []
+    }
+
     // MARK: - Helpers
 
     private static func extractBetween(_ text: String, start: String, end: String) -> String? {

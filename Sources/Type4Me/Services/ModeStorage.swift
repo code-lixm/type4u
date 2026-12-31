@@ -105,6 +105,13 @@ struct ModeStorage {
                 d.punctuationMode = mode.punctuationMode
                 return d
             }
+            if mode.id == ProcessingMode.todoScheduleId {
+                var d = ProcessingMode.todoSchedule
+                d.hotkeyBindings = mode.hotkeyBindings
+                d.manualInputHotkey = mode.manualInputHotkey
+                d.punctuationMode = mode.punctuationMode
+                return d
+            }
             if mode.id == ProcessingMode.translationModeId {
                 var canonical = ProcessingMode.translation()
                 canonical.hotkeyBindings = mode.hotkeyBindings
@@ -119,9 +126,13 @@ struct ModeStorage {
             }
             if mode.id == ProcessingMode.agentModeId {
                 // Handle It became a built-in after it shipped as a deletable
-                // default; keep the user's prompt, name and bindings.
+                // default; keep the user's prompt and bindings while clarifying
+                // the legacy "代办模式" label so it doesn't collide with Todo & Calendar.
                 var d = mode
                 d.isBuiltin = true
+                if d.name == "代办模式" {
+                    d.name = L("直接交付", "Handle It")
+                }
                 return d
             }
             if mode.id == ProcessingMode.promptOptimize.id {

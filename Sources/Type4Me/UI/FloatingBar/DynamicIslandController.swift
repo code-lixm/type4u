@@ -19,6 +19,18 @@ enum DynamicIslandSettings {
     }
 }
 
+/// Hardware-aware Dynamic Island visual profile distinguishing a MacBook's
+/// physical camera notch from a flat external monitor.
+enum DynamicIslandDisplayProfile: Equatable, Sendable {
+    /// MacBook display with a real camera notch (`safeAreaInsets.top > 0`):
+    /// fuses flush to the top edge in pure black with symmetrical left/right wings.
+    case physicalNotch
+    /// Flat external display (`safeAreaInsets.top == 0`):
+    /// floats below the menu bar as a sleek full-capsule obsidian glass pill with
+    /// an unobstructed wide 3D twisted-ribbon waveform.
+    case externalFloatingPill
+}
+
 /// Pure geometry helper computing physical MacBook notch metrics and Dynamic Island
 /// panel frames across notched built-in displays and external monitors.
 enum DynamicIslandGeometry {
@@ -28,6 +40,14 @@ enum DynamicIslandGeometry {
         let notchHeight: CGFloat
         let screenFrame: CGRect
         let visibleFrame: CGRect
+
+        var displayProfile: DynamicIslandDisplayProfile {
+            hasPhysicalNotch ? .physicalNotch : .externalFloatingPill
+        }
+
+        var waveformStyle: WaveformPresentationStyle {
+            hasPhysicalNotch ? .notchWing : .externalFloatingWide
+        }
     }
 
     static func metrics(for screen: NSScreen) -> NotchMetrics {
@@ -46,8 +66,8 @@ enum DynamicIslandGeometry {
         }
         return NotchMetrics(
             hasPhysicalNotch: false,
-            notchWidth: 180,
-            notchHeight: 34,
+            notchWidth: 0,
+            notchHeight: 38,
             screenFrame: screen.frame,
             visibleFrame: screen.visibleFrame
         )
@@ -70,16 +90,67 @@ enum DynamicIslandGeometry {
             // Flush to physical top screen edge so the island seamlessly extends the hardware notch.
             y = round(metrics.screenFrame.maxY - totalH)
         } else {
-            // External monitor: tuck cleanly 6pt beneath the menu bar.
+            // External monitor: float cleanly 6pt beneath the menu bar as a detached glass pill.
             y = round(metrics.visibleFrame.maxY - 6 - totalH)
         }
         return CGRect(x: x, y: y, width: totalW, height: totalH)
+    }
+
+    /// Resolves balanced target island dimensions per hardware display profile.
+    static func targetSize(
+        for metrics: NotchMetrics,
+        phase: FloatingBarPhase,
+        showsLiveTranscript: Bool,
+        skydiveRunning: Bool,
+        hasPendingConfirm: Bool
+    ) -> CGSize {
+        if metrics.hasPhysicalNotch {
+            let baseH = max(34, metrics.notchHeight)
+            if skydiveRunning {
+                let width = max(metrics.notchWidth + 240, hasPendingConfirm ? 520 : 468)
+                let height: CGFloat = hasPendingConfirm ? (baseH + 44) : (baseH + 34)
+                return CGSize(width: width, height: height)
+            }
+            switch phase {
+            case .preparing, .recording, .finishing:
+                // Symmetrical left/right wings flanking the hardware camera notch (~116pt each side).
+                let width = max(metrics.notchWidth + 232, 444)
+                let height: CGFloat = showsLiveTranscript ? (baseH + 32) : baseH
+                return CGSize(width: width, height: height)
+            case .processing, .recovering:
+                return CGSize(width: max(metrics.notchWidth + 196, 408), height: baseH)
+            case .done, .error:
+                return CGSize(width: max(metrics.notchWidth + 184, 396), height: baseH)
+            case .hidden:
+                return CGSize(width: metrics.notchWidth, height: baseH)
+            }
+        } else {
+            // External non-notched monitor: detached full-capsule floating pill with no fake notch gap.
+            let baseH: CGFloat = 38
+            if skydiveRunning {
+                let width: CGFloat = hasPendingConfirm ? 480 : 430
+                let height: CGFloat = hasPendingConfirm ? 80 : 70
+                return CGSize(width: width, height: height)
+            }
+            switch phase {
+            case .preparing, .recording, .finishing:
+                let width: CGFloat = showsLiveTranscript ? 364 : 332
+                let height: CGFloat = showsLiveTranscript ? 68 : baseH
+                return CGSize(width: width, height: height)
+            case .processing, .recovering:
+                return CGSize(width: 248, height: 34)
+            case .done, .error:
+                return CGSize(width: 236, height: 34)
+            case .hidden:
+                return CGSize(width: 180, height: 34)
+            }
+        }
     }
 }
 
 /// Non-activating top-notch NSPanel that fuses with the MacBook camera notch and
 /// dynamically enables pointer hit-testing only when interactive Skydive controls
-/// (Stop / Confirm) or hover buttons are shown.
+/// (Stop / Confirm) are shown.
 final class DynamicIslandPanel: NSPanel {
     init(contentRect: NSRect) {
         super.init(
@@ -106,22 +177,33 @@ final class DynamicIslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Coordinates the macOS Dynamic Island HUD across both live voice dictation and
-/// Skydive Desktop Agent sessions.
+/// Coordinates the macOS Dynamic Island HUD across notched MacBooks (symmetrical
+/// pure-black notch wings + pulse filaments) and flat external monitors (detached
+/// obsidian glass capsule + full-width 3D twisted-ribbon waveform).
 @MainActor
 final class DynamicIslandController {
     static let shared = DynamicIslandController()
 
     private var panel: DynamicIslandPanel?
     private weak var appState: AppState?
-    private var activeScreenMetrics: DynamicIslandGeometry.NotchMetrics?
-    private var hideWorkItem: DispatchWorkItem?
     private var isVisibleState = false
+    private var hideWorkItem: DispatchWorkItem?
+    private(set) var activeScreenMetrics: DynamicIslandGeometry.NotchMetrics?
 
     private init() {}
 
     func attach(appState: AppState) {
         self.appState = appState
+    }
+
+    /// Reports the display profile of the screen currently under the user's pointer.
+    static func currentPointerDisplayProfile() -> DynamicIslandDisplayProfile {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let screen else { return .externalFloatingPill }
+        return DynamicIslandGeometry.metrics(for: screen).displayProfile
     }
 
     func showOrUpdate(for phase: FloatingBarPhase, skydive: SkydiveDesktopPlugin = .shared) {
@@ -147,8 +229,8 @@ final class DynamicIslandController {
         let showsLive = LiveTranscriptDisplayPreference.isEnabled()
             && !appState.transcriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (phase == .recording || phase == .finishing)
-        let islandSize = targetIslandSize(
-            metrics: metrics,
+        let islandSize = DynamicIslandGeometry.targetSize(
+            for: metrics,
             phase: phase,
             showsLiveTranscript: showsLive,
             skydiveRunning: skydive.isRunning,
@@ -160,27 +242,19 @@ final class DynamicIslandController {
             islandHeight: islandSize.height
         )
 
+        let view = DynamicIslandContentView(
+            appState: appState,
+            skydive: skydive,
+            metrics: metrics
+        )
         if panel == nil {
             let p = DynamicIslandPanel(contentRect: frame)
-            let view = DynamicIslandContentView(
-                appState: appState,
-                skydive: skydive,
-                hasPhysicalNotch: metrics.hasPhysicalNotch,
-                notchWidth: metrics.notchWidth,
-                notchHeight: metrics.notchHeight
-            )
             let hosting = NSHostingView(rootView: view)
             hosting.frame = CGRect(origin: .zero, size: frame.size)
             p.contentView = hosting
             panel = p
         } else if let hosting = panel?.contentView as? NSHostingView<DynamicIslandContentView> {
-            hosting.rootView = DynamicIslandContentView(
-                appState: appState,
-                skydive: skydive,
-                hasPhysicalNotch: metrics.hasPhysicalNotch,
-                notchWidth: metrics.notchWidth,
-                notchHeight: metrics.notchHeight
-            )
+            hosting.rootView = view
         }
 
         // Allow direct clicks when Skydive Stop/Confirm buttons are active, otherwise pass through.
@@ -225,33 +299,6 @@ final class DynamicIslandController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
-    private func targetIslandSize(
-        metrics: DynamicIslandGeometry.NotchMetrics,
-        phase: FloatingBarPhase,
-        showsLiveTranscript: Bool,
-        skydiveRunning: Bool,
-        hasPendingConfirm: Bool
-    ) -> CGSize {
-        let baseH = metrics.hasPhysicalNotch ? metrics.notchHeight : 36
-        if skydiveRunning {
-            let width = max(metrics.notchWidth + 240, hasPendingConfirm ? 520 : 460)
-            let height: CGFloat = hasPendingConfirm ? (baseH + 44) : (baseH + 34)
-            return CGSize(width: width, height: height)
-        }
-        switch phase {
-        case .preparing, .recording, .finishing:
-            let width = max(metrics.notchWidth + 168, 388)
-            let height: CGFloat = showsLiveTranscript ? (baseH + 32) : max(baseH, 38)
-            return CGSize(width: width, height: height)
-        case .processing, .recovering:
-            return CGSize(width: max(metrics.notchWidth + 132, 330), height: max(baseH, 36))
-        case .done, .error:
-            return CGSize(width: max(metrics.notchWidth + 120, 310), height: max(baseH, 36))
-        case .hidden:
-            return CGSize(width: metrics.notchWidth, height: baseH)
-        }
-    }
-
     private func preferredScreen() -> NSScreen {
         let mouse = NSEvent.mouseLocation
         if let underMouse = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
@@ -261,14 +308,17 @@ final class DynamicIslandController {
     }
 }
 
-/// Obsidian macOS Dynamic Island view fusing seamlessly with the physical notch
-/// and hosting both the 3D waveform + Skydive Agent live controls.
+/// Hardware-adaptive Dynamic Island view:
+/// - **Physical Notch (MacBook)**: pure `#000000` top-fused twin-wing island flanking
+///   the hardware camera notch with crisp `.notchWing` symmetrical pulse filaments.
+/// - **External Monitor**: detached obsidian glass capsule floating below the menu bar
+///   with an unobstructed full-width `.externalFloatingWide` 3D Möbius ribbon waveform.
 private struct DynamicIslandContentView: View {
     let appState: AppState
     let skydive: SkydiveDesktopPlugin
-    let hasPhysicalNotch: Bool
-    let notchWidth: CGFloat
-    let notchHeight: CGFloat
+    let metrics: DynamicIslandGeometry.NotchMetrics
+
+    private var hasPhysicalNotch: Bool { metrics.hasPhysicalNotch }
 
     private var isRecordingActive: Bool {
         appState.barPhase == .preparing || appState.barPhase == .recording || appState.barPhase == .finishing
@@ -278,55 +328,61 @@ private struct DynamicIslandContentView: View {
         appState.transcriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var showsLiveTranscriptShelf: Bool {
+        isRecordingActive && LiveTranscriptDisplayPreference.isEnabled() && !liveTranscriptText.isEmpty
+    }
+
     private var islandShape: UnevenRoundedRectangle {
-        let topR: CGFloat = hasPhysicalNotch ? 0 : 18
-        let botR: CGFloat = 18
+        if hasPhysicalNotch {
+            return UnevenRoundedRectangle(
+                topLeadingRadius: 0,
+                bottomLeadingRadius: 19,
+                bottomTrailingRadius: 19,
+                topTrailingRadius: 0,
+                style: .continuous
+            )
+        }
+        let r: CGFloat = (showsLiveTranscriptShelf || skydive.isRunning) ? 18 : 19
         return UnevenRoundedRectangle(
-            topLeadingRadius: topR,
-            bottomLeadingRadius: botR,
-            bottomTrailingRadius: botR,
-            topTrailingRadius: topR,
+            topLeadingRadius: r,
+            bottomLeadingRadius: r,
+            bottomTrailingRadius: r,
+            topTrailingRadius: r,
             style: .continuous
         )
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                topWingRow
-                    .frame(height: max(34, notchHeight))
+            VStack(spacing: 0) {
+                if hasPhysicalNotch {
+                    physicalNotchTopRow
+                        .frame(height: max(34, metrics.notchHeight))
+                } else {
+                    externalFloatingTopRow
+                        .frame(height: (isRecordingActive || skydive.isRunning) ? 38 : 34)
+                }
 
                 if skydive.isRunning {
                     skydiveShelf
-                } else if isRecordingActive && LiveTranscriptDisplayPreference.isEnabled() && !liveTranscriptText.isEmpty {
+                } else if showsLiveTranscriptShelf {
                     Text(liveTranscriptText)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.92))
                         .lineLimit(1)
                         .truncationMode(.head)
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, 9)
                 }
             }
             .frame(maxWidth: .infinity)
-            .background(
-                islandShape
-                    .fill(Color.black)
-                    .overlay(
-                        islandShape
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(hasPhysicalNotch ? 0.04 : 0.16),
-                                        Color(red: 0.28, green: 0.64, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.34 : 0.14),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 0.75
-                            )
-                    )
-                    .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 6)
+            .background(islandBackground)
+            .clipShape(islandShape)
+            .shadow(
+                color: Color.black.opacity(hasPhysicalNotch ? 0.36 : 0.42),
+                radius: hasPhysicalNotch ? 10 : 14,
+                x: 0,
+                y: hasPhysicalNotch ? 4 : 6
             )
             .padding(.horizontal, 16)
 
@@ -336,91 +392,202 @@ private struct DynamicIslandContentView: View {
         .animation(.spring(response: 0.34, dampingFraction: 0.82), value: skydive.isRunning)
     }
 
-    private var topWingRow: some View {
-        HStack(spacing: 10) {
-            // Left wing: status dot + mode or Skydive indicator
+    @ViewBuilder
+    private var islandBackground: some View {
+        if hasPhysicalNotch {
+            // Pure hardware-black body so there is zero visible seam against the MacBook notch.
+            islandShape
+                .fill(Color.black)
+                .overlay(
+                    islandShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.clear,
+                                    Color(red: 0.24, green: 0.62, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.26 : 0.10),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.6
+                        )
+                )
+        } else {
+            // External monitor: refined obsidian glass capsule with crisp Apple top specular rim.
+            islandShape
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.09, green: 0.125, blue: 0.185).opacity(0.96),
+                            Color(red: 0.045, green: 0.065, blue: 0.105).opacity(0.98),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .overlay(
+                    islandShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.24),
+                                    Color(red: 0.30, green: 0.68, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.38 : 0.16),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.85
+                        )
+                )
+        }
+    }
+
+    // MARK: - Profile A: Physical MacBook Notch (Symmetrical Twin Wings)
+
+    private var physicalNotchTopRow: some View {
+        let wingWidth: CGFloat = 112
+        return HStack(spacing: 0) {
+            // Left wing: status dot + mode + whisper badge
             HStack(spacing: 6) {
                 Circle()
                     .fill(leftAccentColor)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: leftAccentColor.opacity(0.75), radius: 4)
+                    .frame(width: 6.5, height: 6.5)
+                    .shadow(color: leftAccentColor.opacity(0.8), radius: 3.5)
                 Text(leftLabel)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                if isRecordingActive && AdaptiveWhisperGainController.shared.isCurrentlyBoosting {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.24, green: 0.90, blue: 0.86))
+                }
             }
             .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .frame(width: wingWidth, alignment: .leading)
 
-            if hasPhysicalNotch {
-                Spacer(minLength: max(12, notchWidth * 0.45))
-            } else {
-                Spacer(minLength: 8)
+            // Center hardware camera notch clearance
+            Spacer(minLength: max(120, metrics.notchWidth))
+
+            // Right wing: crisp zero-haze notch pulse filaments or status
+            Group {
+                if isRecordingActive {
+                    CompactAudioIndicator(
+                        meter: appState.audioLevel,
+                        theme: .dark,
+                        isSettling: appState.barPhase == .finishing,
+                        leadingInset: 2,
+                        trailingInset: 2,
+                        verticalBaselineRatio: 0.5,
+                        waveLaneHeight: 24,
+                        presentationStyle: .notchWing
+                    )
+                    .frame(height: 24)
+                    .padding(.leading, 4)
+                    .padding(.trailing, 14)
+                } else {
+                    rightStatusBadge
+                        .padding(.trailing, 14)
+                }
             }
+            .frame(width: wingWidth, alignment: .trailing)
+        }
+    }
 
-            // Right wing: 3D waveform during recording, or compact status badge
+    // MARK: - Profile B: External Non-Notched Monitor (Full-Width 3D Floating Pill)
+
+    private var externalFloatingTopRow: some View {
+        ZStack {
             if isRecordingActive {
+                // Full-capsule canvas: wide 3D Möbius ribbon runs uninterrupted across the pill
+                // while ambient cobalt glow fills the glass seamlessly edge-to-edge.
                 CompactAudioIndicator(
                     meter: appState.audioLevel,
                     theme: .dark,
                     isSettling: appState.barPhase == .finishing,
-                    leadingInset: 4,
-                    trailingInset: 4,
+                    leadingInset: 92,
+                    trailingInset: 14,
                     verticalBaselineRatio: 0.5,
-                    waveLaneHeight: 24
+                    waveLaneHeight: 30,
+                    presentationStyle: .externalFloatingWide
                 )
-                .frame(width: 118, height: 24)
-                .padding(.trailing, 12)
-            } else if appState.barPhase == .processing || appState.barPhase == .recovering {
-                HStack(spacing: 5) {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(.white)
-                    Text(appState.effectiveProcessingLabel)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.84))
-                        .lineLimit(1)
-                }
-                .padding(.trailing, 14)
-            } else if appState.barPhase == .done {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.22, green: 0.85, blue: 0.52))
-                    Text(appState.feedbackMessage.isEmpty ? L("已完成", "Done") : appState.feedbackMessage)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.9))
-                        .lineLimit(1)
-                }
-                .padding(.trailing, 14)
-            } else if appState.barPhase == .error {
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color(red: 1.0, green: 0.36, blue: 0.36))
-                    Text(appState.feedbackMessage)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.9))
-                        .lineLimit(1)
-                }
-                .padding(.trailing, 14)
-            } else if skydive.isRunning {
-                Button {
-                    skydive.stop(clearOverlay: true)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text(L("急停", "Stop"))
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3.5)
-                    .background(Capsule().fill(Color(red: 0.90, green: 0.24, blue: 0.24)))
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+
+            HStack(spacing: 8) {
+                // Left luminous studio dot + compact mode tag (echoing the hero capsule)
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(leftAccentColor)
+                        .frame(width: 8, height: 8)
+                        .shadow(color: leftAccentColor.opacity(0.9), radius: 5)
+                    Text(leftLabel)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.94))
+                        .lineLimit(1)
+                }
+                .padding(.leading, 14)
+
+                Spacer(minLength: 6)
+
+                if !isRecordingActive {
+                    rightStatusBadge
+                        .padding(.trailing, 14)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var rightStatusBadge: some View {
+        if appState.barPhase == .processing || appState.barPhase == .recovering {
+            HStack(spacing: 5) {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(.white)
+                Text(appState.effectiveProcessingLabel)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.84))
+                    .lineLimit(1)
+            }
+        } else if appState.barPhase == .done {
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.22, green: 0.85, blue: 0.52))
+                Text(appState.feedbackMessage.isEmpty ? L("已完成", "Done") : appState.feedbackMessage)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                    .lineLimit(1)
+            }
+        } else if appState.barPhase == .error {
+            HStack(spacing: 4) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(red: 1.0, green: 0.36, blue: 0.36))
+                Text(appState.feedbackMessage)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                    .lineLimit(1)
+            }
+        } else if skydive.isRunning {
+            Button {
+                skydive.stop(clearOverlay: true)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 9, weight: .bold))
+                    Text(L("急停", "Stop"))
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
+                .background(Capsule().fill(Color(red: 0.90, green: 0.24, blue: 0.24)))
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -469,7 +636,11 @@ private struct DynamicIslandContentView: View {
     }
 
     private var leftAccentColor: Color {
-        if isRecordingActive { return Color(red: 0.28, green: 0.68, blue: 1.0) }
+        if isRecordingActive {
+            return AdaptiveWhisperGainController.shared.isCurrentlyBoosting
+                ? Color(red: 0.20, green: 0.90, blue: 0.86)
+                : Color(red: 0.24, green: 0.66, blue: 1.0)
+        }
         if skydive.isRunning { return Color(red: 0.20, green: 0.82, blue: 0.62) }
         if appState.barPhase == .error { return Color(red: 1.0, green: 0.36, blue: 0.36) }
         return Color(red: 0.40, green: 0.72, blue: 1.0)

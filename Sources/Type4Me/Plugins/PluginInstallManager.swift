@@ -52,6 +52,16 @@ enum PluginInstallManager {
         AppDataLocation.profileDirectory.appendingPathComponent("plugins", isDirectory: true)
     }
 
+    /// Public Plugin SDK documentation URL on GitHub (localized for ZH/EN).
+    static var sdkDocumentationURL: URL {
+        let filename = AppLanguage.current == .zh ? "PLUGIN_SDK.md" : "PLUGIN_SDK.en.md"
+        return URL(string: "https://github.com/code-lixm/type4u/blob/main/docs/\(filename)")!
+    }
+
+    /// Reference production implementation (Telegram TinyASR stdio JSON-RPC 2.0 plugin).
+    static let tinyASRReferenceURL = URL(
+        string: "https://github.com/code-lixm/type4u/blob/main/scripts/build-tinyasr-plugin.sh"
+    )!
     static let externalCatalog: [PluginCatalogEntry] = [
         PluginCatalogEntry(
             id: "org.telegram.tinyasr",
