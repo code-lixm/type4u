@@ -12,6 +12,8 @@ enum BuiltinPluginIDs {
     static let scratchpad = "com.type4u.builtin.scratchpad"
     static let macActions = "com.type4u.builtin.mac-actions"
     static let skydiveDesktop = "com.type4u.builtin.skydive-desktop"
+    static let voiceMBTI = "com.type4u.builtin.voice-mbti"
+    static let scenePresets = "com.type4u.builtin.scene-presets"
 }
 
 /// Unified runtime descriptor for both builtin (in-process) and external (out-of-process) plugins.
@@ -122,6 +124,10 @@ final class PluginHost {
             defaults.set(enabled, forKey: AppAutoModeSettings.enabledKey)
         case BuiltinPluginIDs.scratchpad:
             defaults.set(enabled, forKey: VoiceScratchpadSettings.enabledKey)
+        case BuiltinPluginIDs.voiceMBTI:
+            defaults.set(enabled, forKey: VoiceMBTISettings.enabledKey)
+        case BuiltinPluginIDs.scenePresets:
+            defaults.set(enabled, forKey: ScenePresetSettings.keyboardAutoSwitchKey)
         default:
             var disabled = disabledIDSet()
             if enabled {
@@ -335,6 +341,10 @@ final class PluginHost {
             return AppAutoModeSettings.isEnabled(defaults)
         case BuiltinPluginIDs.scratchpad:
             return VoiceScratchpadSettings.isEnabled(defaults)
+        case BuiltinPluginIDs.voiceMBTI:
+            return VoiceMBTISettings.isEnabled(defaults)
+        case BuiltinPluginIDs.scenePresets:
+            return ScenePresetSettings.isKeyboardAutoSwitchEnabled(defaults)
         default:
             return !disabledSet.contains(pluginID)
         }
@@ -434,6 +444,30 @@ final class PluginHost {
             iconSymbol: "macwindow.badge.plus",
             slots: [.agent],
             permissions: [.voiceEvents, .inputActuate, .llmProxy],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.voiceMBTI,
+            name: "Voice MBTI Habit Persona",
+            localizedNameZH: "MBTI 输入性格与动态 Prompt 画像",
+            version: "1.0.0",
+            summary: "Infers a 4-axis MBTI communication persona from your dictation habits, active hours, zero-permission environment context, and config switches to continuously personalize LLM prompts.",
+            localizedSummaryZH: "根据口述表达、活跃时段、情境环境与切配置习惯动态生成专属 MBTI 表达画像，融入动态提示词让润色与交互越用越懂你。",
+            iconSymbol: "person.crop.circle.badge.sparkles",
+            slots: [.pipeline],
+            permissions: [.voiceEvents, .storage],
+            runtime: .builtin
+        ),
+        PluginManifest(
+            id: BuiltinPluginIDs.scenePresets,
+            name: "Keyboard-Aware Synced Scene Presets",
+            localizedNameZH: "物理键盘感知与多 Mac 场景预设",
+            version: "1.0.0",
+            summary: "Syncs your habit presets across Macs while keeping each Mac's active preset independent; automatically switches scenes when you plug in or wake a bound physical keyboard (plus Fn+Tab quick cycle).",
+            localizedSummaryZH: "跨 Mac 同步全套习惯预设库且每台电脑独立激活，自动感知外接物理键盘（如机械键盘 / 笔记本内建键盘）无感切回对应场景风格。",
+            iconSymbol: "keyboard.badge.ellipsis",
+            slots: [.pipeline],
+            permissions: [.storage],
             runtime: .builtin
         ),
     ]

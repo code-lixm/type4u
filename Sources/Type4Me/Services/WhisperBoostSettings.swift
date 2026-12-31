@@ -2,7 +2,7 @@ import Foundation
 import os
 
 /// Operating mode for late-night / quiet-speech software gain enhancement.
-enum WhisperBoostMode: String, CaseIterable, Identifiable, Sendable {
+enum WhisperBoostMode: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Automatically detects quiet / whispered speech above the live noise floor
     /// and smoothly boosts it (with heightened sensitivity during late-night hours
     /// 22:00–07:00) while leaving normal speaking volume untouched at 1.0x.

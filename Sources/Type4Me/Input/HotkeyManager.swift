@@ -6,6 +6,7 @@ typealias HotkeyStyle = ProcessingMode.HotkeyStyle
 enum GlobalHotkeyAction: String, Codable, Sendable {
     case revise
     case pasteLastResult
+    case cycleScenePreset
 }
 
 enum HotkeyOwner: Hashable, Sendable {
@@ -1218,7 +1219,8 @@ final class HotkeyManager: NSObject {
                 // Cross-task collision (e.g. revise while voice input active): reject!
                 binding.onBusyConflict?() ?? onBusyConflict?()
             }
-        } else if binding.owner == .globalAction(.pasteLastResult) {
+        } else if binding.owner == .globalAction(.pasteLastResult)
+               || binding.owner == .globalAction(.cycleScenePreset) {
             dispatchBindingCallback(binding.onStart)
         } else {
             startRecording(with: binding)

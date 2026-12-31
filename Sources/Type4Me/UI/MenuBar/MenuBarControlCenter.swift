@@ -468,6 +468,7 @@ struct MenuBarControlCenterView: View {
     @AppStorage(CJKSpacingMode.storageKey) private var cjkSpacingRaw = CJKSpacingMode.defaultValue
     @AppStorage(CornerQuotePreference.storageKey) private var useCornerQuotes = CornerQuotePreference.defaultValue
     @AppStorage(DynamicIslandSettings.enabledKey) private var dynamicIslandEnabled = false
+    @AppStorage(ScenePresetSettings.activePresetIDKey) private var activeScenePresetIDRaw = ""
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
     @AppStorage("tf_settingsTheme") private var settingsTheme = SettingsTheme.system.rawValue
     @AppStorage(KeychainService.selectedASRProviderKey)
@@ -1024,6 +1025,34 @@ struct MenuBarControlCenterView: View {
                             actions.setTranslationTarget(lang)
                         }
                     }
+                }
+            }
+
+            insetDivider
+
+            let _ = activeScenePresetIDRaw
+            let allPresets = ScenePresetStore.shared.allPresets()
+            let currentPreset = ScenePresetStore.shared.activePreset
+            let currentKB = KeyboardHardwareMonitor.shared.primaryExternalKeyboard
+            selectorRow(
+                id: "sel-scene-preset",
+                icon: currentPreset?.icon ?? "keyboard.badge.ellipsis",
+                label: L("场景预设", "Scene"),
+                value: currentPreset?.name ?? L("默认", "Default")
+            ) {
+                if let kb = currentKB {
+                    Text(L("当前外接键盘：\(kb.name)", "Keyboard: \(kb.name)"))
+                    Divider()
+                }
+                ForEach(allPresets) { preset in
+                    menuSelectionToggle(preset.name, isSelected: preset.id == currentPreset?.id) {
+                        ScenePresetStore.shared.activate(presetID: preset.id, appState: appState)
+                    }
+                }
+                Divider()
+                Button(L("管理场景预设与 MBTI 画像…", "Manage Scenes & MBTI…")) {
+                    dismiss()
+                    actions.openPlugins()
                 }
             }
         }

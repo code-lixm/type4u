@@ -3302,6 +3302,18 @@ actor RecognitionSession {
             // Strengthen remembered hotwords that showed up in this transcript.
             if !wasCancelled {
                 HotwordMemoryStore.shared.recordUsage(in: finalText, bundleIdentifier: targetBundleId)
+                let appCat = intelliSenseRequestContext?.snapshot.appCategory ?? .other
+                let modeTitle = currentMode.name
+                let textForMBTI = finalText
+                Task { @MainActor in
+                    let loc = ScenePresetStore.shared.currentInferredLocationTag()
+                    VoiceMBTIStore.shared.recordDictation(
+                        text: textForMBTI,
+                        appCategory: appCat,
+                        modeName: modeTitle,
+                        locationTag: loc
+                    )
+                }
             }
             // When no editable input was focused, also capture into the Voice Scratchpad
             // inbox so the note isn't lost on the user's next Cmd+C.
@@ -4121,9 +4133,14 @@ actor RecognitionSession {
         }
         guard currentMode.id == ProcessingMode.intelliSenseId else {
             if currentMode.id == ProcessingMode.formalWritingId {
-                return promptContext.expandTrustedContextVariables(currentMode.prompt)
+                let expanded = promptContext.expandTrustedContextVariables(currentMode.prompt)
+                return await promptWithVoiceMBTISection(expanded)
             }
-            return promptContext.expandContextVariables(currentMode.prompt)
+            let expanded = promptContext.expandContextVariables(currentMode.prompt)
+            if !currentMode.isToolActionMode && currentMode.executionKind == .recording {
+                return await promptWithVoiceMBTISection(expanded)
+            }
+            return expanded
         }
         if intelliSenseCrossModeFallback {
             return IntelliSensePromptBuilder.baseTemplate
@@ -4139,7 +4156,8 @@ actor RecognitionSession {
                 vocabularyHints: hints
             ))
             logIntelliSensePrompt(prompt, context: context.snapshot, hints: hints)
-            return await promptWithSemanticRevisionSection(prompt, rawText: text)
+            let personalized = await promptWithVoiceMBTISection(prompt)
+            return await promptWithSemanticRevisionSection(personalized, rawText: text)
         }
 
         let settings: IntelliSenseSettings
@@ -4193,7 +4211,36 @@ actor RecognitionSession {
             vocabularyHints: hints
         ))
         logIntelliSensePrompt(prompt, context: snapshot, hints: hints)
-        return await promptWithSemanticRevisionSection(prompt, rawText: text)
+        let personalized = await promptWithVoiceMBTISection(prompt)
+        return await promptWithSemanticRevisionSection(personalized, rawText: text)
+    }
+
+    /// Inserts the user's dynamic Voice MBTI habit persona + active Scene Preset tone
+    /// into the user-side prompt block without mutating `staticSystemPrefix` (preserving
+    /// 100% upstream LLM prefix cache hits).
+    private func promptWithVoiceMBTISection(_ prompt: String) async -> String {
+        let activePreset = ScenePresetStore.shared.activePreset
+        let toneOverride = activePreset?.toneOverride ?? .followMBTI
+        let locationTag = await MainActor.run { ScenePresetStore.shared.currentInferredLocationTag() }
+        guard let section = VoiceMBTIStore.shared.promptSection(
+            toneOverride: toneOverride,
+            locationTag: locationTag
+        ) else {
+            return prompt
+        }
+        if prompt.contains("# 待整理的口述内容") {
+            return prompt.replacingOccurrences(
+                of: "# 待整理的口述内容",
+                with: section + "\n\n# 待整理的口述内容"
+            )
+        }
+        if prompt.contains("# 输入内容") {
+            return prompt.replacingOccurrences(
+                of: "# 输入内容",
+                with: section + "\n\n# 输入内容"
+            )
+        }
+        return prompt + "\n\n" + section
     }
 
     /// Appends the single-call revision section when a recently injected text in
@@ -5352,6 +5399,10 @@ actor RecognitionSession {
                         after: candidate,
                         bundleIdentifier: success.trackingContext?.bundleIdentifier ?? targetBundleId
                     )
+                    Task { @MainActor in
+                        let loc = ScenePresetStore.shared.currentInferredLocationTag()
+                        VoiceMBTIStore.shared.recordConfigAction(.semanticRevise, locationTag: loc)
+                    }
 
                     if let resumePlan = prepared.learningResumePlan,
                        resumePlan.shouldResume,

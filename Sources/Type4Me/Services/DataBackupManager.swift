@@ -26,6 +26,8 @@ enum DataBackupManager {
         "hotword-memory.json",
         "app-auto-mode.json",
         "voice-scratchpad.json",
+        "voice-mbti-profile.json",
+        "scene-presets.json",
         "hotwords.txt",
         "credentials.json",
         "intelli-sense-settings.json",

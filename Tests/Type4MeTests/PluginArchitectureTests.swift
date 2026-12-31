@@ -253,7 +253,9 @@ final class PluginArchitectureTests: XCTestCase {
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
 
         let host = PluginHost(defaults: defaults)
-        XCTAssertEqual(host.builtinPlugins.count, 7)
+        XCTAssertEqual(host.builtinPlugins.count, 9)
+        XCTAssertNotNil(host.plugin(id: BuiltinPluginIDs.voiceMBTI))
+        XCTAssertNotNil(host.plugin(id: BuiltinPluginIDs.scenePresets))
         XCTAssertNotNil(host.plugin(id: BuiltinPluginIDs.skydiveDesktop))
         XCTAssertNotNil(host.plugin(id: BuiltinPluginIDs.voiceprint))
         XCTAssertNotNil(host.plugin(id: BuiltinPluginIDs.semanticRevise))
@@ -277,8 +279,10 @@ final class PluginArchitectureTests: XCTestCase {
         let notchedInsets = DynamicIslandGeometry.shadowInsets(for: notched)
         let notchedFrame = DynamicIslandGeometry.panelFrame(for: notched, islandWidth: 388, islandHeight: 38)
         XCTAssertEqual(notchedInsets.top, 0, accuracy: 0.1)
-        XCTAssertGreaterThanOrEqual(notchedInsets.bottom, 24, "Bottom margin must accommodate shadow without clipping")
+        XCTAssertEqual(notchedInsets.horizontal, 0, accuracy: 0.1)
+        XCTAssertEqual(notchedInsets.bottom, 0, accuracy: 0.1)
         XCTAssertEqual(notchedFrame.maxY, 1169, accuracy: 1.0, "Notched display must fuse flush to physical top edge")
+        XCTAssertEqual(notchedFrame.width, 388, accuracy: 0.5)
         XCTAssertEqual(notchedFrame.midX, 900, accuracy: 1.0)
 
         let external = DynamicIslandGeometry.NotchMetrics(
@@ -290,12 +294,24 @@ final class PluginArchitectureTests: XCTestCase {
         )
         let extInsets = DynamicIslandGeometry.shadowInsets(for: external)
         let extFrame = DynamicIslandGeometry.panelFrame(for: external, islandWidth: 388, islandHeight: 38)
-        XCTAssertGreaterThanOrEqual(extInsets.top, 14, "External pill needs top inset so shadow never clips at top edge")
-        XCTAssertGreaterThanOrEqual(extInsets.horizontal, 30, "External pill needs >=3x shadow radius horizontal margin")
-        XCTAssertGreaterThanOrEqual(extInsets.bottom, 35, "External pill needs >=y+3x radius bottom margin to prevent box edge on white")
+        XCTAssertEqual(extInsets, DynamicIslandGeometry.ShadowInsets(top: 0, horizontal: 0, bottom: 0))
+        XCTAssertEqual(extFrame.width, 388, accuracy: 0.5)
+        XCTAssertEqual(extFrame.height, 38, accuracy: 0.5)
         // Visible capsule top sits 6pt below visibleFrame.maxY (1055 - 6 = 1049)
-        XCTAssertEqual(extFrame.maxY - extInsets.top, 1049, accuracy: 1.0, "External visible pill must float 6pt below menu bar")
+        XCTAssertEqual(extFrame.maxY, 1049, accuracy: 1.0, "External visible pill must float 6pt below menu bar")
         XCTAssertEqual(extFrame.midX, 1920 + 960, accuracy: 1.0)
+    }
+
+    @MainActor
+    func testAppStateBarPhaseDidSetNotifiesHiddenTransition() {
+        let state = AppState()
+        var observed: [FloatingBarPhase] = []
+        state.onBarPhaseDidChange = { observed.append($0) }
+
+        state.barPhase = .recording
+        state.barPhase = .done
+        state.barPhase = .hidden
+        XCTAssertEqual(observed, [.recording, .done, .hidden])
     }
 
     func testSkydiveVLMVisualBoxResolvesToExactScreenCoordinates() {

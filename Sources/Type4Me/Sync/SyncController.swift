@@ -386,6 +386,8 @@ final class SyncController {
             (.reviseSettingsDidChange, ["document"]),
             (.intelliSenseSettingsDidChange, ["document"]),
             (.recordingDisplayProfilesDidChange, ["document"]),
+            (VoiceMBTIStore.didChangeNotification, ["document"]),
+            (ScenePresetStore.didChangeNotification, ["document"]),
             (UserDefaults.didChangeNotification, [preferences]),
         ]
         observers = watched.map { name, collections in
@@ -455,6 +457,7 @@ final class SyncController {
                     "recording-display-profiles.json", "batch-correction-suggestions-v1.json",
                     "hotword-memory.json",
                     "app-auto-mode.json", "voice-scratchpad.json",
+                    VoiceMBTIStore.fileName, ScenePresetStore.fileName,
                 ],
                 subfolder: "app-snippets",
                 excluded: ["app-snippets/registry.json"]
@@ -490,6 +493,8 @@ final class SyncController {
         if names.contains("hotword-memory.json") { HotwordMemoryStore.shared.reloadFromDisk() }
         if names.contains("app-auto-mode.json") { AppAutoModeStore.shared.reloadFromDisk() }
         if names.contains("voice-scratchpad.json") { VoiceScratchpadStore.shared.reloadFromDisk() }
+        if names.contains(VoiceMBTIStore.fileName) { VoiceMBTIStore.shared.reloadFromDisk() }
+        if names.contains(ScenePresetStore.fileName) { ScenePresetStore.shared.reloadFromDisk() }
         if names.contains("revise-settings.json") {
             ReviseSettingsStore.shared.invalidateCache()
             NotificationCenter.default.post(name: .reviseSettingsDidChange, object: nil)

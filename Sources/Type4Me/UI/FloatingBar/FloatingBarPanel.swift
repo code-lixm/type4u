@@ -210,6 +210,9 @@ final class FloatingBarController {
             cancelPendingPanelShrink()
             panel.ignoresMouseEvents = true
             panel.orderOut(nil)
+            if DynamicIslandSettings.isEnabled() && !AppDataLocation.isRunningTests {
+                DynamicIslandController.shared.hideImmediately()
+            }
             anchorDisplayID = nil
         }
     }
@@ -348,7 +351,9 @@ final class FloatingBarController {
 
     func hide(style: FloatingBarHideStyle = .standard) {
         if DynamicIslandSettings.isEnabled() && !AppDataLocation.isRunningTests {
-            DynamicIslandController.shared.showOrUpdate(for: state.barPhase)
+            // `AppState.hidePanel` invokes `onHidePanel` before resetting `barPhase = .hidden`,
+            // so pass `.hidden` explicitly instead of the stale pre-hide phase.
+            DynamicIslandController.shared.hide(style: style)
         }
         let action = dragLifecycle.hideRequested()
         chrome.isRetainedForDrag = dragLifecycle.isRetainedForDrag

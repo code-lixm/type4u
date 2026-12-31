@@ -405,4 +405,111 @@ final class Type4UUpgradeFeatureTests: XCTestCase {
         XCTAssertEqual(calls[0].name, "create_calendar_event")
         XCTAssertEqual(calls[1].name, "create_reminder")
     }
+
+    // MARK: - 10. Voice MBTI Habit Engine & Hardware-Keyboard Scene Presets
+
+    func testVoiceMBTIEngineLearnsINTJHabitsAndEmitsDynamicPromptDirectives() {
+        var profile = VoiceMBTIProfile.empty
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let night = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 30))!
+
+        let devUtterances = [
+            "直接给结论，检查一下这个微内核架构的 API 协议根因，第一修完接口，第二跑测试。",
+            "重构一下 Swift 插件 pipeline，不要废话，马上验证部署。",
+            "分析一下同步机制的本质逻辑，明天安排优化这个模型接口。",
+            "先修复报错，再提交 main 分支，步骤要清晰。",
+        ]
+        for text in devUtterances {
+            VoiceMBTIEngine.observe(
+                VoiceMBTISignal(
+                    kind: .dictation,
+                    text: text,
+                    timestamp: night,
+                    locationTag: "公司工位",
+                    appCategory: .terminal,
+                    modeName: "智能感知",
+                    isLateNight: true
+                ),
+                into: &profile,
+                calendar: cal
+            )
+        }
+        VoiceMBTIEngine.observe(
+            VoiceMBTISignal(kind: .semanticRevise, timestamp: night, locationTag: "公司工位"),
+            into: &profile,
+            calendar: cal
+        )
+
+        XCTAssertEqual(profile.sampleCount, 4)
+        XCTAssertEqual(profile.reviseCount, 1)
+        XCTAssertEqual(profile.topLocationTag, "公司工位")
+        XCTAssertEqual(profile.mbtiCode, "INTJ")
+        XCTAssertGreaterThan(profile.scores.thinking, 0.56)
+        XCTAssertGreaterThan(profile.scores.intuition, 0.56)
+
+        let section = VoiceMBTIEngine.promptSection(for: profile, toneOverride: .followMBTI, locationTag: "公司工位")
+        XCTAssertNotNil(section)
+        XCTAssertTrue(section!.contains("INTJ"))
+        XCTAssertTrue(section!.contains("仅用于贴合用户表达风格"))
+    }
+
+    func testScenePresetKeyboardAutoMatchAndPerMacLocalOnlyActiveSelection() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScenePresetTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let suite = "ScenePresetTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+
+        let store = ScenePresetStore(fileURL: dir.appendingPathComponent("scene-presets.json"), defaults: defaults)
+        let officeKB = ConnectedKeyboard(
+            fingerprint: ConnectedKeyboard.makeFingerprint(vendorID: 1452, productID: 591, name: "EK868 BT keyboard"),
+            name: "EK868 BT keyboard",
+            vendorID: 1452,
+            productID: 591,
+            transport: "USB",
+            isBuiltIn: false
+        )
+        let builtInKB = ConnectedKeyboard(
+            fingerprint: ConnectedKeyboard.makeFingerprint(vendorID: 0, productID: 0, name: "Apple Internal Keyboard"),
+            name: "Apple Internal Keyboard",
+            vendorID: 0,
+            productID: 0,
+            transport: "FIFO",
+            isBuiltIn: true
+        )
+        let remoteHID = ConnectedKeyboard(
+            fingerprint: ConnectedKeyboard.makeFingerprint(vendorID: 10007, productID: 12984, name: "小米蓝牙语音遥控器"),
+            name: "小米蓝牙语音遥控器",
+            vendorID: 10007,
+            productID: 12984,
+            transport: "Bluetooth Low Energy",
+            isBuiltIn: false
+        )
+
+        store.bindKeyboard(officeKB, toPresetID: ScenePreset.officePresetID)
+        let presets = store.allPresets()
+
+        // 1. Connecting the office keyboard auto-selects Office Desk.
+        let officeMatch = ScenePresetStore.resolveAutoMatchedPreset(
+            connectedKeyboards: [officeKB, builtInKB, remoteHID],
+            presets: presets
+        )
+        XCTAssertEqual(officeMatch?.preset.id, ScenePreset.officePresetID)
+
+        // 2. Unplugging office keyboard (leaving only built-in + non-typing remote) switches to Mobile.
+        let portableMatch = ScenePresetStore.resolveAutoMatchedPreset(
+            connectedKeyboards: [builtInKB, remoteHID],
+            presets: presets
+        )
+        XCTAssertEqual(portableMatch?.preset.id, ScenePreset.mobilePresetID)
+
+        // 3. Multi-Mac sync contract: active preset ID is localOnly; preset auto-switch is synced.
+        XCTAssertTrue(SyncedPreferences.localOnly.contains(ScenePresetSettings.activePresetIDKey))
+        XCTAssertTrue(SyncedPreferences.synced.contains(ScenePresetSettings.keyboardAutoSwitchKey))
+        XCTAssertTrue(SyncedPreferences.synced.contains(VoiceMBTISettings.enabledKey))
+    }
 }

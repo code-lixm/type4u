@@ -7,6 +7,7 @@ import Type4UPluginCore
 struct PluginsSettingsTab: View, SettingsCardHelpers {
     private enum Section: String, CaseIterable, Identifiable, Hashable {
         case builtin
+        case personaScenes
         case external
         case skydive
 
@@ -14,17 +15,19 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
 
         var label: String {
             switch self {
-            case .builtin:  return L("内置插件", "Built-in")
-            case .external: return L("外部插件与源", "External & Catalog")
-            case .skydive:  return L("Skydive 桌面操控", "Skydive Desktop")
+            case .builtin:       return L("内置插件", "Built-in")
+            case .personaScenes: return L("画像与场景", "MBTI & Scenes")
+            case .external:      return L("外部插件与源", "External & Catalog")
+            case .skydive:       return L("Skydive 桌面操控", "Skydive Desktop")
             }
         }
 
         var icon: String {
             switch self {
-            case .builtin:  return "puzzlepiece.extension"
-            case .external: return "shippingbox"
-            case .skydive:  return "cursorarrow.rays"
+            case .builtin:       return "puzzlepiece.extension"
+            case .personaScenes: return "person.crop.circle.badge.sparkles"
+            case .external:      return "shippingbox"
+            case .skydive:       return "cursorarrow.rays"
             }
         }
     }
@@ -115,6 +118,8 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
             switch selectedSection {
             case .builtin:
                 builtinPluginsSection
+            case .personaScenes:
+                VoiceMBTIAndScenesView()
             case .external:
                 externalPluginsSection
             case .skydive:

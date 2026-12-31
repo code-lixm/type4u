@@ -1684,7 +1684,13 @@ final class AppState {
 
     // MARK: Floating Bar
 
-    var barPhase: FloatingBarPhase = .hidden
+    var barPhase: FloatingBarPhase = .hidden {
+        didSet {
+            guard barPhase != oldValue else { return }
+            onBarPhaseDidChange?(barPhase)
+        }
+    }
+    @ObservationIgnored var onBarPhaseDidChange: ((FloatingBarPhase) -> Void)?
     var segments: [TranscriptionSegment] = []
     var currentMode: ProcessingMode
     var recordingProvider: ASRProvider? = nil

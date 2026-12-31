@@ -207,6 +207,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PluginHost.shared.reloadAll()
         DynamicIslandSettings.registerDefaults()
         DynamicIslandController.shared.attach(appState: appState)
+        VoiceMBTISettings.registerDefaults()
+        ScenePresetSettings.registerDefaults()
+        KeyboardHardwareMonitor.shared.start()
+        NotificationCenter.default.addObserver(
+            forName: KeyboardHardwareMonitor.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                ScenePresetStore.shared.evaluateKeyboardAutoSwitch(appState: self.appState)
+            }
+        }
+        ScenePresetStore.shared.evaluateKeyboardAutoSwitch(appState: appState)
         SnippetStorage.migrateIfNeeded()
         SnippetStorage.migrateHomophonesToPinyinIfNeeded()
         SnippetStorage.migratePinyinRulesToNearIfNeeded()
@@ -1390,6 +1404,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 bindingId: key.id, owner: .globalAction(.pasteLastResult), keyCode: CGKeyCode(key.keyCode),
                 modifiers: CGEventFlags(rawValue: key.modifiers ?? 0), style: .toggle,
                 onStart: { [weak self] in MainActor.assumeIsolated { self?.pasteLastResult() } },
+                onStop: {}
+            ))
+        }
+        // Quick keyboard cycle for Synced Scene Presets: Fn + Tab (keyCode 48, maskSecondaryFn)
+        // Registered automatically whenever no mode claims Fn + Tab.
+        let fnTabKeyCode = 48
+        let fnMask = CGEventFlags.maskSecondaryFn.rawValue
+        let fnTabClaimed = availableModes.contains { mode in
+            mode.hotkeyBindings.contains { $0.keyCode == fnTabKeyCode && ($0.modifiers ?? 0) == fnMask }
+        }
+        if !fnTabClaimed {
+            bindings.append(ModeBinding(
+                bindingId: UUID(uuidString: "10000000-0000-0000-0000-0000000000E1")!,
+                owner: .globalAction(.cycleScenePreset),
+                keyCode: CGKeyCode(fnTabKeyCode),
+                modifiers: .maskSecondaryFn,
+                style: .toggle,
+                onStart: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, MenuBarPresentation.canStartRecording(in: self.appState.barPhase) else { return }
+                        ScenePresetStore.shared.cycleNext(appState: self.appState)
+                    }
+                },
                 onStop: {}
             ))
         }

@@ -73,9 +73,11 @@ enum DynamicIslandGeometry {
         )
     }
 
-    /// Padding reserved around the visible island capsule inside the transparent `NSPanel`
-    /// so Gaussian drop shadows decay completely to `0.000` alpha before the window bounds
-    /// (preventing any visible rectangular clipping box on bright/white backgrounds).
+    /// Padding reserved around the visible island capsule inside the `NSPanel`.
+    /// Because the external floating pill relies on macOS WindowServer's native
+    /// `hasShadow = true` (computed directly from the opaque capsule's alpha
+    /// silhouette with zero SwiftUI offscreen blur), all insets stay strictly `0`
+    /// so no transparent backing margin can ever leave fuzzy edge artifacts.
     struct ShadowInsets: Equatable, Sendable {
         let top: CGFloat
         let horizontal: CGFloat
@@ -83,18 +85,12 @@ enum DynamicIslandGeometry {
     }
 
     static func shadowInsets(for metrics: NotchMetrics) -> ShadowInsets {
-        if metrics.hasPhysicalNotch {
-            // Flush to physical screen top edge; generous side/bottom fade for 8pt shadow.
-            return ShadowInsets(top: 0, horizontal: 28, bottom: 30)
-        }
-        // Detached external-monitor pill: full 4-sided fade clearance for 10pt ambient shadow.
-        return ShadowInsets(top: 16, horizontal: 34, bottom: 38)
+        ShadowInsets(top: 0, horizontal: 0, bottom: 0)
     }
 
     /// Computes the window frame for the Dynamic Island anchored top-center.
-    /// On a notched MacBook display the visible capsule fuses flush against `screenFrame.maxY`;
-    /// on external monitors the visible capsule top floats cleanly 6pt beneath `visibleFrame.maxY`
-    /// while transparent shadow padding extends smoothly around all four sides.
+    /// On a notched MacBook display the capsule fuses flush against `screenFrame.maxY`;
+    /// on external monitors the capsule floats cleanly 6pt beneath `visibleFrame.maxY`.
     static func panelFrame(
         for metrics: NotchMetrics,
         islandWidth: CGFloat,
@@ -102,16 +98,15 @@ enum DynamicIslandGeometry {
         shadowInsets: ShadowInsets? = nil
     ) -> CGRect {
         let insets = shadowInsets ?? self.shadowInsets(for: metrics)
-        let totalW = islandWidth + insets.horizontal * 2
-        let totalH = insets.top + islandHeight + insets.bottom
+        let totalW = round(islandWidth + insets.horizontal * 2)
+        let totalH = round(insets.top + islandHeight + insets.bottom)
         let x = round(metrics.screenFrame.midX - totalW * 0.5)
         let y: CGFloat
         if metrics.hasPhysicalNotch {
             // Flush to physical top screen edge so the island seamlessly extends the hardware notch.
             y = round(metrics.screenFrame.maxY - totalH)
         } else {
-            // Position the visible capsule top 6pt below the menu bar, expanding upward by `insets.top`
-            // so the subtle top ambient shadow is never sliced by the window edge.
+            // External monitor: float cleanly 6pt below the menu bar.
             let visibleTopY = metrics.visibleFrame.maxY - 6
             let panelMaxY = visibleTopY + insets.top
             y = round(panelMaxY - totalH)
@@ -210,6 +205,8 @@ final class DynamicIslandController {
     private var panel: DynamicIslandPanel?
     private weak var appState: AppState?
     private var isVisibleState = false
+    private var isHiding = false
+    private var visibilityGeneration: UInt64 = 0
     private var hideWorkItem: DispatchWorkItem?
     private(set) var activeScreenMetrics: DynamicIslandGeometry.NotchMetrics?
 
@@ -217,6 +214,9 @@ final class DynamicIslandController {
 
     func attach(appState: AppState) {
         self.appState = appState
+        appState.onBarPhaseDidChange = { [weak self] phase in
+            self?.showOrUpdate(for: phase)
+        }
     }
 
     /// Reports the display profile of the screen currently under the user's pointer.
@@ -229,6 +229,16 @@ final class DynamicIslandController {
         return DynamicIslandGeometry.metrics(for: screen).displayProfile
     }
 
+    /// Explicitly dismisses the Dynamic Island (unless a Skydive desktop session owns it).
+    func hide(style: FloatingBarHideStyle = .standard, skydive: SkydiveDesktopPlugin = .shared) {
+        guard !AppDataLocation.isRunningTests else { return }
+        if skydive.isRunning {
+            showOrUpdate(for: .hidden, skydive: skydive)
+            return
+        }
+        scheduleHide(style: style)
+    }
+
     func showOrUpdate(for phase: FloatingBarPhase, skydive: SkydiveDesktopPlugin = .shared) {
         guard !AppDataLocation.isRunningTests else { return }
         guard DynamicIslandSettings.isEnabled() else {
@@ -237,12 +247,15 @@ final class DynamicIslandController {
         }
         let shouldShow = (phase != .hidden) || skydive.isRunning
         guard shouldShow else {
-            scheduleHide()
+            scheduleHide(style: .standard)
             return
         }
 
+        visibilityGeneration &+= 1
         hideWorkItem?.cancel()
         hideWorkItem = nil
+        let wasHiding = isHiding
+        isHiding = false
 
         guard let appState else { return }
         let screen = preferredScreen()
@@ -273,6 +286,10 @@ final class DynamicIslandController {
         if panel == nil {
             let p = DynamicIslandPanel(contentRect: frame)
             let hosting = NSHostingView(rootView: view)
+            hosting.sizingOptions = []
+            hosting.wantsLayer = true
+            hosting.layer?.backgroundColor = NSColor.clear.cgColor
+            hosting.layer?.isOpaque = false
             hosting.autoresizingMask = [.width, .height]
             hosting.frame = CGRect(origin: .zero, size: frame.size)
             p.contentView = hosting
@@ -281,15 +298,30 @@ final class DynamicIslandController {
             hosting.rootView = view
         }
 
+        // Native macOS WindowServer shadow on detached external-monitor pills gives a
+        // razor-crisp shadow with zero offscreen blur artifacts; physical notch stays shadow-free.
+        panel?.hasShadow = !metrics.hasPhysicalNotch
         // Allow direct clicks when Skydive Stop/Confirm buttons are active, otherwise pass through.
         panel?.ignoresMouseEvents = !skydive.isRunning
         panel?.setFrame(frame, display: true)
         panel?.contentView?.frame = CGRect(origin: .zero, size: frame.size)
-        if !isVisibleState {
-            panel?.alphaValue = 0
+        panel?.contentView?.layoutSubtreeIfNeeded()
+        panel?.invalidateShadow()
+        if !metrics.hasPhysicalNotch {
+            let targetPanel = panel
+            DispatchQueue.main.async {
+                targetPanel?.invalidateShadow()
+            }
+        }
+
+        if !isVisibleState || wasHiding || (panel?.alphaValue ?? 0) < 0.99 {
+            let needsFreshReveal = !isVisibleState
+            if needsFreshReveal {
+                panel?.alphaValue = 0
+            }
             panel?.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.22
+                ctx.duration = needsFreshReveal ? 0.18 : 0.12
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
                 panel?.animator().alphaValue = 1
             }
@@ -298,30 +330,54 @@ final class DynamicIslandController {
     }
 
     func hideImmediately() {
+        visibilityGeneration &+= 1
         hideWorkItem?.cancel()
         hideWorkItem = nil
+        isHiding = false
         isVisibleState = false
+        panel?.ignoresMouseEvents = true
         panel?.orderOut(nil)
     }
 
-    private func scheduleHide() {
-        guard isVisibleState else { return }
+    private func scheduleHide(style: FloatingBarHideStyle = .standard) {
+        guard isVisibleState || panel?.isVisible == true else { return }
+        guard !isHiding else { return }
+
+        visibilityGeneration &+= 1
+        let expectedGen = visibilityGeneration
         hideWorkItem?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.20
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-                self.panel?.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in
-                Task { @MainActor in
-                    self?.panel?.orderOut(nil)
-                    self?.isVisibleState = false
-                }
-            })
+        hideWorkItem = nil
+        isHiding = true
+        panel?.ignoresMouseEvents = true
+
+        let duration: TimeInterval = (style == .output) ? 0.14 : 0.18
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            self.panel?.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            Task { @MainActor in
+                self?.finishHide(generation: expectedGen)
+            }
+        })
+
+        // Hard watchdog: AppKit can drop NSAnimationContext completion handlers under load,
+        // so guarantee the panel is ordered out even if the callback never arrives.
+        let watchdog = DispatchWorkItem { [weak self] in
+            self?.finishHide(generation: expectedGen)
         }
-        hideWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+        hideWorkItem = watchdog
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.18, execute: watchdog)
+    }
+
+    private func finishHide(generation: UInt64) {
+        guard visibilityGeneration == generation else { return }
+        hideWorkItem?.cancel()
+        hideWorkItem = nil
+        isHiding = false
+        isVisibleState = false
+        panel?.orderOut(nil)
+        panel?.alphaValue = 1
     }
 
     private func preferredScreen() -> NSScreen {
@@ -378,8 +434,9 @@ private struct DynamicIslandContentView: View {
     }
 
     var body: some View {
-        let insets = DynamicIslandGeometry.shadowInsets(for: metrics)
-        return VStack(spacing: 0) {
+        ZStack {
+            islandFill
+
             VStack(spacing: 0) {
                 if hasPhysicalNotch {
                     physicalNotchTopRow
@@ -402,68 +459,60 @@ private struct DynamicIslandContentView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .clipShape(islandShape)
-            .background(islandBackground)
-            .padding(.top, insets.top)
-            .padding(.horizontal, insets.horizontal)
 
-            Spacer(minLength: 0)
+            islandBorder
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: appState.barPhase)
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: skydive.isRunning)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(islandShape)
+        .background(Color.clear)
     }
 
     @ViewBuilder
-    private var islandBackground: some View {
+    private var islandFill: some View {
         if hasPhysicalNotch {
-            // Pure hardware-black body so there is zero visible seam against the MacBook notch.
-            islandShape
-                .fill(Color.black)
-                .shadow(color: Color.black.opacity(0.22), radius: 8, x: 0, y: 3)
-                .overlay(
-                    islandShape
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.clear,
-                                    Color(red: 0.24, green: 0.62, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.24 : 0.08),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.6
-                        )
-                )
+            // Pure hardware-black fill so there is zero visible seam against the MacBook notch.
+            Color.black
         } else {
-            // External monitor: refined obsidian glass capsule with Apple dual-layer shadow
-            // (crisp contact shadow + soft unclipped ambient elevation) so black-to-white
-            // transitions stay silky and never show a dark box edge on white windows.
+            // Fully opaque obsidian gradient so WindowServer computes a razor-clean native
+            // shadow alpha silhouette with zero semi-transparent edge fringe on white windows.
+            LinearGradient(
+                colors: [
+                    Color(red: 0.08, green: 0.105, blue: 0.15),
+                    Color(red: 0.035, green: 0.05, blue: 0.08),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var islandBorder: some View {
+        if hasPhysicalNotch {
             islandShape
-                .fill(
+                .strokeBorder(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.08, green: 0.105, blue: 0.15),
-                            Color(red: 0.04, green: 0.055, blue: 0.085),
+                            Color.clear,
+                            Color(red: 0.24, green: 0.62, blue: 1.0).opacity(isRecordingActive || skydive.isRunning ? 0.22 : 0.08),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
-                    )
+                    ),
+                    lineWidth: 0.5
                 )
-                .shadow(color: Color.black.opacity(0.15), radius: 2.5, x: 0, y: 1)
-                .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 5)
-                .overlay(
-                    islandShape
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.20),
-                                    Color.white.opacity(0.06),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.75
-                        )
+        } else {
+            islandShape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.18),
+                            Color.white.opacity(0.05),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
                 )
         }
     }

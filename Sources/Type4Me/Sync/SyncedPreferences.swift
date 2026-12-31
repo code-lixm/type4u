@@ -17,6 +17,7 @@ enum SyncedPreferences {
         "tf_appAutoModeEnabled", "tf_voiceScratchpadEnabled",
         "tf_disabledPluginIDs", "tf_skydiveDefaultMode", "tf_skydiveRequireConfirm",
         "tf_dynamicIslandEnabled", "tf_skydiveAlwaysUseVision",
+        "tf_voiceMBTIEnabled", "tf_voiceMBTIPromptInjectEnabled", "tf_scenePresetKeyboardAutoSwitch",
         // Text output
         "tf_clipboardOutputPolicy", "tf_cjkSpacingMode", "tf_stripTrailingPunctuation", "tf_useCornerQuotes",
         // Models
@@ -73,6 +74,8 @@ enum SyncedPreferences {
         "tf_voiceprintCloudEndpoint", "tf_voiceprintCloudAPIKey", "tf_voiceprintCloudModel",
         // Per-Mac microphone blacklist and quiet-room software gain
         "tf_blacklistedMicrophoneUIDs", "tf_whisperBoostEnabled", "tf_whisperBoostMode",
+        // Each Mac independently retains which synced Scene Preset is active on that machine
+        "tf_activeScenePresetID",
     ]
 }
 
