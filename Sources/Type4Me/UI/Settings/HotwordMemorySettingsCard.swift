@@ -9,10 +9,17 @@ struct HotwordMemorySettingsCard: View {
     @AppStorage(HotwordMemorySettings.halfLifeDaysKey) private var halfLifeDays = HotwordMemorySettings.defaultHalfLifeDays
     @AppStorage(HotwordMemorySettings.sceneScopedKey) private var sceneScoped = true
 
-    @State private var pending: [HotwordMemoryEntry] = []
+    @State private var promotedEntries: [HotwordMemoryEntry] = []
+    @State private var editingCompositeID: String? = nil
+    @State private var editingDraft: String = ""
+    @State private var showAllEntries = false
     @State private var showRulesSheet = false
 
     var body: some View {
+        let autoCount = promotedEntries.filter { $0.origin == .auto }.count
+        let manualCount = promotedEntries.filter { $0.origin == .manual }.count
+        let visibleEntries = showAllEntries ? promotedEntries : Array(promotedEntries.prefix(6))
+
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "brain")
@@ -38,11 +45,11 @@ struct HotwordMemorySettingsCard: View {
                                 .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.11)))
                         }
                     }
-                    Text(pending.isEmpty
-                         ? L("按遗忘曲线自动记住高频纠错词，长期不用自动淘汰",
-                             "Remembers frequently corrected words and decays unused ones automatically")
-                         : L("有 \(pending.count) 个新热词等待你确认晋升",
-                             "\(pending.count) new hotwords waiting for confirmation"))
+                    Text(promotedEntries.isEmpty
+                         ? L("达到阈值自动晋升生效，无需手动确认；可随时二次替换并区分自动/手工",
+                             "Auto-promotes hotwords without prompts; edit/replace anytime with Auto vs Manual tags")
+                         : L("已自动生效 \(autoCount) 个 · 手工替换 \(manualCount) 个（不合适可直接二次替换）",
+                             "\(autoCount) auto-promoted · \(manualCount) manual overrides (replace anytime)"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(TF.settingsTextTertiary)
                 }
@@ -60,36 +67,101 @@ struct HotwordMemorySettingsCard: View {
                     .controlSize(.small)
             }
 
-            if enabled && !pending.isEmpty {
+            if enabled && !promotedEntries.isEmpty {
                 SettingsDivider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("待确认晋升", "Pending Promotions"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(TF.settingsTextTertiary)
-                    ForEach(pending, id: \.compositeID) { entry in
-                        HStack(spacing: 8) {
-                            Text(entry.word)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(TF.settingsText)
-                            if entry.scope != HotwordMemoryEngine.globalScope {
-                                Text(scopeLabel(entry.scope))
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(TF.settingsAccentBlue)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1)
-                                    .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.10)))
-                            }
-                            Spacer()
-                            Button(L("确认", "Confirm")) {
-                                HotwordMemoryStore.shared.confirm(word: entry.word, scope: entry.scope)
-                                reloadPending()
-                            }
-                            .buttonStyle(.tf(.primary, size: .small))
-                            Button(L("忽略", "Ignore")) {
-                                HotwordMemoryStore.shared.dismiss(word: entry.word, scope: entry.scope)
-                                reloadPending()
+                    HStack {
+                        Text(L("记忆热词（自动晋升 · 支持二次替换）", "Active Memory Hotwords (Auto-Promoted · Replaceable)"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(TF.settingsTextTertiary)
+                        Spacer()
+                        if promotedEntries.count > 6 {
+                            Button(showAllEntries
+                                   ? L("收起", "Collapse")
+                                   : L("展开全部 (\(promotedEntries.count))", "Show All (\(promotedEntries.count))")) {
+                                showAllEntries.toggle()
                             }
                             .buttonStyle(.tf(.ghost, size: .small))
+                        }
+                    }
+                    ForEach(visibleEntries, id: \.compositeID) { entry in
+                        HStack(spacing: 8) {
+                            if editingCompositeID == entry.compositeID {
+                                TextField(L("输入替换后的热词", "Replacement hotword"), text: $editingDraft)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(TF.settingsText)
+                                    .padding(.horizontal, 8)
+                                    .frame(height: 26)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
+                                            .fill(TF.settingsBg)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous)
+                                            .strokeBorder(TF.settingsAccentBlue.opacity(0.45), lineWidth: 1)
+                                    )
+                                    .onSubmit {
+                                        commitReplace(entry)
+                                    }
+
+                                Button(L("保存替换", "Save")) {
+                                    commitReplace(entry)
+                                }
+                                .buttonStyle(.tf(.primary, size: .small))
+
+                                Button(L("取消", "Cancel")) {
+                                    editingCompositeID = nil
+                                    editingDraft = ""
+                                }
+                                .buttonStyle(.tf(.ghost, size: .small))
+                            } else {
+                                Text(entry.word)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(TF.settingsText)
+
+                                Text(entry.origin == .auto ? L("自动", "Auto") : L("手工", "Manual"))
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(entry.origin == .auto ? TF.settingsAccentBlue : TF.settingsAccentGreen)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(
+                                        Capsule().fill(
+                                            (entry.origin == .auto ? TF.settingsAccentBlue : TF.settingsAccentGreen)
+                                                .opacity(0.11)
+                                        )
+                                    )
+
+                                if let orig = entry.originalAutoWord, !orig.isEmpty, orig != entry.word {
+                                    Text(L("原:\(orig)", "was:\(orig)"))
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(TF.settingsTextTertiary)
+                                        .lineLimit(1)
+                                }
+
+                                if entry.scope != HotwordMemoryEngine.globalScope {
+                                    Text(scopeLabel(entry.scope))
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(TF.settingsTextSecondary)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(TF.settingsControl))
+                                }
+
+                                Spacer()
+
+                                Button(L("二次替换", "Replace")) {
+                                    editingCompositeID = entry.compositeID
+                                    editingDraft = entry.word
+                                }
+                                .buttonStyle(.tf(.secondary, size: .small))
+
+                                Button(L("移除", "Remove")) {
+                                    HotwordMemoryStore.shared.dismiss(word: entry.word, scope: entry.scope)
+                                    reloadEntries()
+                                }
+                                .buttonStyle(.tf(.ghost, size: .small))
+                            }
                         }
                     }
                 }
@@ -106,13 +178,22 @@ struct HotwordMemorySettingsCard: View {
                 .strokeBorder(TF.settingsBorder, lineWidth: 1)
         )
         .id(language)
-        .onAppear { reloadPending() }
+        .onAppear { reloadEntries() }
         .onReceive(NotificationCenter.default.publisher(for: HotwordMemoryStore.didChangeNotification)) { _ in
-            reloadPending()
+            reloadEntries()
         }
         .sheet(isPresented: $showRulesSheet) {
             HotwordMemoryRulesSheet(onDismiss: { showRulesSheet = false })
         }
+    }
+
+    private func commitReplace(_ entry: HotwordMemoryEntry) {
+        let trimmed = editingDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        HotwordMemoryStore.shared.replaceEntry(originalWord: entry.word, scope: entry.scope, with: trimmed)
+        editingCompositeID = nil
+        editingDraft = ""
+        reloadEntries()
     }
 
     private var summaryBadge: String {
@@ -125,8 +206,8 @@ struct HotwordMemorySettingsCard: View {
             : decayPart
     }
 
-    private func reloadPending() {
-        pending = HotwordMemoryStore.shared.pendingPromotions()
+    private func reloadEntries() {
+        promotedEntries = HotwordMemoryStore.shared.activePromotedEntries()
     }
 
     private func scopeLabel(_ bundleId: String) -> String {

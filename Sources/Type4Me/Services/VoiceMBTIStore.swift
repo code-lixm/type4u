@@ -97,19 +97,26 @@ final class VoiceMBTIStore: @unchecked Sendable {
     /// or `nil` when the plugin or prompt injection is disabled and no scene tone is active.
     func promptSection(
         toneOverride: ScenePresetToneOverride = .followMBTI,
-        locationTag: String? = nil
+        locationTag: String? = nil,
+        useChinese: Bool = true
     ) -> String? {
         let mbtiActive = VoiceMBTISettings.isEnabled(defaults)
             && VoiceMBTISettings.isPromptInjectionEnabled(defaults)
         if !mbtiActive {
             // Even if MBTI learning is off, still honor explicit Scene Preset tone overrides.
             guard toneOverride != .followMBTI else { return nil }
-            return VoiceMBTIEngine.promptSection(for: .empty, toneOverride: toneOverride, locationTag: locationTag)
+            return VoiceMBTIEngine.promptSection(
+                for: .empty,
+                toneOverride: toneOverride,
+                locationTag: locationTag,
+                useChinese: useChinese
+            )
         }
         return VoiceMBTIEngine.promptSection(
             for: currentProfile,
             toneOverride: toneOverride,
-            locationTag: locationTag
+            locationTag: locationTag,
+            useChinese: useChinese
         )
     }
 

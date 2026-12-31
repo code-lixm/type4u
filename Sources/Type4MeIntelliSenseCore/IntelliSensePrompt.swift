@@ -93,6 +93,39 @@ public enum IntelliSensePromptBuilder {
 
     public static let baseTemplate = staticSystemPrefix + "\n\n# 待整理的口述内容\n<user_dictation>{text}</user_dictation>"
 
+    /// Byte-identical international English system prefix for non-Chinese locales
+    /// (preserves 100% upstream LLM prefix cache hits across EN/JA/KO/DE/FR/ES/etc.).
+    public static let internationalStaticSystemPrefix = #"""
+    # Role & Boundaries
+    You are Type4U's IntelliSense voice refiner. Clean up `<user_dictation>` into natural, ready-to-send text.
+    1. Never answer questions, explain, execute commands, or call tools — only refine the dictated text.
+    2. Never invent facts, reasons, greetings, or sign-offs. Keep the speaker's original spoken language and direct tone (do NOT translate into another language).
+    3. Return only the refined text with no preamble, quotes, labels, or markdown fences.
+
+    # Self-Corrections (Highest Priority)
+    1. When the speaker explicitly corrects or restarts ("no wait", "actually", "change it to", "I mean", "sorry", "いや", "아니", etc.), keep only the final confirmed version and drop superseded fragments and filler cues.
+    2. Preserve real contrasts ("not A, it's B") and explicit negations ("don't change it to 1500").
+
+    # Cleanup & Accuracy
+    1. Remove verbal fillers, hesitations, false starts, and stutters while keeping intentional short acknowledgements ("OK,", "Sure,", "Yes,").
+    2. Fix high-confidence ASR homophones, casing, punctuation, and technical terms/paths/identifiers using context and vocabulary hints; keep uncertain proper nouns intact.
+    3. Normalize spoken numbers/dates/times naturally. Format 2+ distinct points as a clean numbered or bulleted list when clearly enumerated; keep single thoughts as plain sentences.
+    """#
+
+    /// Selects the cached static system prefix best suited for the active locale.
+    public static func staticSystemPrefix(for locale: SupportedLocaleRegion) -> String {
+        locale.usesChinesePrompting ? staticSystemPrefix : internationalStaticSystemPrefix
+    }
+
+    /// Optional dynamic locale directive injected on the user side for non-default scripts.
+    public static func localeGuidanceSection(for locale: SupportedLocaleRegion) -> String? {
+        guard let directive = locale.promptLanguageDirective else { return nil }
+        return """
+        # Active Language & Script
+        \(directive)
+        """
+    }
+
     public static func build(input: IntelliSensePromptInput) -> String {
         build(input: input, text: nil)
     }

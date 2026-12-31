@@ -14,9 +14,9 @@ final class VoiceprintEnrollmentRecorder: ObservableObject {
     @Published var activeDeviceName: String = ""
     @Published var errorMessage: String?
 
-    static let passage = """
-    今天天气很好，我准备用语音输入记录一段话。请保持正常语速，把这段文字完整地读一遍：上午我们讨论了下周的发布计划、测试范围以及客户反馈的跟进安排，下午三点再一起确认最终的时间表；如果中间有需要补充的内容，可以随时记下来。读完以后请停下来，不要说话。
-    """
+    static var passage: String {
+        LocaleRegionService.resolvedLocale().voiceprintCalibrationPassage
+    }
 
     private var engine: AVAudioEngine?
     private var samples: [Float] = []

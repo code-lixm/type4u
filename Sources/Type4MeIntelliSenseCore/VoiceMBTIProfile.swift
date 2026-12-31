@@ -367,17 +367,24 @@ public enum VoiceMBTIEngine {
     public static func promptDirectives(
         for profile: VoiceMBTIProfile,
         toneOverride: ScenePresetToneOverride = .followMBTI,
-        locationTag: String? = nil
+        locationTag: String? = nil,
+        useChinese: Bool = true
     ) -> [String] {
         var directives: [String] = []
 
         switch toneOverride {
         case .conciseDirect:
-            directives.append("当前处于高效办公场景：结论先行、措辞克制干练，删除寒暄与冗余过渡词")
+            directives.append(useChinese
+                ? "当前处于高效办公场景：结论先行、措辞克制干练，删除寒暄与冗余过渡词"
+                : "Active scene is high-efficiency work: lead with conclusions, keep phrasing crisp, drop filler transitions")
         case .warmNatural:
-            directives.append("当前处于日常轻松场景：保留自然亲切的口语节奏，不过度生硬书面化")
+            directives.append(useChinese
+                ? "当前处于日常轻松场景：保留自然亲切的口语节奏，不过度生硬书面化"
+                : "Active scene is casual/home: preserve a warm, natural conversational flow without over-formalizing")
         case .structured:
-            directives.append("当前处于结构化整理场景：包含多个要点时主动整理为清晰的分点或编号列表")
+            directives.append(useChinese
+                ? "当前处于结构化整理场景：包含多个要点时主动整理为清晰的分点或编号列表"
+                : "Active scene is structured writing: organize multi-point thoughts into crisp bulleted or numbered lists")
         case .followMBTI:
             break
         }
@@ -390,35 +397,53 @@ public enum VoiceMBTIEngine {
         let s = profile.scores
         if toneOverride == .followMBTI {
             if s.thinking >= 0.56 {
-                directives.append("偏好直给高效表达（T）：直接陈述重点与动作，不额外补客套或缓和垫话")
+                directives.append(useChinese
+                    ? "偏好直给高效表达（T）：直接陈述重点与动作，不额外补客套或缓和垫话"
+                    : "Prefers direct, action-first communication (T): state conclusions and actions plainly without added fluff")
             } else if s.thinking <= 0.44 {
-                directives.append("偏好温和友好表达（F）：保留适度礼貌与共情语气，避免把语气改得生硬命令式")
+                directives.append(useChinese
+                    ? "偏好温和友好表达（F）：保留适度礼貌与共情语气，避免把语气改得生硬命令式"
+                    : "Prefers warm, polite communication (F): preserve friendly and empathetic phrasing without sounding blunt")
             }
 
             if s.extraversion <= 0.44 {
-                directives.append("偏好凝练克制（I）：收紧口语冗余与重复句，句子干净紧凑")
+                directives.append(useChinese
+                    ? "偏好凝练克制（I）：收紧口语冗余与重复句，句子干净紧凑"
+                    : "Prefers concise phrasing (I): tighten spoken repetition into crisp, compact sentences")
             } else if s.extraversion >= 0.56 {
-                directives.append("偏好鲜活自然表达（E）：保留说话人原有的互动感、强调语气与生动用词")
+                directives.append(useChinese
+                    ? "偏好鲜活自然表达（E）：保留说话人原有的互动感、强调语气与生动用词"
+                    : "Prefers expressive, engaging tone (E): preserve natural energy, emphasis, and conversational voice")
             }
         }
 
         if s.intuition >= 0.56 {
-            directives.append("高频使用概念与中英技术词（N）：精准保留英文术语、缩写、命令与框架名，不机械意译")
+            directives.append(useChinese
+                ? "高频使用概念与中英技术词（N）：精准保留英文术语、缩写、命令与框架名，不机械意译"
+                : "Frequently uses technical and conceptual terms (N): preserve technical identifiers, acronyms, commands, and library names verbatim")
         } else if s.intuition <= 0.44 {
-            directives.append("注重事实细节（S）：严格保留具体数字、日期、路径与操作步骤，不做抽象概括")
+            directives.append(useChinese
+                ? "注重事实细节（S）：严格保留具体数字、日期、路径与操作步骤，不做抽象概括"
+                : "Detail-focused speaker (S): preserve exact numbers, dates, file paths, and step-by-step details faithfully")
         }
 
         if toneOverride != .structured {
             if s.judging >= 0.56 {
-                directives.append("偏好结构清晰（J）：并列事项或步骤自动整理出清爽层次与明确收口")
+                directives.append(useChinese
+                    ? "偏好结构清晰（J）：并列事项或步骤自动整理出清爽层次与明确收口"
+                    : "Prefers clear structure (J): organize parallel items or steps into clean hierarchy")
             } else if s.judging <= 0.44 {
-                directives.append("偏好随性发散记录（P）：顺着自然语流输出，不强行套用刻板模板或多余标题")
+                directives.append(useChinese
+                    ? "偏好随性发散记录（P）：顺着自然语流输出，不强行套用刻板模板或多余标题"
+                    : "Prefers natural free-flowing notes (P): follow the speaker's organic cadence without rigid templates")
             }
         }
 
         if let loc = locationTag?.trimmingCharacters(in: .whitespacesAndNewlines), !loc.isEmpty, directives.count < 4 {
-            if loc.contains("深夜") || loc.contains("家") {
-                directives.append("当前环境「\(loc)」：语流以顺畅自然记录为主")
+            if loc.contains("深夜") || loc.contains("家") || loc.lowercased().contains("home") {
+                directives.append(useChinese
+                    ? "当前环境「\(loc)」：语流以顺畅自然记录为主"
+                    : "Current environment '\(loc)': prioritize smooth, effortless dictation capture")
             }
         }
 
@@ -430,17 +455,33 @@ public enum VoiceMBTIEngine {
     public static func promptSection(
         for profile: VoiceMBTIProfile,
         toneOverride: ScenePresetToneOverride = .followMBTI,
-        locationTag: String? = nil
+        locationTag: String? = nil,
+        useChinese: Bool = true
     ) -> String? {
-        let directives = promptDirectives(for: profile, toneOverride: toneOverride, locationTag: locationTag)
+        let directives = promptDirectives(
+            for: profile,
+            toneOverride: toneOverride,
+            locationTag: locationTag,
+            useChinese: useChinese
+        )
         guard !directives.isEmpty else { return nil }
+        let bullets = directives.map { "- \($0)" }.joined(separator: "\n")
+        if !useChinese {
+            let header = profile.sampleCount >= 3
+                ? "# Speaker Habit Persona (\(profile.mbtiCode) · \(profile.archetypeTitle(isChinese: false)))"
+                : "# Active Scene Style"
+            return """
+            \(header)
+            Use strictly to match communication style; never alter facts, self-corrections, or safety boundaries:
+            \(bullets)
+            """
+        }
         let header: String
         if profile.sampleCount >= 3 {
             header = "# 用户个性习惯画像（\(profile.mbtiCode) · \(profile.archetypeTitle(isChinese: true))）"
         } else {
             header = "# 当前场景表达风格"
         }
-        let bullets = directives.map { "- \($0)" }.joined(separator: "\n")
         return """
         \(header)
         仅用于贴合用户表达风格，严禁改变口述事实、自我修正结论或输出边界：

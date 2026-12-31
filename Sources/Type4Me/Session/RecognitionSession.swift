@@ -4111,7 +4111,8 @@ actor RecognitionSession {
 
     private func llmInputBoundaryForCurrentMode() -> LLMInputBoundary {
         if currentMode.id == ProcessingMode.intelliSenseId {
-            return .cachedSystemPrefix(IntelliSensePromptBuilder.staticSystemPrefix)
+            let locale = LocaleRegionService.resolvedLocale()
+            return .cachedSystemPrefix(IntelliSensePromptBuilder.staticSystemPrefix(for: locale))
         }
         guard currentMode.id == ProcessingMode.formalWritingId else {
             return .inline
@@ -4219,15 +4220,25 @@ actor RecognitionSession {
     /// into the user-side prompt block without mutating `staticSystemPrefix` (preserving
     /// 100% upstream LLM prefix cache hits).
     private func promptWithVoiceMBTISection(_ prompt: String) async -> String {
+        let locale = LocaleRegionService.resolvedLocale()
         let activePreset = ScenePresetStore.shared.activePreset
         let toneOverride = activePreset?.toneOverride ?? .followMBTI
         let locationTag = await MainActor.run { ScenePresetStore.shared.currentInferredLocationTag() }
-        guard let section = VoiceMBTIStore.shared.promptSection(
-            toneOverride: toneOverride,
-            locationTag: locationTag
-        ) else {
-            return prompt
+
+        var blocks: [String] = []
+        if let localeBlock = IntelliSensePromptBuilder.localeGuidanceSection(for: locale) {
+            blocks.append(localeBlock)
         }
+        if let mbtiBlock = VoiceMBTIStore.shared.promptSection(
+            toneOverride: toneOverride,
+            locationTag: locationTag,
+            useChinese: locale.usesChinesePrompting
+        ) {
+            blocks.append(mbtiBlock)
+        }
+        guard !blocks.isEmpty else { return prompt }
+        let section = blocks.joined(separator: "\n\n")
+
         if prompt.contains("# 待整理的口述内容") {
             return prompt.replacingOccurrences(
                 of: "# 待整理的口述内容",
@@ -4263,7 +4274,8 @@ actor RecognitionSession {
             forBundleIdentifier: bundle,
             maxAgeSeconds: 60
         ), !previous.isEmpty, previous.count <= 400 else { return prompt }
-        return prompt + "\n\n" + SemanticRevisionEnvelope.promptSection(previousText: previous)
+        let useChinese = LocaleRegionService.resolvedLocale().usesChinesePrompting
+        return prompt + "\n\n" + SemanticRevisionEnvelope.promptSection(previousText: previous, useChinesePrompt: useChinese)
     }
 
     /// Recognizes pure ultra-short acknowledgements (e.g. "好的", "收到", "OK")

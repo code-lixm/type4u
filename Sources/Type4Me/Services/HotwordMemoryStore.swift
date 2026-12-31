@@ -125,44 +125,120 @@ final class HotwordMemoryStore: @unchecked Sendable {
         }
     }
 
-    /// User accepted a promotion offer: the word becomes an active hotword.
+    /// Returns active confirmed entries sorted newest-first, optionally filtered by origin.
+    func activePromotedEntries(origin: HotwordOrigin? = nil, now: Date = Date()) -> [HotwordMemoryEntry] {
+        let eng = engine
+        return allEntries()
+            .filter { entry in
+                guard entry.confirmed else { return false }
+                if let origin, entry.origin != origin { return false }
+                return eng.effectiveWeight(entry, at: now) >= eng.config.minEffectiveWeight
+            }
+            .sorted { lhs, rhs in
+                if lhs.lastSeenAt != rhs.lastSeenAt { return lhs.lastSeenAt > rhs.lastSeenAt }
+                return eng.effectiveWeight(lhs, at: now) > eng.effectiveWeight(rhs, at: now)
+            }
+    }
+
+    /// Manually confirms an entry (marks origin `.manual`).
     func confirm(word: String, scope: String, at now: Date = Date()) {
         mutate { entries, _ in
             guard let index = entries.firstIndex(where: {
                 HotwordMemoryEngine.normalize($0.word) == HotwordMemoryEngine.normalize(word) && $0.scope == scope
             }) else { return }
             entries[index].confirmed = true
+            entries[index].origin = .manual
             entries[index].lastSeenAt = now
         }
     }
 
-    /// Adds a word proposed by the LLM curator as a pending (unconfirmed)
-    /// promotion candidate so the user still decides once.
+    /// Secondary user replacement on an auto-promoted (or existing) entry:
+    /// swaps the word to `newWord` and re-labels it `.manual` so it is clearly
+    /// distinguished from system auto-promoted hotwords.
+    func replaceEntry(originalWord: String, scope: String, with newWord: String, at now: Date = Date()) {
+        let cleanNew = newWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanNew.isEmpty else { return }
+        mutate { entries, engine in
+            entries = engine.replacingWord(
+                entries,
+                originalWord: originalWord,
+                newWord: cleanNew,
+                scope: scope,
+                at: now
+            )
+        }
+    }
+
+    /// Replaces matching entries across all scopes (used when user edits a hotword
+    /// directly inside the main Vocabulary list).
+    func replaceAcrossScopes(originalWord: String, with newWord: String, at now: Date = Date()) {
+        let cleanNew = newWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normOld = HotwordMemoryEngine.normalize(originalWord)
+        guard !cleanNew.isEmpty, !normOld.isEmpty else { return }
+        let matchingScopes = allEntries()
+            .filter { HotwordMemoryEngine.normalize($0.word) == normOld }
+            .map(\.scope)
+        guard !matchingScopes.isEmpty else { return }
+        mutate { entries, engine in
+            for scope in Set(matchingScopes) {
+                entries = engine.replacingWord(
+                    entries,
+                    originalWord: originalWord,
+                    newWord: cleanNew,
+                    scope: scope,
+                    at: now
+                )
+            }
+        }
+    }
+
+    /// Adds a word proposed by the LLM curator. When auto-promote is enabled
+    /// (default), it immediately takes effect with `.auto` origin so the user
+    /// never has to manually confirm — while still allowing secondary replacement
+    /// or deletion at any time.
     func propose(word: String, scope: String, at now: Date = Date()) {
         guard HotwordMemorySettings.isEnabled(defaults: defaults) else { return }
         let clean = word.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        mutate { entries, _ in
-            guard !entries.contains(where: {
+        mutate { entries, engine in
+            if let index = entries.firstIndex(where: {
                 HotwordMemoryEngine.normalize($0.word) == HotwordMemoryEngine.normalize(clean) && $0.scope == scope
-            }) else { return }
+            }) {
+                if engine.config.autoPromote && !entries[index].confirmed {
+                    entries[index].confirmed = true
+                    entries[index].origin = .auto
+                    entries[index].weight = max(entries[index].weight, engine.config.promotionThreshold)
+                    entries[index].lastSeenAt = now
+                }
+                return
+            }
             entries.append(HotwordMemoryEntry(
                 word: clean,
                 scope: scope,
-                weight: config.promotionThreshold,
+                weight: engine.config.promotionThreshold,
                 lastSeenAt: now,
                 lastDecayAt: now,
-                confirmed: false
+                confirmed: engine.config.autoPromote,
+                origin: .auto
             ))
         }
     }
 
-    /// User rejected a promotion offer: drop the entry.
+    /// User removed/rejected a memory entry in one scope.
     func dismiss(word: String, scope: String) {
         mutate { entries, _ in
             entries.removeAll {
                 HotwordMemoryEngine.normalize($0.word) == HotwordMemoryEngine.normalize(word) && $0.scope == scope
             }
+        }
+    }
+
+    /// Removes matching memory entries across all scopes (when deleted in VocabularyTab).
+    func dismissAcrossScopes(word: String) {
+        let norm = HotwordMemoryEngine.normalize(word)
+        guard !norm.isEmpty else { return }
+        mutate { entries, _ in
+            entries.removeAll { HotwordMemoryEngine.normalize($0.word) == norm }
         }
     }
 

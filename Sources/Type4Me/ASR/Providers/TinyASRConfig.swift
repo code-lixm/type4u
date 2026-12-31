@@ -1,4 +1,5 @@
 import Foundation
+import Type4MeIntelliSenseCore
 
 /// Configuration for the out-of-process Telegram TinyASR (`org.telegram.tinyasr`)
 /// local speech recognition plugin. Zero API keys required; binary & 35 MB model
@@ -6,7 +7,15 @@ import Foundation
 struct TinyASRConfig: ASRProviderConfig, Sendable {
     static let provider = ASRProvider.tinyasr
     static let defaultPluginID = "org.telegram.tinyasr"
-    static let defaultLanguage = "zh-Hans"
+    static var defaultLanguage: String {
+        let locale = LocaleRegionService.resolvedLocale()
+        switch locale {
+        case .zhHans: return "zh-Hans"
+        case .zhHant: return "zh-Hant"
+        case .ru:     return "ru"
+        default:      return "en"
+        }
+    }
 
     static var displayName: String {
         L("TinyASR（外部本地插件）", "TinyASR (External Local Plugin)")
@@ -26,8 +35,10 @@ struct TinyASRConfig: ASRProviderConfig, Sendable {
 
     static var supportedLanguages: [FieldOption] {
         [
+            FieldOption(value: "en", label: "English (en)"),
             FieldOption(value: "zh-Hans", label: L("简体中文 (zh-Hans)", "Simplified Chinese (zh-Hans)")),
-            FieldOption(value: "zh-Hant", label: L("繁体中文 (zh-Hant)", "Traditional Chinese (zh-Hant)")),
+            FieldOption(value: "zh-Hant", label: L("繁體中文 (zh-Hant)", "Traditional Chinese (zh-Hant)")),
+            FieldOption(value: "ru", label: "Русский (ru)"),
         ]
     }
 

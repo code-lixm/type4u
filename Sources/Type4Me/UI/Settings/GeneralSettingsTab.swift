@@ -3,6 +3,7 @@ import ServiceManagement
 import AVFoundation
 import ApplicationServices
 import Type4MeReviseCore
+import Type4MeIntelliSenseCore
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARK: - General Settings Tab
@@ -23,6 +24,8 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
     @AppStorage("tf_showDockIcon") private var showDockIcon = true
     @AppStorage("tf_bypassProxy") private var bypassProxy = "off"
     @AppStorage(WhisperBoostSettings.modeKey) private var whisperBoostModeRaw = WhisperBoostMode.auto.rawValue
+    @AppStorage(LocaleRegionService.localeModeKey) private var dictationLocaleMode = LocaleRegionService.autoModeValue
+    @AppStorage(KeychainService.selectedASRProviderKey) private var selectedASRProviderRaw = ""
     @AppStorage(VoiceScratchpadSettings.enabledKey) private var voiceScratchpadEnabled = true
     @State private var blacklistedMics: [AudioInputDevicePreferenceEntry] = AudioInputDevicePreferenceStore.blacklistedEntries()
 
@@ -245,6 +248,8 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
                 cancellationRetentionRow
                 SettingsDivider()
                 languageRow
+                SettingsDivider()
+                dictationLocaleRow
             }
 
             Spacer().frame(height: 16)
@@ -889,6 +894,44 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         }
     }
 
+    private var dictationLocaleRow: some View {
+        let resolved = LocaleRegionService.resolvedLocale()
+        let activeASR = ASRProvider(rawValue: selectedASRProviderRaw) ?? KeychainService.selectedASRProvider
+        let support = LocaleRegionService.supportLevel(for: activeASR, locale: resolved)
+        let autoTitle = L(
+            "自动感知（\(resolved.nativeDisplayName)）",
+            "Auto (\(resolved.nativeDisplayName))"
+        )
+        let subtitle: String = {
+            if support == .cjkEnglishPrimary {
+                return L(
+                    "已按系统语言/时区匹配 \(resolved.nativeDisplayName)；当前识别引擎「\(activeASR.displayName)」以中英为主，建议在模型页改用 Deepgram / OpenAI / Apple Speech。",
+                    "Matched \(resolved.englishName) from system locale/timezone; '\(activeASR.displayName)' is ZH/EN-primary — consider Deepgram, OpenAI, or Apple Speech."
+                )
+            }
+            return L(
+                "根据系统语言与时区自动适配 18 国提示词、声纹校准词与识别引擎（匹配不到默认英文）。当前引擎「\(activeASR.displayName)」：\(support.badgeText)。",
+                "Auto-adapts prompts, voiceprint calibration, and ASR defaults across 18 locales by system language & timezone (defaults to English). \(activeASR.displayName): \(support.badgeText)."
+            )
+        }()
+
+        return settingsOptionRow(
+            L("语音与提示词国家/语种", "Dictation & Prompt Locale"),
+            subtitle: subtitle,
+            controlWidth: 210
+        ) {
+            Picker("", selection: $dictationLocaleMode) {
+                Text(autoTitle).tag(LocaleRegionService.autoModeValue)
+                Divider()
+                ForEach(SupportedLocaleRegion.allCases) { region in
+                    Text("\(region.nativeDisplayName) (\(region.rawValue))").tag(region.rawValue)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 210)
+        }
+    }
     // MARK: - Permission Row
 
     private func permissionRow(

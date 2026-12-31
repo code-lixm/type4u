@@ -18,6 +18,7 @@ enum SyncedPreferences {
         "tf_disabledPluginIDs", "tf_skydiveDefaultMode", "tf_skydiveRequireConfirm",
         "tf_dynamicIslandEnabled", "tf_skydiveAlwaysUseVision",
         "tf_voiceMBTIEnabled", "tf_voiceMBTIPromptInjectEnabled", "tf_scenePresetKeyboardAutoSwitch",
+        "tf_dictationLocaleMode",
         // Text output
         "tf_clipboardOutputPolicy", "tf_cjkSpacingMode", "tf_stripTrailingPunctuation", "tf_useCornerQuotes",
         // Models

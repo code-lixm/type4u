@@ -49,22 +49,34 @@ final class HotwordMemoryTests: XCTestCase {
         XCTAssertEqual(decayed.first?.lastDecayAt, base)
     }
 
-    func testRepeatedCorrectionsReachPromotionThresholdAndRequireConfirmation() {
+    func testRepeatedCorrectionsAutoPromoteAndSupportManualSecondaryReplacement() {
         let sut = engine()
         var entries: [HotwordMemoryEntry] = []
         entries = sut.recordingCorrection(entries, wrong: "type for u", correct: "Type4U", scope: "com.apple.Notes", at: base)
-        XCTAssertTrue(sut.pendingPromotions(entries, at: base).isEmpty, "one correction is below the threshold")
-        entries = sut.recordingCorrection(entries, wrong: "type for you", correct: "Type4U", scope: "com.apple.Notes", at: base)
-        let pending = sut.pendingPromotions(entries, at: base)
-        XCTAssertEqual(pending.map(\.word), ["Type4U"])
-        XCTAssertEqual(pending.first?.wrongForms["type for u"], 1)
-        XCTAssertEqual(pending.first?.wrongForms["type for you"], 1)
-        XCTAssertTrue(sut.rankedWords(entries, scope: "com.apple.Notes", at: base).isEmpty,
-                      "unconfirmed words never reach ASR")
+        XCTAssertTrue(sut.rankedWords(entries, scope: "com.apple.Notes", at: base).isEmpty, "one correction is below the threshold")
 
-        entries[0].confirmed = true
-        XCTAssertTrue(sut.pendingPromotions(entries, at: base).isEmpty)
+        entries = sut.recordingCorrection(entries, wrong: "type for you", correct: "Type4U", scope: "com.apple.Notes", at: base)
+        XCTAssertTrue(sut.pendingPromotions(entries, at: base).isEmpty, "autoPromote removes manual confirmation barrier")
+        XCTAssertEqual(entries.first?.confirmed, true)
+        XCTAssertEqual(entries.first?.origin, .auto)
+        XCTAssertEqual(entries.first?.wrongForms["type for u"], 1)
+        XCTAssertEqual(entries.first?.wrongForms["type for you"], 1)
         XCTAssertEqual(sut.rankedWords(entries, scope: "com.apple.Notes", at: base), ["Type4U"])
+
+        // Secondary user replacement turns an auto-promoted entry into manual and records originalAutoWord.
+        entries = sut.replacingWord(entries, originalWord: "Type4U", newWord: "Type4U Pro", scope: "com.apple.Notes", at: base)
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries.first?.word, "Type4U Pro")
+        XCTAssertEqual(entries.first?.origin, .manual)
+        XCTAssertEqual(entries.first?.originalAutoWord, "Type4U")
+        XCTAssertEqual(sut.rankedWords(entries, scope: "com.apple.Notes", at: base), ["Type4U Pro"])
+
+        // Explicit opt-out (`autoPromote: false`) still preserves manual confirmation mode if requested.
+        let manualGate = HotwordMemoryEngine(config: HotwordMemoryConfig(autoPromote: false))
+        var gated: [HotwordMemoryEntry] = []
+        gated = manualGate.recordingCorrection(gated, wrong: "a", correct: "ManualGate", scope: "*", at: base)
+        gated = manualGate.recordingCorrection(gated, wrong: "b", correct: "ManualGate", scope: "*", at: base)
+        XCTAssertEqual(manualGate.pendingPromotions(gated, at: base).map(\.word), ["ManualGate"])
     }
 
     func testRankedWordsLayerGlobalAndActiveSceneOnly() {

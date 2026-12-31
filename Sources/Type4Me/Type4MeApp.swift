@@ -208,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DynamicIslandSettings.registerDefaults()
         DynamicIslandController.shared.attach(appState: appState)
         VoiceMBTISettings.registerDefaults()
+        LocaleRegionService.registerDefaults()
         ScenePresetSettings.registerDefaults()
         KeyboardHardwareMonitor.shared.start()
         NotificationCenter.default.addObserver(

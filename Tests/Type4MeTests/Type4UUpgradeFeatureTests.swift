@@ -1,6 +1,7 @@
 import XCTest
 @testable import Type4Me
 @testable import Type4MeIntelliSenseCore
+@testable import Type4MeReviseCore
 
 final class Type4UUpgradeFeatureTests: XCTestCase {
     private var tempDir: URL!
@@ -511,5 +512,70 @@ final class Type4UUpgradeFeatureTests: XCTestCase {
         XCTAssertTrue(SyncedPreferences.localOnly.contains(ScenePresetSettings.activePresetIDKey))
         XCTAssertTrue(SyncedPreferences.synced.contains(ScenePresetSettings.keyboardAutoSwitchKey))
         XCTAssertTrue(SyncedPreferences.synced.contains(VoiceMBTISettings.enabledKey))
+    }
+
+    // MARK: - 11. Global 18-Locale & TimeZone Auto-Detection + Multilingual Prompts
+
+    func testLocaleAutoDetectionCoversMainstreamCountriesAndFallsBackToEnglish() {
+        // Explicit system language matches
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["ja-JP"], regionCode: "JP", timeZoneIdentifier: "Asia/Tokyo"),
+            .ja
+        )
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["ko-KR"], regionCode: "KR", timeZoneIdentifier: "Asia/Seoul"),
+            .ko
+        )
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["de-DE"], regionCode: "DE", timeZoneIdentifier: "Europe/Berlin"),
+            .de
+        )
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["zh-Hant-TW"], regionCode: "TW", timeZoneIdentifier: "Asia/Taipei"),
+            .zhHant
+        )
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["zh-Hans-CN"], regionCode: "CN", timeZoneIdentifier: "Asia/Shanghai"),
+            .zhHans
+        )
+
+        // Unmatched language tag falls back to timezone / region, and completely unknown falls back to English
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["xx-XX"], regionCode: nil, timeZoneIdentifier: "Europe/Paris"),
+            .fr
+        )
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["xx-XX"], regionCode: nil, timeZoneIdentifier: "America/Sao_Paulo"),
+            .ptBR
+        )
+        XCTAssertEqual(
+            SupportedLocaleRegion.detect(preferredLanguages: ["xx-XX"], regionCode: "ZZ", timeZoneIdentifier: "Etc/UTC"),
+            .en
+        )
+
+        // All 18 mainstream locales are exposed to Apple Speech & have non-empty voiceprint passages.
+        XCTAssertEqual(SupportedLocaleRegion.allCases.count, 18)
+        XCTAssertEqual(AppleASRConfig.supportedLocales.count, 18)
+        for locale in SupportedLocaleRegion.allCases {
+            XCTAssertFalse(locale.voiceprintCalibrationPassage.isEmpty, "Missing calibration passage for \(locale.rawValue)")
+        }
+
+        // Prefix-cached system prompt switches cleanly between Chinese and International English.
+        XCTAssertEqual(
+            IntelliSensePromptBuilder.staticSystemPrefix(for: .zhHans),
+            IntelliSensePromptBuilder.staticSystemPrefix
+        )
+        XCTAssertEqual(
+            IntelliSensePromptBuilder.staticSystemPrefix(for: .ja),
+            IntelliSensePromptBuilder.internationalStaticSystemPrefix
+        )
+        XCTAssertNotNil(IntelliSensePromptBuilder.localeGuidanceSection(for: .ja))
+        XCTAssertTrue(SemanticRevisionEnvelope.promptSection(previousText: "hello", useChinesePrompt: false).contains("Inline Revision Check"))
+
+        // ASR provider language compatibility matrix distinguishes global vs CJK/EN-primary engines.
+        XCTAssertEqual(LocaleRegionService.supportLevel(for: .deepgram, locale: .de), .full)
+        XCTAssertEqual(LocaleRegionService.supportLevel(for: .volcano, locale: .zhHans), .full)
+        XCTAssertEqual(LocaleRegionService.supportLevel(for: .volcano, locale: .de), .cjkEnglishPrimary)
+        XCTAssertEqual(LocaleRegionService.supportLevel(for: .tinyasr, locale: .ja), .modelDependent)
     }
 }

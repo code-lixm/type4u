@@ -45,8 +45,20 @@ public struct SemanticRevisionEnvelope: Equatable, Sendable {
     }
 
     /// Prompt section appended when a recently injected text may be revised.
-    public static func promptSection(previousText: String) -> String {
-        """
+    public static func promptSection(previousText: String, useChinesePrompt: Bool = true) -> String {
+        if !useChinesePrompt {
+            return """
+            # Inline Revision Check (Trigger ONLY on Explicit Correction)
+            <previous_text>\(previousText)</previous_text>
+            Rules: ONLY when this utterance explicitly corrects, replaces, edits, or deletes part of `<previous_text>`, return:
+            {"action":"revise","text":"the complete revised previous text"}
+            When explicitly asking to undo the previous revision, return: {"action":"undo","text":"undo"}
+            If this utterance is a new topic, follow-up question, or uncertain, polish it normally as new dictation and return:
+            {"action":"dictate","text":"polished new utterance"}
+            Output ONE valid JSON line only with no extra text.
+            """
+        }
+        return """
         # 改口判定（仅在明确修改前文时触发）
         <previous_text>\(previousText)</previous_text>
         规则：只有本次口述**明确**在纠正、替换、删改上一段 `<previous_text>` 中的错字或内容时，才输出：

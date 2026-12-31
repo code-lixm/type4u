@@ -392,9 +392,11 @@ final class SkydiveDesktopPlugin {
     }
 
     static func plannerSystemPrompt(mode: SkydiveExecutionMode, hasScreenshot: Bool = false) -> String {
+        let locale = LocaleRegionService.resolvedLocale()
+        let replyLanguage = locale.englishName
         let modeGuidance = mode == .guide
-            ? "You are in GUIDE mode. NEVER emit an executable input action. Pick the single best AX element `target_ref` (e.g. \"e4\") or normalized `visual_box` to highlight on screen and explain concisely in Chinese what the user should click or do."
-            : "You are in ACT mode. Pick ONE precise next step using an AX `element_ref` (preferred) or normalized `visual_box` (when using the attached screenshot). Stop with status \"done\" once the goal is satisfied, or \"blocked\" if impossible or unsafe."
+            ? "You are in GUIDE mode. NEVER emit an executable input action. Pick the single best AX element `target_ref` (e.g. \"e4\") or normalized `visual_box` to highlight on screen and explain concisely in \(replyLanguage) what the user should click or do."
+            : "You are in ACT mode. Pick ONE precise next step using an AX `element_ref` (preferred) or normalized `visual_box` (when using the attached screenshot). Explain the step concisely in \(replyLanguage). Stop with status \"done\" once the goal is satisfied, or \"blocked\" if impossible or unsafe."
         let visionGuidance = hasScreenshot
             ? "5. A screenshot of the active window is attached. When the target is inside a Canvas/Electron/WebView element missing from the AX tree, return `\"visual_box\":{\"x\":0.0..1.0,\"y\":0.0..1.0,\"width\":0.0..1.0,\"height\":0.0..1.0}` relative to the screenshot."
             : "5. Prefer referencing exact `eN` refs from the provided AX tree instead of guessing pixel coordinates."

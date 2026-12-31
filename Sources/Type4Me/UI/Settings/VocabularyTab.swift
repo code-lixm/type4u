@@ -173,6 +173,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
     @State private var selectedBucket: HotwordBucket = .all
     @State private var anomalyCount: Int = 0
     @State private var memoryNormalizedWords: Set<String> = []
+    @State private var autoMemoryNormalizedWords: Set<String> = []
     @State private var isSelectionMode = false
     @State private var selectedHotwords: Set<String> = []
     @State private var confirmBulkDeleteArmed = false
@@ -1034,11 +1035,13 @@ struct VocabularyTab: View, SettingsCardHelpers {
 
     private func hotwordTag(_ word: String) -> some View {
         let normalized = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isAutoOrigin = autoMemoryNormalizedWords.contains(normalized)
         return HotwordTagView(
             word: word,
             isEditing: editingHotword == word,
             isSelectionMode: isSelectionMode,
             isSelected: selectedHotwords.contains(word),
+            isAutoOrigin: isAutoOrigin,
             isFromMemory: memoryNormalizedWords.contains(normalized),
             isAnomaly: HotwordHealthAnalyzer.isAnomaly(word),
             editingText: $editingHotwordText,
@@ -1061,16 +1064,34 @@ struct VocabularyTab: View, SettingsCardHelpers {
     // MARK: - Snippet List Data
 
     private func recomputeDisplayHotwords() {
+        let activeMemory = HotwordMemoryStore.shared.activePromotedEntries()
         let memoryWords = Set(
-            HotwordMemoryStore.shared.allEntries()
-                .filter(\.confirmed)
+            activeMemory
+                .map { $0.word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        )
+        let autoWords = Set(
+            activeMemory
+                .filter { $0.origin == .auto }
                 .map { $0.word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         )
         memoryNormalizedWords = memoryWords
-        anomalyCount = hotwords.reduce(into: 0) { count, word in
+        autoMemoryNormalizedWords = autoWords
+
+        // Include auto-promoted memory words alongside manual hotwords so users can
+        // spot Auto vs Manual badges and replace or delete any auto-promoted term in place.
+        var combined = hotwords
+        var seen = Set(hotwords.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        for entry in activeMemory {
+            let norm = entry.word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !norm.isEmpty && seen.insert(norm).inserted {
+                combined.append(entry.word)
+            }
+        }
+
+        anomalyCount = combined.reduce(into: 0) { count, word in
             if HotwordHealthAnalyzer.isAnomaly(word) { count += 1 }
         }
-        let filtered = hotwords.filter { word in
+        let filtered = combined.filter { word in
             HotwordHealthAnalyzer.matches(
                 word: word,
                 bucket: selectedBucket,
@@ -1450,6 +1471,7 @@ struct VocabularyTab: View, SettingsCardHelpers {
     private func removeHotword(_ word: String) {
         hotwords.removeAll { $0 == word }
         HotwordStorage.save(hotwords)
+        HotwordMemoryStore.shared.dismissAcrossScopes(word: word)
         recomputeDisplayHotwords()
         scheduleCloudHotwordSync()
         if editingHotword == word {
@@ -1513,12 +1535,13 @@ struct VocabularyTab: View, SettingsCardHelpers {
         }) else {
             return
         }
-        guard let index = hotwords.firstIndex(of: original) else {
-            cancelHotwordEdit()
-            return
+        if let index = hotwords.firstIndex(of: original) {
+            hotwords[index] = updated
+        } else {
+            // Secondary replacement of an auto-promoted memory word promotes it to manual hotwords.
+            hotwords.append(updated)
         }
-
-        hotwords[index] = updated
+        HotwordMemoryStore.shared.replaceAcrossScopes(originalWord: original, with: updated)
         HotwordStorage.save(hotwords)
         recomputeDisplayHotwords()
         scheduleCloudHotwordSync()
@@ -2091,6 +2114,7 @@ private struct HotwordTagView: View {
     let isEditing: Bool
     let isSelectionMode: Bool
     let isSelected: Bool
+    let isAutoOrigin: Bool
     let isFromMemory: Bool
     let isAnomaly: Bool
     @Binding var editingText: String
@@ -2128,16 +2152,27 @@ private struct HotwordTagView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                if isFromMemory {
-                    Circle()
-                        .fill(TF.settingsAccentBlue)
-                        .frame(width: 5, height: 5)
-                        .settingsTooltip(L("热词记忆", "Hotword Memory"))
+                if isAutoOrigin {
+                    Text(L("自动", "Auto"))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(TF.settingsAccentBlue)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(TF.settingsAccentBlue.opacity(0.11)))
+                        .settingsTooltip(L("系统自动晋升热词（双击或点编辑可二次替换）", "Auto-promoted hotword (edit to replace)"))
                 } else if isAnomaly {
                     Circle()
                         .fill(TF.settingsAccentAmber)
                         .frame(width: 5, height: 5)
                         .settingsTooltip(L("建议清理的异常词", "Suggested cleanup"))
+                } else {
+                    Text(L("手工", "Manual"))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(TF.settingsTextTertiary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(TF.settingsControl))
+                        .settingsTooltip(L("手工添加或已手工替换的热词", "Manually added or replaced hotword"))
                 }
 
                 Spacer(minLength: 4)
