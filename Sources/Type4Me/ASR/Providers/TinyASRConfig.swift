@@ -18,7 +18,7 @@ struct TinyASRConfig: ASRProviderConfig, Sendable {
     }
 
     static var displayName: String {
-        L("TinyASR（外部本地插件）", "TinyASR (External Local Plugin)")
+        L("TinyASR（本地离线引擎）", "TinyASR (Local Offline Engine)")
     }
 
     static var defaultPluginDirectory: URL {

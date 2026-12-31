@@ -7,12 +7,16 @@ enum SkydiveSettings {
     static let defaultModeKey = "tf_skydiveDefaultMode"
     static let requireConfirmKey = "tf_skydiveRequireConfirm"
     static let alwaysUseVisionKey = "tf_skydiveAlwaysUseVision"
+    static let llmProviderKey = "tf_skydiveLLMProvider"
+    static let llmModelKey = "tf_skydiveLLMModel"
 
     static func registerDefaults(_ defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
             defaultModeKey: SkydiveExecutionMode.guide.rawValue,
             requireConfirmKey: true,
             alwaysUseVisionKey: false,
+            llmProviderKey: "",
+            llmModelKey: "",
         ])
     }
 
@@ -28,6 +32,14 @@ enum SkydiveSettings {
 
     static func alwaysUseVision(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: alwaysUseVisionKey)
+    }
+
+    static func llmProvider(_ defaults: UserDefaults = .standard) -> String {
+        (defaults.string(forKey: llmProviderKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func llmModel(_ defaults: UserDefaults = .standard) -> String {
+        (defaults.string(forKey: llmModelKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -239,7 +251,9 @@ final class SkydiveDesktopPlugin {
                 rawReply = try await HostLLMProxy.shared.complete(
                     systemPrompt: systemPrompt,
                     userText: userPayload,
-                    imageBase64JPEG: screenshot?.base64JPEG
+                    imageBase64JPEG: screenshot?.base64JPEG,
+                    providerOverride: SkydiveSettings.llmProvider(),
+                    modelOverride: SkydiveSettings.llmModel()
                 )
             } catch {
                 let msg = L("规划模型调用失败：\(error.localizedDescription)", "Planner LLM failed: \(error.localizedDescription)")

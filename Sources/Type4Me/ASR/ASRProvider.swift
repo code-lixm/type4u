@@ -46,7 +46,7 @@ enum ASRProvider: String, CaseIterable, Codable, Sendable {
         switch self {
         case .sherpa:   return L("SenseVoice 流式 + Qwen3 ASR 校准", "SenseVoice Streaming + Qwen3 ASR")
         case .apple:    return L("Apple 语音识别", "Apple Speech")
-        case .tinyasr:  return L("TinyASR（外部本地插件）", "TinyASR (External Plugin)")
+        case .tinyasr:  return L("TinyASR（本地离线引擎）", "TinyASR (Local Offline)")
         case .openai:   return "OpenAI"
         case .azure:    return "Microsoft Azure"
         case .google:   return "Google Cloud STT"

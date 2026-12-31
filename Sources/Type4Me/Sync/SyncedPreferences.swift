@@ -17,7 +17,7 @@ enum SyncedPreferences {
         "tf_hotwordMemorySceneScoped", "tf_hotwordMemoryLLMProvider", "tf_hotwordMemoryLLMModel",
         "tf_appAutoModeEnabled", "tf_voiceScratchpadEnabled",
         "tf_disabledPluginIDs", "tf_skydiveDefaultMode", "tf_skydiveRequireConfirm",
-        "tf_dynamicIslandEnabled", "tf_skydiveAlwaysUseVision",
+        "tf_dynamicIslandEnabled", "tf_skydiveAlwaysUseVision", "tf_skydiveLLMProvider", "tf_skydiveLLMModel",
         "tf_voiceMBTIEnabled", "tf_voiceMBTIPromptInjectEnabled", "tf_scenePresetFocusAutoSwitch", "tf_scenePresetKeyboardAutoSwitch",
         "tf_dictationLocaleMode",
         // Text output

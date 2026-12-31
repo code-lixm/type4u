@@ -135,6 +135,12 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
 
     private var currentASRGuideLinks: [(prefix: String?, label: String, url: URL)] {
         switch provider {
+        case .tinyasr:
+            return [
+                (L("开源引擎", "Engine"), "TinyASR", URL(string: "https://github.com/dkaraush/tinyasr")!),
+                (L("五合一备选", "Multi-STT"), "blood-stt", URL(string: "https://github.com/forktheseguys/blood-stt")!),
+                (L("安装脚本", "Install Script"), L("查看", "view"), PluginInstallManager.tinyASRReferenceURL),
+            ]
         case .volcano:
             return [
                 (L("配置指南", "Setup guide"), L("查看", "view"), URL(string: "https://github.com/joewongjc/type4me/issues/388")!),
@@ -359,6 +365,17 @@ struct ASRProviderDetailView: View, SettingsCardHelpers {
             return L(
                 "使用中英大模型 2.0 引擎（16k_zh_en_2.0），支持普通话、英语及多种方言，边说边出字。后付费 ¥1.0/小时，每月免费 5 小时；后付费需在腾讯云控制台手动开启。含空格的热词不会发送给腾讯云。",
                 "Uses the Chinese-English large model 2.0 engine (16k_zh_en_2.0), covering Mandarin, English, and many dialects, with live transcription. Pay-as-you-go ¥1.0/hour with 5 free hours per month; pay-as-you-go must be enabled in the Tencent Cloud console. Hotwords with spaces will not be sent to Tencent Cloud."
+            )
+        case .tinyasr:
+            if TinyASRConfig.isPluginInstalled {
+                return L(
+                    "已检测到本机 TinyASR 离线引擎（35 MB Apache-2.0 Zipformer，Apple Silicon NEON 加速 + Top 32 热词偏置，无需 Python，运行于独立进程保持主程序轻量）。",
+                    "Local TinyASR offline engine detected (35 MB Apache-2.0 Zipformer, Apple Silicon NEON + Top-32 hotword biasing, zero Python, isolated process)."
+                )
+            }
+            return L(
+                "35 MB 极轻量离线语音模型（Apache-2.0，支持 Apple Silicon NEON 与热词偏置，零 Python，不塞进主安装包）。如需使用，在仓库根目录运行：CARGO_BUILD_JOBS=1 bash scripts/build-tinyasr-plugin.sh（同类离线引擎也支持开源 blood-stt）。",
+                "35 MB lightweight offline ASR engine (Apache-2.0, Apple Silicon NEON + hotword biasing, zero Python, kept outside the core bundle). Install via: CARGO_BUILD_JOBS=1 bash scripts/build-tinyasr-plugin.sh (blood-stt is also compatible)."
             )
         default:
             return nil

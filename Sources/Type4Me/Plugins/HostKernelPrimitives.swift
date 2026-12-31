@@ -434,23 +434,73 @@ actor HostLLMProxy {
     static let shared = HostLLMProxy()
     private var cache = LLMClientCache()
 
+    /// Pure config override helper (exposed for deterministic unit tests).
+    nonisolated static func applyingModelOverride(
+        _ modelOverride: String?,
+        to config: LLMConfig
+    ) -> LLMConfig {
+        let trimmed = modelOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else { return config }
+        return LLMConfig(
+            apiKey: config.apiKey,
+            model: trimmed,
+            baseURL: config.baseURL,
+            reasoningEffort: config.reasoningEffort
+        )
+    }
+
     func complete(
         systemPrompt: String,
         userText: String,
-        imageBase64JPEG: String? = nil
+        imageBase64JPEG: String? = nil,
+        providerOverride: String? = nil,
+        modelOverride: String? = nil
     ) async throws -> String {
-        guard let resolved = LLMRuntime.resolve(cache: &cache) else {
+        let resolved: ResolvedLLMRuntime
+        let trimmedProvider = providerOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedProvider.isEmpty,
+           let provider = LLMProvider(rawValue: trimmedProvider),
+           let baseConfig = KeychainService.loadLLMProviderConfig(for: provider)?.toLLMConfig() {
+            let finalConfig = Self.applyingModelOverride(modelOverride, to: baseConfig)
+            let bypassProxy = ProxyBypassMode.current.bypassLLM
+            resolved = LLMRuntime.resolveCached(
+                providerID: provider.rawValue,
+                config: finalConfig,
+                bypassProxy: bypassProxy,
+                cache: &cache
+            ) {
+                LLMClientFactory.make(for: provider, bypassProxy: bypassProxy)
+            }.runtime
+        } else if let defaultEntry = LLMRuntime.resolve(cache: &cache) {
+            let finalConfig = Self.applyingModelOverride(modelOverride, to: defaultEntry.runtime.config)
+            if finalConfig.model != defaultEntry.runtime.config.model,
+               let provider = LLMProvider(rawValue: defaultEntry.runtime.providerID) {
+                let bypassProxy = ProxyBypassMode.current.bypassLLM
+                resolved = LLMRuntime.resolveCached(
+                    providerID: provider.rawValue,
+                    config: finalConfig,
+                    bypassProxy: bypassProxy,
+                    cache: &cache
+                ) {
+                    LLMClientFactory.make(for: provider, bypassProxy: bypassProxy)
+                }.runtime
+            } else {
+                resolved = defaultEntry.runtime
+            }
+        } else {
             throw NSError(
                 domain: "Type4U.PluginHost",
                 code: -1,
                 userInfo: [NSLocalizedDescriptionKey: L("未配置可用的 LLM 模型，请先在「引擎 → 模型」中配置。", "No LLM model configured. Configure one under Engines → Models first.")]
             )
         }
+
+        DebugFileLogger.log("skydive: host llm provider=\(resolved.providerID) model=\(resolved.config.model) vision=\(imageBase64JPEG != nil)")
         if let imageB64 = imageBase64JPEG, !imageB64.isEmpty {
             do {
                 return try await completeVision(
-                    providerID: resolved.runtime.providerID,
-                    config: resolved.runtime.config,
+                    providerID: resolved.providerID,
+                    config: resolved.config,
                     systemPrompt: systemPrompt,
                     userText: userText,
                     imageBase64JPEG: imageB64
@@ -460,10 +510,10 @@ actor HostLLMProxy {
             }
         }
         let prompt = "\(systemPrompt)\n\n{text}"
-        return try await resolved.runtime.client.process(
+        return try await resolved.client.process(
             text: userText,
             prompt: prompt,
-            config: resolved.runtime.config,
+            config: resolved.config,
             inputBoundary: .cachedSystemPrefix(systemPrompt)
         )
     }

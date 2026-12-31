@@ -328,7 +328,7 @@ private struct HotwordMemoryRulesSheet: View {
             )
 
             HStack {
-                Text(L("新热词晋升前始终需要你确认一次", "Promotions always ask for your confirmation once"))
+                Text(L("达到阈值自动晋升生效，随时支持原地二次替换并区分自动/手工", "Auto-promotes on threshold; replace anytime with Auto/Manual tags"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(TF.settingsTextTertiary)
                 Spacer()

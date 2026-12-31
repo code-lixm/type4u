@@ -36,6 +36,8 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
     @AppStorage(SkydiveSettings.defaultModeKey) private var skydiveModeRaw = SkydiveExecutionMode.guide.rawValue
     @AppStorage(SkydiveSettings.requireConfirmKey) private var skydiveRequireConfirm = true
     @AppStorage(SkydiveSettings.alwaysUseVisionKey) private var skydiveAlwaysVision = false
+    @AppStorage(SkydiveSettings.llmProviderKey) private var skydiveLLMProviderRaw = ""
+    @AppStorage(SkydiveSettings.llmModelKey) private var skydiveLLMModel = ""
 
     @State private var host = PluginHost.shared
     @State private var skydive = SkydiveDesktopPlugin.shared
@@ -46,6 +48,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
     @State private var confirmUninstallID: String? = nil
     @State private var hasScreenPermission = HostScreenCaptureProvider.hasScreenRecordingPermission
     @State private var hasAXPermission = PermissionManager.hasAccessibilityPermission
+    @State private var magpieModels: [String] = []
 
     private var selectedSkydiveMode: SkydiveExecutionMode {
         SkydiveExecutionMode(rawValue: skydiveModeRaw) ?? .guide
@@ -130,6 +133,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
         .onAppear {
             host.reloadAll()
             refreshPermissions()
+            Task { await refreshMagpieModels() }
         }
     }
 
@@ -218,12 +222,20 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
 
     // MARK: - External Plugins & Catalog
 
+    private var visibleExternalPlugins: [RegisteredPlugin] {
+        // Pure local ASR and voiceprint engines belong under Models / Voiceprint, not here.
+        host.externalPlugins.filter { plugin in
+            let slots = Set(plugin.manifest.slots)
+            return slots != [.asr] && slots != [.audioGate]
+        }
+    }
+
     private var externalPluginsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if !host.externalPlugins.isEmpty {
+            if !visibleExternalPlugins.isEmpty {
                 settingsGroupCard(L("已安装的外部插件", "Installed External Plugins"), icon: "terminal") {
                     VStack(spacing: 0) {
-                        ForEach(Array(host.externalPlugins.enumerated()), id: \.element.id) { idx, plugin in
+                        ForEach(Array(visibleExternalPlugins.enumerated()), id: \.element.id) { idx, plugin in
                             if idx > 0 { SettingsDivider() }
                             pluginRowInline(plugin, canUninstall: true)
                         }
@@ -235,12 +247,12 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                         .font(.system(size: 18))
                         .foregroundStyle(TF.settingsAccentBlue)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("尚未安装外部进程插件", "No External Plugins Installed"))
+                        Text(L("尚未安装外部生态插件", "No External Ecosystem Plugins Installed"))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(TF.settingsText)
                         Text(L(
-                            "任何包含 manifest.json 与可执行文件的目录（Rust / Swift / Python / Blood，走 stdio JSON-RPC 2.0）均可直接导入，零耦合运行于主进程之外。",
-                            "Drop any folder with manifest.json + executable (Rust / Swift / Python / Blood via stdio JSON-RPC 2.0) to run out-of-process."
+                            "任何包含 manifest.json 与可执行文件的目录（Rust / Swift / Python / Go，走 stdio JSON-RPC 2.0）均可直接导入，零耦合运行于主进程之外。本地语音模型（TinyASR / blood-stt）请前往「引擎 → 模型」，声纹权重（CAM++）请前往「设置 → 声纹过滤」。",
+                            "Drop any folder with manifest.json + executable (Rust / Swift / Python / Go via stdio JSON-RPC 2.0) to run out-of-process. Local ASR models (TinyASR / blood-stt) live under Engines → Models, and CAM++ weights under Voiceprint."
                         ))
                         .font(.system(size: 11.5))
                         .foregroundStyle(TF.settingsTextTertiary)
@@ -252,7 +264,7 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                 .overlay(RoundedRectangle(cornerRadius: TF.radiusLG, style: .continuous).strokeBorder(TF.settingsBorder, lineWidth: 0.75))
             }
 
-            settingsGroupCard(L("可外置接入的开源引擎与生态源", "External Engine & Ecosystem Catalog"), icon: "arrow.down.circle") {
+            settingsGroupCard(L("外部生态插件与工具源", "External Ecosystem & Tool Plugins"), icon: "arrow.down.circle") {
                 VStack(spacing: 0) {
                     ForEach(Array(PluginInstallManager.externalCatalog.enumerated()), id: \.element.id) { idx, item in
                         if idx > 0 { SettingsDivider() }
@@ -380,6 +392,9 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
                         ),
                         isOn: $skydiveAlwaysVision
                     )
+                    SettingsDivider()
+
+                    skydiveModelConfigRows
 
                     SettingsDivider()
 
@@ -621,5 +636,115 @@ struct PluginsSettingsTab: View, SettingsCardHelpers {
     private func refreshPermissions() {
         hasAXPermission = PermissionManager.hasAccessibilityPermission
         hasScreenPermission = HostScreenCaptureProvider.hasScreenRecordingPermission
+    }
+
+    // MARK: - Skydive Independent Planner & Vision Model
+
+    @ViewBuilder
+    private var skydiveModelConfigRows: some View {
+        let effectiveProvider: LLMProvider = LLMProvider(rawValue: skydiveLLMProviderRaw)
+            ?? KeychainService.selectedLLMProvider
+        let quickModels = recommendedSkydiveModels(for: effectiveProvider)
+
+        settingsOptionRow(
+            L("规划与视觉模型供应商", "Planner & Vision Provider"),
+            subtitle: L(
+                "可单独为 Skydive 指定支持看图的强模型，避免与日常听写使用的极速文本模型互相冲突",
+                "Optionally pin a vision-capable provider for Skydive so daily dictation stays on your fast text model"
+            ),
+            controlWidth: 200
+        ) {
+            Picker("", selection: $skydiveLLMProviderRaw) {
+                Text(L("跟随文本处理模型", "Follow Text Model")).tag("")
+                Divider()
+                ForEach(LLMProvider.allCases, id: \.rawValue) { provider in
+                    Text(provider.displayName).tag(provider.rawValue)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 200)
+        }
+
+        SettingsDivider()
+
+        settingsOptionRow(
+            L("规划与视觉模型名称", "Planner & Vision Model"),
+            subtitle: L(
+                "留空则沿用所选供应商默认模型；开启视觉截图定位时建议选 Claude / Gemini / GPT-4o 等多模态模型",
+                "Leave blank to use the provider default; pick a multimodal model (Claude / Gemini / GPT-4o) when using visual screenshots"
+            ),
+            controlWidth: 250
+        ) {
+            HStack(spacing: 6) {
+                TextField(
+                    L("留空跟随默认", "Default"),
+                    text: $skydiveLLMModel
+                )
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .padding(.horizontal, 9)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous).fill(TF.settingsControl))
+
+                if !quickModels.isEmpty {
+                    Menu {
+                        Button(L("留空（跟随供应商默认）", "Empty (Follow Default)")) {
+                            skydiveLLMModel = ""
+                        }
+                        Divider()
+                        ForEach(quickModels, id: \.self) { modelID in
+                            Button(modelID) {
+                                skydiveLLMModel = modelID
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(TF.settingsTextSecondary)
+                            .frame(width: 26, height: 28)
+                            .background(RoundedRectangle(cornerRadius: TF.radiusSM, style: .continuous).fill(TF.settingsControl))
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .settingsTooltip(L("快速选择可用模型", "Quick-pick available model"))
+                }
+            }
+            .frame(width: 250)
+        }
+    }
+
+    private func recommendedSkydiveModels(for provider: LLMProvider) -> [String] {
+        switch provider {
+        case .magpie:
+            if !magpieModels.isEmpty {
+                let visionFirst = magpieModels.filter { id in
+                    let lower = id.lowercased()
+                    return lower.contains("claude") || lower.contains("gemini") || lower.contains("gpt") || lower.contains("vl") || lower.contains("vision")
+                }
+                return visionFirst.isEmpty ? magpieModels : visionFirst
+            }
+            return []
+        case .claude:
+            return ["claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5"]
+        case .gemini:
+            return ["gemini-2.5-flash", "gemini-2.5-pro"]
+        case .openai:
+            return ["gpt-4o", "gpt-4.1", "gpt-4o-mini"]
+        default:
+            return []
+        }
+    }
+
+    private func refreshMagpieModels() async {
+        guard let config = KeychainService.loadLLMProviderConfig(for: .magpie)?.toLLMConfig(),
+              let baseURL = URL(string: config.baseURL) else {
+            return
+        }
+        if let entries = try? await MagpieModelCatalog.shared.models(baseURL: baseURL, forceRefresh: false) {
+            await MainActor.run {
+                magpieModels = entries.map(\.id)
+            }
+        }
     }
 }

@@ -62,46 +62,9 @@ enum PluginInstallManager {
     static let tinyASRReferenceURL = URL(
         string: "https://github.com/code-lixm/type4u/blob/main/scripts/build-tinyasr-plugin.sh"
     )!
+    /// Curated external ecosystem / workflow plugins (pure ASR and voiceprint models
+    /// live under Models → Speech Recognition and Voiceprint settings, not here).
     static let externalCatalog: [PluginCatalogEntry] = [
-        PluginCatalogEntry(
-            id: "org.telegram.tinyasr",
-            name: "TinyASR Local Engine",
-            localizedNameZH: "Telegram TinyASR 本地极速识别",
-            summary: "35 MB Apache-2.0 quantized Zipformer with native NEON on Apple M1+ and 32-phrase context biasing.",
-            localizedSummaryZH: "35 MB 极轻量离线语音识别，原生 Apple Silicon NEON（支持 M1）与热词偏置，无需 Python。",
-            iconSymbol: "waveform.circle",
-            slots: [.asr],
-            permissions: [.audioRead, .storage],
-            homepageURL: "https://github.com/dkaraush/tinyasr",
-            downloadNoteZH: "外部可下载引擎 · 按需拉取模型",
-            downloadNoteEN: "External downloadable engine · on-demand models"
-        ),
-        PluginCatalogEntry(
-            id: "org.forktheseguys.blood-stt",
-            name: "blood-stt 5-in-1 Local STT",
-            localizedNameZH: "blood-stt 五合一本地语音进程",
-            summary: "1.5 MB zero-Python binary running TinyASR, Cohere Transcribe, Parakeet, Whisper & Canary over stdio.",
-            localizedSummaryZH: "1.5 MB 单二进制进程，通过标准管道同时运行 TinyASR / Cohere / Parakeet / Whisper / Canary。",
-            iconSymbol: "cpu.fill",
-            slots: [.asr],
-            permissions: [.audioRead, .storage],
-            homepageURL: "https://github.com/forktheseguys/blood-stt",
-            downloadNoteZH: "外部 stdio 进程插件 · 零耦合接入",
-            downloadNoteEN: "External stdio plugin · decoupled runtime"
-        ),
-        PluginCatalogEntry(
-            id: "org.k2fsa.campplus-voiceprint",
-            name: "CAM++ Voiceprint (External)",
-            localizedNameZH: "CAM++ 声纹模型外置包",
-            summary: "Downloads the 27 MB 3D-Speaker CAM++ ONNX voiceprint model on demand instead of bundling it into Type4U.",
-            localizedSummaryZH: "按需从第三方源下载 27 MB CAM++ 声纹模型，不打包进 Type4U 主程序。",
-            iconSymbol: "person.wave.2",
-            slots: [.audioGate],
-            permissions: [.audioRead, .storage],
-            homepageURL: "https://github.com/k2-fsa/sherpa-onnx",
-            downloadNoteZH: "27 MB 模型按需下载",
-            downloadNoteEN: "27 MB on-demand model download"
-        ),
         PluginCatalogEntry(
             id: "io.modelcontextprotocol.bridge",
             name: "MCP Tool Bridge",
@@ -114,6 +77,32 @@ enum PluginInstallManager {
             homepageURL: "https://modelcontextprotocol.io",
             downloadNoteZH: "兼容标准 stdio MCP Server",
             downloadNoteEN: "Compatible with stdio MCP servers"
+        ),
+        PluginCatalogEntry(
+            id: "com.type4u.community.obsidian-sink",
+            name: "Obsidian / Markdown Knowledge Sink",
+            localizedNameZH: "Obsidian / Markdown 语音知识库输出",
+            summary: "Appends voice notes, meeting summaries, and daily thoughts straight into your local Obsidian vault or Markdown folder via stdio.",
+            localizedSummaryZH: "将语音速记、会议纪要与灵感自动按日期写入本地 Obsidian 库或 Markdown 目录。",
+            iconSymbol: "doc.richtext",
+            slots: [.destination],
+            permissions: [.voiceEvents, .storage],
+            homepageURL: "https://github.com/code-lixm/type4u/blob/main/docs/PLUGIN_SDK.md",
+            downloadNoteZH: "基于 Destination 槽位 · 本地文件直写",
+            downloadNoteEN: "Destination slot · local vault writer"
+        ),
+        PluginCatalogEntry(
+            id: "com.type4u.community.webhook-relay",
+            name: "Webhook & Workflow Relay",
+            localizedNameZH: "Webhook / 自动化工作流桥接",
+            summary: "Forwards voice transcripts or spoken commands to n8n, Zapier, Slack, or your own local HTTP automation server.",
+            localizedSummaryZH: "将口述内容或语音指令推送到 n8n、飞书机器人、Slack 或自建本地自动化服务。",
+            iconSymbol: "arrow.triangle.branch",
+            slots: [.destination, .agent],
+            permissions: [.voiceEvents, .storage],
+            homepageURL: "https://github.com/code-lixm/type4u/blob/main/docs/PLUGIN_SDK.md",
+            downloadNoteZH: "自定义自动化触发 · 零耦合进程",
+            downloadNoteEN: "Custom automation bridge · out-of-process"
         ),
     ]
 

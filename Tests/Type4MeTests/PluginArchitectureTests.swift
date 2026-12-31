@@ -345,4 +345,44 @@ final class PluginArchitectureTests: XCTestCase {
         XCTAssertFalse(top.contains("情况；分支"))
         XCTAssertFalse(top.contains("a"))
     }
+
+    // MARK: - 8. External Plugin vs Model Layer Separation & Skydive Independent Vision Model
+
+    func testExternalPluginCatalogExcludesPureASRAndVoiceprintModels() {
+        XCTAssertFalse(PluginInstallManager.externalCatalog.isEmpty)
+        for item in PluginInstallManager.externalCatalog {
+            let slots = Set(item.slots)
+            XCTAssertNotEqual(slots, [.asr], "ASR models belong in Model Settings, not External Plugins: \(item.id)")
+            XCTAssertNotEqual(slots, [.audioGate], "Voiceprint weights belong in Voiceprint Settings, not External Plugins: \(item.id)")
+        }
+        XCTAssertTrue(PluginInstallManager.externalCatalog.contains(where: { $0.id == "io.modelcontextprotocol.bridge" }))
+    }
+
+    func testSkydiveIndependentModelOverrideAndSyncRegistration() {
+        let suite = "SkydiveModelOverrideTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+
+        SkydiveSettings.registerDefaults(defaults)
+        XCTAssertEqual(SkydiveSettings.llmProvider(defaults), "")
+        XCTAssertEqual(SkydiveSettings.llmModel(defaults), "")
+
+        let base = LLMConfig(
+            apiKey: "secret",
+            model: "qwen-flash",
+            baseURL: "http://127.0.0.1:3425/v1",
+            reasoningEffort: "low"
+        )
+        let unchanged = HostLLMProxy.applyingModelOverride("   ", to: base)
+        XCTAssertEqual(unchanged.model, "qwen-flash")
+
+        let overridden = HostLLMProxy.applyingModelOverride("agy-cli/claude-sonnet-5-5", to: base)
+        XCTAssertEqual(overridden.model, "agy-cli/claude-sonnet-5-5")
+        XCTAssertEqual(overridden.apiKey, "secret")
+        XCTAssertEqual(overridden.baseURL, "http://127.0.0.1:3425/v1")
+        XCTAssertEqual(overridden.reasoningEffort, "low")
+
+        XCTAssertTrue(SyncedPreferences.synced.contains(SkydiveSettings.llmProviderKey))
+        XCTAssertTrue(SyncedPreferences.synced.contains(SkydiveSettings.llmModelKey))
+    }
 }
