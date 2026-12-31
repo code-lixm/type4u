@@ -81,12 +81,12 @@ final class VoiceprintEmbedderSmokeTests: XCTestCase {
 final class VoiceprintCalibrationTests: XCTestCase {
     func testCalibratedThresholdFromSelfSimilarity() {
         let same = VoiceprintMath.calibratedThreshold(for: [[1, 0], [0.99, 0.1], [0.98, 0.2]])
-        XCTAssertGreaterThanOrEqual(same, 0.42)
-        XCTAssertLessThanOrEqual(same, 0.62)
-        // Identical samples calibrate to the ceiling; unrelated ones clamp at the 0.42 floor.
-        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [1, 0]]), 0.62)
-        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [0, 1]]), 0.42)
-        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0]]), 0.45)
+        XCTAssertGreaterThanOrEqual(same, 0.38)
+        XCTAssertLessThanOrEqual(same, 0.48)
+        // Identical samples calibrate to the cross-session ceiling (0.48); unrelated ones clamp at 0.38.
+        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [1, 0]]), 0.48)
+        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0], [0, 1]]), 0.38)
+        XCTAssertEqual(VoiceprintMath.calibratedThreshold(for: [[1, 0]]), 0.42)
     }
 
     func testProfileThresholdOverridesGateConfig() {
@@ -174,39 +174,88 @@ final class VoiceprintCalibrationTests: XCTestCase {
             }
         }
 
-        let profile = VoiceprintProfile(embeddings: [[1, 0, 0]], threshold: 0.54)
-        let sixSeconds = (0..<(16_000 * 6)).map { 0.25 * Float(sin(Double($0) * 0.05)) }
+        let profile = VoiceprintProfile(embeddings: [[1, 0, 0]], threshold: 0.44)
+        let eightSeconds = (0..<(16_000 * 8)).map { 0.25 * Float(sin(Double($0) * 0.05)) }
         let gate = VoiceprintAudioGate(profile: profile, embedder: SequenceEmbedder())
-        for chunk in VoiceprintAudioGate.pcmChunks(from: sixSeconds, chunkSamples: 3200) {
+        for chunk in VoiceprintAudioGate.pcmChunks(from: eightSeconds, chunkSamples: 3200) {
             gate.capture(chunk)
         }
         let outcome = await gate.verifyRecordedSpeech()
         if case .mixedSpeaker(let ownerPCM, let acceptedMs, let rejectedMs, let minSim) = outcome {
             XCTAssertGreaterThan(ownerPCM.count, 0)
-            XCTAssertGreaterThanOrEqual(acceptedMs, 1800)
-            XCTAssertGreaterThanOrEqual(rejectedMs, 3500)
+            XCTAssertGreaterThanOrEqual(acceptedMs, 2000)
+            XCTAssertGreaterThanOrEqual(rejectedMs, 4000)
             XCTAssertLessThan(minSim, 0.2)
         } else {
             XCTFail("Expected mixedSpeaker isolation, got \(outcome)")
         }
     }
 
-    func testVoiceprintStoreAutoRecalibratesLegacyLowThresholdOnLoad() throws {
+    func testOwnerCasualSpeechAndSoftWindowDipsAreNeverFalselyChopped() async {
+        // Reproduces real-world cross-session speech where one 2.5s window dips to
+        // ~0.46 while the rest is ~0.64: must return `.accepted` with zero truncation.
+        final class OwnerDipEmbedder: VoiceprintEmbeddingProviding, @unchecked Sendable {
+            private let lock = NSLock()
+            private var callCount = 0
+            func embedding(for samples: [Float], sampleRate: Int) async throws -> [Float] {
+                lock.lock()
+                let idx = callCount
+                callCount += 1
+                lock.unlock()
+                // cos([1,0,0], [0.465, 0.885, 0]) ≈ 0.465; cos([1,0,0], [0.64, 0.768, 0]) ≈ 0.64
+                return idx == 2 ? [0.465, 0.885, 0] : [0.64, 0.768, 0]
+            }
+        }
+
+        let profile = VoiceprintProfile(embeddings: [[1, 0, 0]], threshold: 0.44)
+        let eightSeconds = (0..<(16_000 * 8)).map { 0.25 * Float(sin(Double($0) * 0.05)) }
+        let gate = VoiceprintAudioGate(profile: profile, embedder: OwnerDipEmbedder())
+        for chunk in VoiceprintAudioGate.pcmChunks(from: eightSeconds, chunkSamples: 3200) {
+            gate.capture(chunk)
+        }
+        let outcome = await gate.verifyRecordedSpeech()
+        if case .accepted(let sim, _) = outcome {
+            XCTAssertGreaterThan(sim ?? 0, 0.45)
+        } else {
+            XCTFail("Owner casual speech window dip (0.465) must NOT be chopped or rejected, got \(outcome)")
+        }
+
+        // Also verify short 1.4s owner phrase at ~0.42 similarity is accepted.
+        struct ShortOwnerEmbedder: VoiceprintEmbeddingProviding {
+            func embedding(for samples: [Float], sampleRate: Int) async throws -> [Float] {
+                [0.42, 0.9075, 0]
+            }
+        }
+        let shortSpeech = (0..<Int(16_000 * 1.4)).map { 0.25 * Float(sin(Double($0) * 0.05)) }
+        let shortGate = VoiceprintAudioGate(profile: profile, embedder: ShortOwnerEmbedder())
+        for chunk in VoiceprintAudioGate.pcmChunks(from: shortSpeech, chunkSamples: 3200) {
+            shortGate.capture(chunk)
+        }
+        let shortOutcome = await shortGate.verifyRecordedSpeech()
+        if case .accepted = shortOutcome {
+            // expected
+        } else {
+            XCTFail("Short owner phrase at 0.42 must be accepted, got \(shortOutcome)")
+        }
+    }
+
+    func testVoiceprintStoreAutoRecalibratesLegacyThresholdsOnLoad() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("VoiceprintLegacy-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("voiceprint.json")
 
-        let legacy = VoiceprintProfile(
+        let legacyLow = VoiceprintProfile(
             embeddings: [[1, 0, 0], [0.96, 0.28, 0], [0.94, 0.34, 0]],
             threshold: 0.3258
         )
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(legacy).write(to: file)
+        try encoder.encode(legacyLow).write(to: file)
 
         let store = VoiceprintStore(fileURL: file)
         let loadedThreshold = store.currentProfile?.threshold ?? 0
-        XCTAssertGreaterThanOrEqual(loadedThreshold, 0.42, "Legacy <0.42 threshold must be auto-upgraded on load")
+        XCTAssertGreaterThanOrEqual(loadedThreshold, 0.38)
+        XCTAssertLessThanOrEqual(loadedThreshold, 0.48)
     }
 }

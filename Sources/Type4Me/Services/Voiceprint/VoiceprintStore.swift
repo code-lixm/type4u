@@ -112,11 +112,12 @@ final class VoiceprintStore: @unchecked Sendable {
         guard var profile = try? decoder.decode(VoiceprintProfile.self, from: data) else {
             return nil
         }
-        // Automatically upgrade legacy profiles whose stored threshold was calibrated
-        // with the old min-pair formula below the 0.42 safety floor.
+        // Re-normalize legacy profiles whose stored threshold was calibrated
+        // outside the cross-session `[0.38, 0.48]` band (either the old overly
+        // loose <0.38 min-pair value or the overly tight >0.48 value).
         if profile.embeddings.count >= 2,
            let stored = profile.threshold,
-           stored < 0.42 {
+           stored < 0.38 || stored > 0.48 {
             profile.threshold = VoiceprintMath.calibratedThreshold(for: profile.embeddings)
         }
         return profile

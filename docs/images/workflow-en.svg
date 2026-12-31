@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 390" width="1120" height="390" role="img" aria-label="Type4U Voice and Desktop Control Workflow">
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#F3F8FF"/>
+      <stop offset="100%" stop-color="#E7F2FF"/>
+    </linearGradient>
+    <linearGradient id="islandGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141C2B"/>
+      <stop offset="100%" stop-color="#0A0F1A"/>
+    </linearGradient>
+    <linearGradient id="skyAccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#007AFF"/>
+    </linearGradient>
+    <linearGradient id="waveFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-8%" y="-8%" width="116%" height="124%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F295C" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif; }
+      @keyframes pulseDot { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+      @keyframes w1 { 0%,100% { height: 6px; y: 12px; } 50% { height: 18px; y: 6px; } }
+      @keyframes w2 { 0%,100% { height: 16px; y: 7px; } 50% { height: 8px; y: 11px; } }
+      @keyframes w3 { 0%,100% { height: 10px; y: 10px; } 50% { height: 22px; y: 4px; } }
+      @keyframes w4 { 0%,100% { height: 20px; y: 5px; } 50% { height: 7px; y: 11.5px; } }
+      @keyframes focus1 { 0%,30%,100% { stroke-opacity: 0.55; } 36%,95% { stroke-opacity: 0.14; } }
+      @keyframes focus2 { 0%,30% { stroke-opacity: 0.14; } 36%,64% { stroke-opacity: 0.55; } 70%,100% { stroke-opacity: 0.14; } }
+      @keyframes focus3 { 0%,64% { stroke-opacity: 0.14; } 70%,96% { stroke-opacity: 0.55; } 100% { stroke-opacity: 0.14; } }
+      .dot { animation: pulseDot 1.6s ease-in-out infinite; }
+      .b1 { animation: w1 0.85s ease-in-out infinite; }
+      .b2 { animation: w2 0.78s ease-in-out infinite; }
+      .b3 { animation: w3 0.92s ease-in-out infinite; }
+      .b4 { animation: w4 0.82s ease-in-out infinite; }
+      .c1 { animation: focus1 9s ease-in-out infinite; }
+      .c2 { animation: focus2 9s ease-in-out infinite; }
+      .c3 { animation: focus3 9s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="390" rx="22" fill="url(#canvasBg)"/>
+  <rect x="0.75" y="0.75" width="1118.5" height="388.5" rx="21.5" fill="none" stroke="#0B3B8C" stroke-opacity="0.09" stroke-width="1.2"/>
+
+  <!-- Top Notch Dynamic Island Live Pill -->
+  <g transform="translate(310, 22)" filter="url(#cardShadow)">
+    <rect width="500" height="44" rx="22" fill="url(#islandGrad)"/>
+    <rect x="0.5" y="0.5" width="499" height="43" rx="21.5" fill="none" stroke="#60A5FA" stroke-opacity="0.32"/>
+    <circle cx="26" cy="22" r="5" fill="#38BDF8" class="dot"/>
+    <text x="42" y="26.5" class="sans" font-size="13" font-weight="600" fill="#F8FAFC">Dynamic Island Live</text>
+    <g transform="translate(178, 7)" fill="url(#waveFill)">
+      <rect x="0" width="2" rx="1" class="b1"/>
+      <rect x="5" width="2" rx="1" class="b2"/>
+      <rect x="10" width="2" rx="1" class="b3"/>
+      <rect x="15" width="2" rx="1" class="b4"/>
+      <rect x="20" width="2" rx="1" class="b2"/>
+      <rect x="25" width="2" rx="1" class="b3"/>
+      <rect x="30" width="2" rx="1" class="b1"/>
+      <rect x="35" width="2" rx="1" class="b4"/>
+      <rect x="40" width="2" rx="1" class="b2"/>
+      <rect x="45" width="2" rx="1" class="b3"/>
+      <rect x="50" width="2" rx="1" class="b1"/>
+      <rect x="55" width="2" rx="1" class="b4"/>
+      <rect x="60" width="2" rx="1" class="b2"/>
+      <rect x="65" width="2" rx="1" class="b3"/>
+      <rect x="70" width="2" rx="1" class="b1"/>
+      <rect x="75" width="2" rx="1" class="b4"/>
+      <rect x="80" width="2" rx="1" class="b2"/>
+      <rect x="85" width="2" rx="1" class="b3"/>
+      <rect x="90" width="2" rx="1" class="b1"/>
+      <rect x="95" width="2" rx="1" class="b2"/>
+    </g>
+    <rect x="296" y="10" width="188" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.10"/>
+    <text x="390" y="26" text-anchor="middle" class="sans" font-size="11.5" font-weight="500" fill="#BAE6FD">0ms Stream · Voiceprint Guard</text>
+  </g>
+
+  <!-- Step 1 Card -->
+  <g transform="translate(32, 92)" filter="url(#cardShadow)">
+    <rect width="332" height="236" rx="18" fill="#FFFFFF" stroke="#007AFF" stroke-width="1.5" class="c1"/>
+    <rect x="18" y="18" width="28" height="28" rx="9" fill="url(#skyAccent)"/>
+    <text x="32" y="37" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#FFFFFF">1</text>
+    <text x="58" y="37" class="sans" font-size="15.5" font-weight="700" fill="#0F172A">Hold &amp; Speak Instantly</text>
+
+    <rect x="18" y="62" width="296" height="62" rx="12" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="32" y="84" class="sans" font-size="11.5" font-weight="600" fill="#0284C7">Live Capture · Smart Ducking</text>
+    <text x="32" y="108" class="sans" font-size="13" fill="#1E293B">"Merge this into mane and deploy."</text>
+
+    <rect x="18" y="138" width="296" height="78" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="32" y="160" class="sans" font-size="11.5" font-weight="600" fill="#0F172A">Zero-Lag Parallel Pipeline</text>
+    <text x="32" y="183" class="sans" font-size="12.5" fill="#475569">• Audio streams straight to ASR with 60Hz 3D wave</text>
+    <text x="32" y="203" class="sans" font-size="12.5" fill="#475569">• Bypass voiceprint filters background voices</text>
+  </g>
+
+  <path d="M372 210 L388 210" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M383 204 L390 210 L383 216" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 Card -->
+  <g transform="translate(394, 92)" filter="url(#cardShadow)">
+    <rect width="332" height="236" rx="18" fill="#FFFFFF" stroke="#007AFF" stroke-width="1.5" class="c2"/>
+    <rect x="18" y="18" width="28" height="28" rx="9" fill="url(#skyAccent)"/>
+    <text x="32" y="37" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#FFFFFF">2</text>
+    <text x="58" y="37" class="sans" font-size="15.5" font-weight="700" fill="#0F172A">Fix Mistakes by Voice</text>
+
+    <rect x="18" y="62" width="296" height="62" rx="12" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="32" y="84" class="sans" font-size="11.5" font-weight="600" fill="#0284C7">Tap Hotkey Again · Single-Call Revise</text>
+    <text x="32" y="108" class="sans" font-size="13" fill="#1E293B">"Change mane to main branch."</text>
+
+    <rect x="18" y="138" width="296" height="78" rx="12" fill="#F0FDF4" stroke="#BBF7D0"/>
+    <text x="32" y="160" class="sans" font-size="11.5" font-weight="600" fill="#15803D">Terminal-Safe Suffix Patch</text>
+    <text x="32" y="184" class="sans" font-size="13" fill="#0F172A">Merge this into <tspan fill="#007AFF" font-weight="700">main</tspan> and deploy.</text>
+    <text x="32" y="205" class="sans" font-size="11.5" fill="#64748B">In-place diff: <tspan fill="#EF4444" text-decoration="line-through">mane</tspan> → <tspan fill="#007AFF" font-weight="600">main</tspan> · Learned</text>
+  </g>
+
+  <path d="M734 210 L750 210" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M745 204 L752 210 L745 216" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 Card -->
+  <g transform="translate(756, 92)" filter="url(#cardShadow)">
+    <rect width="332" height="236" rx="18" fill="#FFFFFF" stroke="#007AFF" stroke-width="1.5" class="c3"/>
+    <rect x="18" y="18" width="28" height="28" rx="9" fill="url(#skyAccent)"/>
+    <text x="32" y="37" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#FFFFFF">3</text>
+    <text x="58" y="37" class="sans" font-size="15.5" font-weight="700" fill="#0F172A">See &amp; Command Your Mac</text>
+
+    <rect x="18" y="62" width="296" height="62" rx="12" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="32" y="84" class="sans" font-size="11.5" font-weight="600" fill="#0284C7">Desktop Agent · Microkernel Primitives</text>
+    <text x="32" y="108" class="sans" font-size="13" fill="#1E293B">"Show me where the export button is."</text>
+
+    <rect x="18" y="138" width="296" height="78" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="32" y="160" class="sans" font-size="11.5" font-weight="600" fill="#0F172A">Safe Guardrails &amp; Live Steering</text>
+    <text x="32" y="183" class="sans" font-size="12.5" fill="#475569">• AX-first + VLM vision spotlight overlay</text>
+    <text x="32" y="203" class="sans" font-size="12.5" fill="#475569">• Password lock, confirm gate &amp; Esc kill-switch</text>
+  </g>
+
+  <g transform="translate(32, 344)">
+    <rect width="1056" height="30" rx="10" fill="#FFFFFF" fill-opacity="0.78" stroke="#CBD5E1" stroke-opacity="0.6"/>
+    <text x="528" y="19.5" text-anchor="middle" class="sans" font-size="12" font-weight="500" fill="#475569">
+      <tspan fill="#007AFF" font-weight="700">Type4U</tspan> · Pure Native Swift Microkernel (~18 MB) · Cloud &amp; Offline Local Plugins · 100% Local Data · MIT License
+    </text>
+  </g>
+</svg>

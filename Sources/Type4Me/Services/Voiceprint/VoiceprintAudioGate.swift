@@ -23,7 +23,7 @@ final class VoiceprintAudioGate: @unchecked Sendable {
         /// short interjections (e.g. "好的", "对").
         var minCheckMs: Int = 600
         /// Upper bound of captured audio kept for speaker verification (seconds).
-        var maxCaptureSeconds: Int = 20
+        var maxCaptureSeconds: Int = 120
         /// Maximum speech slice fed into the speaker embedding model (seconds).
         var maxVerifySeconds: Int = 8
         var gateConfig: VoiceprintGateConfig = .init()
@@ -105,12 +105,19 @@ final class VoiceprintAudioGate: @unchecked Sendable {
             let gate = VoiceprintGate(profile: profile, config: config.gateConfig)
             let threshold = gate.effectiveThreshold
 
-            // For utterances >= 2.6s, verify in ~2.0s windows so a mixed-speaker
-            // recording (e.g. owner speaks first, then TV/colleague speaks while Fn
-            // is still held) cannot slip past a blended whole-utterance embedding.
-            let windowSamples = config.sampleRate * 2
-            let minTailSamples = config.sampleRate
-            if speech.count >= Int(Double(config.sampleRate) * 2.6) {
+            // Whole-utterance reject floor: slightly relaxed on short (<1.8s)
+            // utterances where CAM++ embeddings naturally carry higher variance.
+            let baseRejectFloor = threshold - config.gateConfig.rejectMargin
+            let shortUtteranceAllowance: Float = speechMs < 1800 ? 0.04 : 0.0
+            let effectiveRejectFloor = max(0.26, baseRejectFloor - shortUtteranceAllowance)
+
+            // For utterances >= 3.2s, inspect in 2.5s windows so a genuinely mixed
+            // recording (owner + TV/colleague) strips ONLY the unmistakable non-owner
+            // windows without ever chopping off the owner's own soft tail or pauses.
+            let windowSamples = Int(Double(config.sampleRate) * 2.5)
+            let minTailSamples = Int(Double(config.sampleRate) * 1.2)
+            let minActiveWindowSpeechSamples = Int(Double(config.sampleRate) * 0.9)
+            if speech.count >= Int(Double(config.sampleRate) * 3.2) {
                 var windows: [ArraySlice<Float>] = []
                 var offset = 0
                 while offset < speech.count {
@@ -123,43 +130,80 @@ final class VoiceprintAudioGate: @unchecked Sendable {
                     offset += windowSamples
                 }
 
-                var ownerSlices: [ArraySlice<Float>] = []
-                var acceptedMs = 0
-                var rejectedMs = 0
-                var minSim: Float = 1.0
+                struct ScoredWindow {
+                    let slice: ArraySlice<Float>
+                    let ms: Int
+                    let similarity: Float? // nil = mostly silence / short tail -> never reject
+                }
+
+                var scored: [ScoredWindow] = []
+                scored.reserveCapacity(windows.count)
                 var maxSim: Float = -1.0
+                var minSim: Float = 1.0
                 var activeWindowCount = 0
 
-                let silenceFloor: Float = WhisperBoostSettings.isEnabled() ? 0.002 : 0.004
                 for slice in windows {
                     let sliceArr = Array(slice)
                     let sliceMs = sliceArr.count * 1000 / config.sampleRate
-                    if Self.rms(sliceArr) < silenceFloor {
-                        // Silent pause between phrases: keep with owner context only if needed
+                    // Trim internal pauses before computing CAM++ embedding so silence
+                    // inside a window never drags the owner's similarity downward.
+                    let activeInWindow = Self.trimSilence(sliceArr)
+                    let silenceFloor: Float = WhisperBoostSettings.isEnabled() ? 0.002 : 0.004
+                    guard activeInWindow.count >= minActiveWindowSpeechSamples,
+                          Self.rms(activeInWindow) >= silenceFloor else {
+                        scored.append(ScoredWindow(slice: slice, ms: sliceMs, similarity: nil))
                         continue
                     }
                     activeWindowCount += 1
-                    let emb = try await embedder.embedding(for: sliceArr, sampleRate: config.sampleRate)
+                    let emb = try await embedder.embedding(for: activeInWindow, sampleRate: config.sampleRate)
                     let sim = max(
                         VoiceprintMath.centroidSimilarity(emb, profile: profile),
                         VoiceprintMath.bestSimilarity(emb, profile: profile)
                     )
                     minSim = min(minSim, sim)
                     maxSim = max(maxSim, sim)
-                    if gate.decide(similarity: sim) == .reject {
-                        rejectedMs += sliceMs
-                    } else {
-                        acceptedMs += sliceMs
-                        ownerSlices.append(slice)
-                    }
+                    scored.append(ScoredWindow(slice: slice, ms: sliceMs, similarity: sim))
                 }
 
                 if activeWindowCount > 0 {
-                    if ownerSlices.isEmpty {
+                    // Window-level impostor cutline is strictly below the owner's natural
+                    // cross-session floor (`<= 0.34`), and when the owner is clearly present
+                    // in the recording, also requires a sharp >=0.18 speaker drop from maxSim.
+                    let hardWindowRejectFloor = min(0.34, baseRejectFloor)
+                    let ownerConfirmedInUtterance = maxSim >= baseRejectFloor
+
+                    var ownerSlices: [ArraySlice<Float>] = []
+                    var acceptedMs = 0
+                    var rejectedMs = 0
+                    var hasScoredOwnerWindow = false
+
+                    for item in scored {
+                        guard let sim = item.similarity else {
+                            // Short tail / pause segment: keep alongside owner speech.
+                            ownerSlices.append(item.slice)
+                            continue
+                        }
+                        let isImpostorWindow: Bool
+                        if ownerConfirmedInUtterance {
+                            isImpostorWindow = sim < hardWindowRejectFloor && (maxSim - sim) >= 0.18
+                        } else {
+                            isImpostorWindow = sim < baseRejectFloor
+                        }
+
+                        if isImpostorWindow {
+                            rejectedMs += item.ms
+                        } else {
+                            hasScoredOwnerWindow = true
+                            acceptedMs += item.ms
+                            ownerSlices.append(item.slice)
+                        }
+                    }
+
+                    if !hasScoredOwnerWindow {
                         DebugFileLogger.log(
                             String(
-                                format: "voiceprint: windowed reject speechMs=%d windows=%d maxSim=%.3f threshold=%.2f",
-                                speechMs, activeWindowCount, maxSim, threshold
+                                format: "voiceprint: windowed reject speechMs=%d windows=%d maxSim=%.3f rejectFloor=%.2f",
+                                speechMs, activeWindowCount, maxSim, baseRejectFloor
                             )
                         )
                         return .rejected(similarity: maxSim, speechMs: speechMs, threshold: threshold)
@@ -171,8 +215,8 @@ final class VoiceprintAudioGate: @unchecked Sendable {
                         let ownerPCM = Self.pcmData(from: ownerSamples)
                         DebugFileLogger.log(
                             String(
-                                format: "voiceprint: mixed speaker isolated acceptedMs=%d rejectedMs=%d minSim=%.3f maxSim=%.3f threshold=%.2f",
-                                acceptedMs, rejectedMs, minSim, maxSim, threshold
+                                format: "voiceprint: mixed speaker isolated acceptedMs=%d rejectedMs=%d minSim=%.3f maxSim=%.3f rejectFloor=%.2f",
+                                acceptedMs, rejectedMs, minSim, maxSim, hardWindowRejectFloor
                             )
                         )
                         return .mixedSpeaker(
@@ -184,8 +228,8 @@ final class VoiceprintAudioGate: @unchecked Sendable {
                     }
                     DebugFileLogger.log(
                         String(
-                            format: "voiceprint: windowed accept speechMs=%d windows=%d minSim=%.3f threshold=%.2f",
-                            speechMs, activeWindowCount, minSim, threshold
+                            format: "voiceprint: windowed accept speechMs=%d windows=%d minSim=%.3f maxSim=%.3f rejectFloor=%.2f",
+                            speechMs, activeWindowCount, minSim, maxSim, hardWindowRejectFloor
                         )
                     )
                     return .accepted(similarity: minSim, speechMs: speechMs)
@@ -197,17 +241,18 @@ final class VoiceprintAudioGate: @unchecked Sendable {
                 VoiceprintMath.centroidSimilarity(embedding, profile: profile),
                 VoiceprintMath.bestSimilarity(embedding, profile: profile)
             )
-            let decision = gate.decide(similarity: similarity)
+            let rejected = similarity < effectiveRejectFloor
             DebugFileLogger.log(
                 String(
-                    format: "voiceprint: bypass speechMs=%d similarity=%.3f threshold=%.2f verdict=%@",
+                    format: "voiceprint: bypass speechMs=%d similarity=%.3f threshold=%.2f rejectFloor=%.2f verdict=%@",
                     speechMs,
                     similarity,
                     threshold,
-                    decision == .reject ? "reject" : "accept"
+                    effectiveRejectFloor,
+                    rejected ? "reject" : "accept"
                 )
             )
-            if decision == .reject {
+            if rejected {
                 return .rejected(similarity: similarity, speechMs: speechMs, threshold: threshold)
             }
             return .accepted(similarity: similarity, speechMs: speechMs)

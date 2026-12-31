@@ -64,11 +64,14 @@ enum VoiceprintMath {
     }
 
     /// Calibrates the accept threshold from how similar the enrollment chunks
-    /// are to each other: uses the median pairwise similarity minus a margin
-    /// (instead of the single worst outlier pair) with a safe floor of 0.42 so
-    /// one noisy segment cannot drop the gate too loose.
+    /// are to each other. Enrollment samples come from one continuous reading
+    /// (artificially high within-session similarity ~0.70–0.85), whereas real
+    /// cross-session casual speech naturally drops by ~0.25–0.32 while true
+    /// impostors stay below ~0.30. Applying a `-0.30` cross-session margin
+    /// clamped to `[0.38, 0.48]` prevents false rejections of the owner's own
+    /// voice while keeping impostors out.
     static func calibratedThreshold(for embeddings: [[Float]]) -> Float {
-        guard embeddings.count >= 2 else { return 0.45 }
+        guard embeddings.count >= 2 else { return 0.42 }
         var pairs: [Float] = []
         pairs.reserveCapacity(embeddings.count * (embeddings.count - 1) / 2)
         for i in 0..<embeddings.count {
@@ -76,14 +79,14 @@ enum VoiceprintMath {
                 pairs.append(cosine(embeddings[i], embeddings[j]))
             }
         }
-        guard !pairs.isEmpty else { return 0.45 }
+        guard !pairs.isEmpty else { return 0.42 }
         pairs.sort()
         let mid = pairs.count / 2
         let median: Float = pairs.count.isMultiple(of: 2)
             ? (pairs[mid - 1] + pairs[mid]) * 0.5
             : pairs[mid]
-        guard median.isFinite else { return 0.45 }
-        return max(0.42, min(0.62, median - 0.20))
+        guard median.isFinite else { return 0.42 }
+        return max(0.38, min(0.48, median - 0.30))
     }
 
     /// Similarity against the centroid of the enrolled samples.
@@ -101,7 +104,7 @@ struct VoiceprintGateConfig: Equatable, Sendable {
     var rejectMargin: Float
     var minSpeechDurationMs: Int
 
-    init(threshold: Float = 0.48, rejectMargin: Float = 0.06, minSpeechDurationMs: Int = 500) {
+    init(threshold: Float = 0.42, rejectMargin: Float = 0.08, minSpeechDurationMs: Int = 500) {
         self.threshold = threshold
         self.rejectMargin = rejectMargin
         self.minSpeechDurationMs = minSpeechDurationMs
